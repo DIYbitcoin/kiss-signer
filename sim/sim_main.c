@@ -1482,6 +1482,10 @@ static int find_label_text(lv_obj_t *o, const char *needle) {
     }
     joined[n] = 0;
     if (strstr(joined, needle)) return 1;
+    // The kit's prebreak wraps a spangroup by turning a space into '\n', so
+    // a sentence that wraps in one locale and not another must still match.
+    for (size_t i = 0; i < n; i++) if (joined[i] == '\n') joined[i] = ' ';
+    if (strstr(joined, needle)) return 1;
   }
   for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
     if (find_label_text(lv_obj_get_child(o, i), needle)) return 1;
