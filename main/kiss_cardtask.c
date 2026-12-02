@@ -336,7 +336,11 @@ static void remember(void)
     xSemaphoreGive(s_lock);
     // A card an earlier, timed out request already saved is no longer new:
     // the retry is that save, done.
-    int rc = !want ? -1 : kiss_cardwallet_is_new() ? kiss_cardwallet_remember() : 0;
+    // Not new is not proof of a save: a card the presence poll just closed
+    // is not new either. Only an open, confirmed card counts as saved.
+    int rc = !want                     ? -1
+           : kiss_cardwallet_is_new() ? kiss_cardwallet_remember()
+           : kiss_cardwallet_active() || kiss_cardwallet_seedcard() ? 0 : -1;
     if (rc == 0)
         set(CT_READY, 0);
     s_remember_rc = rc;
