@@ -3733,6 +3733,27 @@ int main(void) {
       pump_phase(f0);
     }
 
+    // A second tap inside the wait is read with the first still in the
+    // drawing: the word and two dots is not the word, and nothing opens.
+    {
+      const unsigned long f0 = g_pumped;
+      lock_to_menu();
+      g_last_unlock_kind = -2;
+      owner_word_store();
+      draw_own_letters();
+      touch(620, 240); pump(3); release(); pump(3);
+      g_last_unlock_kind = -2;          // the first tap's lift read the word
+      touch(650, 240); pump(3); release(); pump(3);
+      pump(90);
+      WALK_ROUTE("routing/word-two-taps", -2);
+      must_not_show("routing/word-two-taps", tr(STR_L_TYPE_PROMPT));
+      pump(200);                        // the collector's 3s idle clear
+      draw_owner_word();                // ...and then the word opens again
+      WALK_ROUTE("routing/word-two-taps, rest, word", WDR_REAL);
+      WALK_FINISH_LOGIN();
+      pump_phase(f0);
+    }
+
     // A stroke after the word, before the tap, spoils it: the drawing is
     // judged whole.
     lock_to_menu();
