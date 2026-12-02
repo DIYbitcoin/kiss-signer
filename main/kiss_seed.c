@@ -452,9 +452,15 @@ static int storage_scrub_keep(const char *words)
     // the residue stays, the new wallet stands, as on any failed erase.
     if (nvs_open("kiss", NVS_READONLY, &h) != ESP_OK)
         return 0;
-    for (size_t i = 0; i < N_KEEP; i++)
-        have[i] = nvs_get_u8(h, KEEP_KEYS[i], &keep[i]) == ESP_OK;
+    // The same for a setting: only "not found" means absent. A setting that
+    // could not be read would be left out of the restore and lost.
     bool card_unclear = false;
+    for (size_t i = 0; i < N_KEEP; i++) {
+        esp_err_t ke = nvs_get_u8(h, KEEP_KEYS[i], &keep[i]);
+        have[i] = ke == ESP_OK;
+        if (!have[i] && ke != ESP_ERR_NVS_NOT_FOUND)
+            card_unclear = true;
+    }
     for (int i = 0; i < 2; i++) {
         size_t len = 65;
         esp_err_t ce = nvs_get_blob(h, CARD_KEYS[i], card[i], &len);
@@ -525,10 +531,13 @@ static int storage_scrub_keep(const char *words)
         nvs_close(h);
     }
     wally_bzero(blob, sizeof blob);
-    if (wallet_ok && !card_ok)
+    // The result is the wallet read back below, not these flags: a wallet
+    // that is there and right is not a lost one because a setting or the
+    // card key failed to come back, and those are logged instead.
+    if (!card_ok)
         ESP_LOGE("seed", "remembered card lost in the scrub");
-    if (!wallet_ok || !prefs_ok)
-        return -1;
+    if (!prefs_ok)
+        ESP_LOGE("seed", "a setting was lost in the scrub");
 #else
     // Host has no log-structured store to leave residue in: storage_write_keep
     // renames over the file. Do the same work anyway so the desktop tests walk
