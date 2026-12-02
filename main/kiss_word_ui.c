@@ -258,14 +258,18 @@ static void say(const char *msg)
 // The cover has to tell the word from KISS and from a tap that starts the
 // game, so anything it could mistake for either is refused here, by the same
 // readers the cover runs.
-static uint16_t refusal(void)
+static uint16_t refusal(gw_template_t *t)
 {
     if (s_strokes_seen > DSTROKES || s_dn >= DPTS) return STR_WI_REF_LONG;
-    switch (cw_word_refusal(s_dx, s_dy, s_did, s_dn)) {
+    switch (cw_word_check(s_dx, s_dy, s_did, s_dn, t)) {
     case CW_WORD_KISS:     return STR_WI_REF_KISS;
     case CW_WORD_TOO_LONG: return STR_WI_REF_LONG;
     case CW_WORD_TAP:      return STR_WI_REF_TAP;
     case CW_WORD_KISS_START: return STR_WI_REF_START;
+    // Too small or too short to be anybody's word. Say the one thing that
+    // fixes it rather than "invalid": on a panel this size, every draw
+    // rejected here was rejected for being small.
+    case CW_WORD_SMALL:    return STR_GD_WORD_SMALL;
     default:               return 0;
     }
 }
@@ -274,23 +278,10 @@ static void done_cb(lv_event_t *e)
 {
     (void)e;
     gw_template_t t;
-    const uint16_t why = refusal();
+    const uint16_t why = refusal(&t);
     if (why) {
         draw_reset();
         say(tr(why));
-        return;
-    }
-    if (gw_make(s_dx, s_dy, s_did, s_dn, &t) != 0) {
-        // Too small or too short to be anybody's word. Say the one thing that
-        // fixes it rather than "invalid": on a panel this size, every draw
-        // rejected here was rejected for being small.
-        draw_reset();
-        say(tr(STR_GD_WORD_SMALL));
-        return;
-    }
-    if (gw_is_kiss_start(&t)) {
-        draw_reset();
-        say(tr(STR_WI_REF_START));
         return;
     }
     if (s_stage == ST_WRITE) {

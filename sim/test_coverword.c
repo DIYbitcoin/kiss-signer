@@ -272,6 +272,40 @@ int test_coverword(void) {
     kchk("tail: five uprights do not end with KISS", !TAIL());
     kchk("start: five letters are past the start of KISS", !START());
 
+    // ---- the word screen's whole decision (cw_word_check) ----
+    {
+        gw_template_t t;
+#define CHECK() cw_word_check(k_xs, k_ys, k_sid, k_n, &t)
+        // The web demo's word, docs/tours.js WORD_L and WORD_O: the demo runs
+        // this firmware, and an L reaches right only at its foot.
+        s_start();
+        s_move(300, 160); s_to(300, 300); s_to(384, 300);
+        s_move(490, 160);
+        for (int u = 1; u <= 32; u++) {
+            static const int OX[33] = {490,476,463,451,441,432,425,421,420,421,425,432,441,451,463,476,490,504,517,529,539,548,555,559,560,559,555,548,539,529,517,504,490};
+            static const int OY[33] = {160,161,165,172,181,191,203,216,230,244,257,269,279,288,295,299,300,299,295,288,279,269,257,244,230,216,203,191,181,172,165,161,160};
+            s_to(OX[u], OY[u]);
+        }
+        kchk("check: the demo's L and O are a word", CHECK() == CW_WORD_OK);
+        s_start(); s_move(300, 160); s_to(300, 300); s_to(384, 300);
+        kchk("check: an L alone is no K begun", !START());
+        // A tall upright, the K's first stroke, on every board: its size
+        // floor is the board's, so the K's references must be too.
+        s_start(); s_move(300, 130); s_to(300, 320);
+        kchk("check: a tall upright is refused as the start of KISS",
+             CHECK() == CW_WORD_KISS_START);
+        s_start(); s_move(300, 320); s_to(300, 130);
+        kchk("check: an upright drawn upward is refused too",
+             CHECK() == CW_WORD_KISS_START);
+        s_start(); s_move(140, 300); s_to(140, 120);
+        s_move(140, 210); s_to(230, 132);
+        kchk("check: an upward spine and an arm are refused",
+             CHECK() == CW_WORD_KISS_START);
+        s_start(); letter_k3(140); letter_i(285);
+        kchk("check: KI is refused", CHECK() == CW_WORD_KISS_START);
+#undef CHECK
+    }
+
     // Two uprights: two letters, and neither reads as a K.
     s_start(); s_move(140, 130); s_to(140, 290); s_move(260, 130); s_to(260, 290);
     kchk("start: two uprights do not start KISS", !START());

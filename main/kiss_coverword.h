@@ -18,6 +18,7 @@
 // KISS; they live in the comments and in the shapes, not in the symbols.
 #pragma once
 #include <stdbool.h>
+#include "kiss_gword.h"   // gw_template_t
 #include <stdint.h>
 #include "kiss_board.h"   // SX: the corner box is drawn on the wide canvas
 
@@ -51,10 +52,18 @@ enum {
     CW_WORD_TOO_LONG,   // more strokes than the device keeps
     CW_WORD_TAP,        // its first stroke is a tap, which starts the game
     CW_WORD_KISS_START, // it could be the first letters of KISS
+    CW_WORD_SMALL,      // too small or too short to keep as a word
 };
 // The word is checked at the size it would be drawn on the cover (scaled up
 // when it was written small), so what passes here reads the same there.
 int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n);
+
+// The whole word screen decision for one writing: cw_word_refusal, then the
+// template (out, when CW_WORD_OK), then its shape against the opening strokes
+// of KISS (gw_is_kiss_start). The word screen and its tests both go through
+// this, so a test of a word is a test of what the screen does with it.
+int cw_word_check(const int *xs, const int *ys, const uint8_t *sid, int n,
+                  gw_template_t *out);
 
 // Does this drawing match the cover word? The built-in one is the letters
 // K-I-S-S; an owner who enrols their own goes through kiss_gword.c instead,
