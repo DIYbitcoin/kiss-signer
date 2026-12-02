@@ -2331,7 +2331,10 @@ static void sign_succeeded(size_t sw)
         // has no plural machinery and the rest of it dodges the problem the
         // same way, by parenthesising the count or not printing one.
         static char done_buf[64];
-        if (s_sum.n_in == 1 || s_cap_short || s_sum.share_only) {
+        // A shared send: only this signer's inputs were signed, so "ALL n"
+        // would count the other signers' too. SIGNED says what happened.
+        if (s_sum.n_in == 1 || s_cap_short || s_sum.share_only ||
+            s_sum.n_foreign_in > 0) {
             snprintf(done_buf, sizeof done_buf, "%s", sg_word(STR_S_SIGNED_T));
         } else {
             snprintf(done_buf, sizeof done_buf, tr(STR_S_ALL_SIGNED_FMT),

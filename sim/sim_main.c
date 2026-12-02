@@ -3247,6 +3247,24 @@ static int shared_walk(void)
   touch(753, 123); pump(3); release(); pump(30);
   save("/tmp/sim_shared_send_why.ppm");   // own process: SIM_SHARED
   tap_str(STR_C_OK, 3, 6);
+  // Signed: only our input was, so the caption must not say ALL 2.
+  tap_str_nth(STR_C_I_UNDERSTAND, 0, 3, 6);         // accept the row
+  shared_read_to_end();
+  slide_grip(STR_S_HOLD_TO_SIGN); slide_go(320);
+  release(); pump(64);
+  {
+    char all[64];
+    snprintf(all, sizeof all, tr(STR_S_ALL_SIGNED_FMT), 2u);
+    if (find_label_text(lv_screen_active(), all)) {
+      printf("FAIL: shared/done says all inputs signed: \"%s\"\n", all);
+      g_walk_fails++;
+    }
+    if (!find_label_text(lv_screen_active(), tr(STR_S_SIGNED_T))) {
+      printf("FAIL: shared/done does not say signed\n");
+      g_walk_fails++;
+    }
+  }
+  save("/tmp/sim_shared_send_signed.ppm");   // own process: SIM_SHARED
   printf("sim done\n");
   return g_walk_fails ? 1 : 0;
 }
