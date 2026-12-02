@@ -1259,6 +1259,14 @@ static void duress_cb(lv_event_t *e)
 
     // BACK rightmost, the two actions from the left.
     lv_obj_t *back = wt_arrow_action(s_scr, tr(STR_C_BACK), true, false, SX(592), WT_ACTION_Y, SX(160), true, waysin_back_cb, NULL);
+    // AMNESIC writes nothing, so it has no word to write: every drawing there
+    // goes to the seed loader, and a word saved from it would land in the
+    // flash of a device that promised to keep nothing.
+    if (kiss_seed_mode() == WSEED_MODE_AMNESIC) {
+        (void)back;
+        wt_arrow_action(s_scr, tr(STR_WI_NEW_PASS), false, false, WT_ACT_X, WT_ACTION_Y, 0, false, waysin_pass_cb, NULL);
+        return;
+    }
     lv_obj_t *word = wt_arrow_action(s_scr, tr(STR_WI_NEW_WORD), false, false, WT_ACT_X, WT_ACTION_Y, 0, false, waysin_word_cb, NULL);
     lv_obj_t *pass = wt_arrow_action(s_scr, tr(STR_WI_NEW_PASS), false, false, SX(330), WT_ACTION_Y, 0, false, waysin_pass_cb, NULL);
     // Centred in the gap its two neighbours leave rather than pinned at
