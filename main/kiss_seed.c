@@ -1168,7 +1168,7 @@ static void clear_active_ram(void)
     s_has_active_ram = false;
 }
 
-int kiss_seed_commit(void)
+static int commit_words(void)
 {
     if (s_has_temp)
         return WSEED_ERR_INVALID;
@@ -1206,10 +1206,7 @@ int kiss_seed_commit(void)
         // authenticated atomic card replacement verified; mode/key are unchanged.
         if (prior_mode == WSEED_MODE_SD) {
             clear_staged();
-            // A different wallet: its YubiKey record names the old one, as
-            // on the KEEP replacement below, where the erase takes it.
-            const bool forgot = kiss_duress_forget() == 0;
-            return sidecar_cleanup || !forgot ? WSEED_ERR_CLEANUP : WSEED_OK;
+            return sidecar_cleanup ? WSEED_ERR_CLEANUP : WSEED_OK;
         }
         rc = storage_publish_sd();
         if (rc == WSEED_ERR_CLEANUP) {
@@ -1232,11 +1229,7 @@ int kiss_seed_commit(void)
             kiss_payee_persist_session();
             clear_active_ram();
         }
-        // These words replaced whatever was here, a KEEP wallet included, and
-        // the way in of a wallet that is gone must go with it. (Moving the
-        // same words to the card is kiss_seed_move_to, which keeps it.)
-        const bool forgot = kiss_duress_forget() == 0;
-        return sidecar_cleanup || !forgot ? WSEED_ERR_CLEANUP : WSEED_OK;
+        return sidecar_cleanup ? WSEED_ERR_CLEANUP : WSEED_OK;
     }
     // Ask BEFORE the write whether there was a wallet here at all, because
     // after it the answer is always yes. prior_mode is not enough on its own:
@@ -1299,16 +1292,10 @@ int kiss_seed_commit(void)
         kiss_usage_wipe();
         kiss_payee_wipe();
         kiss_backup_forget();
-        // The unlock stroke went with it too, and for the same reason: "greal"
-        // is deliberately outside KEEP_KEYS so the partition erase takes it.
-        // The host build keeps it in a static, so without this line the
-        // simulator shows a brand new wallet still opening on the replaced
-        // wallet's decoy gesture -- and the DURESS row would name it.
-        if (kiss_duress_forget() != 0) result = WSEED_ERR_CLEANUP;
+        // The way in went with it too (kiss_seed_commit says so for every
+        // commit): "gwown" is deliberately outside KEEP_KEYS.
     }
     if (prior_mode == WSEED_MODE_SD) {
-        if (kiss_duress_forget() != 0)  // a different wallet, as just above
-            result = WSEED_ERR_CLEANUP;
         int card_cleanup = storage_delete_sd();
         int key_cleanup = sd_seed_forget_device_key();
         if (card_cleanup != WSEED_OK || key_cleanup != 0)
@@ -1321,6 +1308,22 @@ int kiss_seed_commit(void)
         clear_active_ram();
     }
     return result;
+}
+
+// Every commit of new words, whatever the storage on either side: the word and
+// the YubiKey record belong to the words they replaced, and a way in to a
+// wallet that is gone must go with it. One place, so no path (an early return
+// that already reports a cleanup, AMNESIC to KEEP) can skip it. Moving the
+// same words between storages is kiss_seed_move_to, which keeps them. A
+// failure is reported as a cleanup: the new wallet is committed either way.
+int kiss_seed_commit(void)
+{
+    const bool new_words = s_has_pending && !s_has_temp;
+    int rc = commit_words();
+    if (new_words && (rc == WSEED_OK || rc == WSEED_ERR_CLEANUP) &&
+        kiss_duress_forget() != 0)
+        rc = WSEED_ERR_CLEANUP;
+    return rc;
 }
 
 // Backing out of setup, at any step, for any reason. Nothing was written yet,

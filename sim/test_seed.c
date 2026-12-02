@@ -471,11 +471,8 @@ int test_seed_layer(void) {
         }
 
         // and neither did the word that opened the wallet that went away.
-        // On device the scrub's partition erase takes "gwtpl" because it is
-        // deliberately outside KEEP_KEYS; on host it is a static that nothing
-        // erases, so the commit has to say so. Without that line a replacement
-        // wallet still opens on its predecessor's word HERE and not on glass,
-        // which is the worst place for the two to disagree.
+        // kiss_seed_commit forgets it on every commit of new words; on device
+        // the scrub's partition erase takes "gwown" as well.
         {
             gw_template_t t;
             memset(&t, 0, sizeof t);
@@ -517,13 +514,37 @@ int test_seed_layer(void) {
                  strcmp(got, DEV_WORDS) == 0);
             schk("first setup: nothing was scrubbed on the way in",
                  kiss_backup_checked(fp));
-            // had_prior_words is what keeps the scrub off the first commit, so
-            // the word written above has to still be there
-            schk("first setup: the word was not scrubbed either",
-                 gw_stored_any());
+            // A word belongs to the words it was written for, so even the first
+            // commit forgets one. Setup writes the owner's word after the
+            // commit, and no stand-in is written before there are seed words,
+            // so on a real device there is none here to lose.
+            schk("first setup: a word from before the words is forgotten",
+                 !gw_stored_any());
             kiss_duress_forget();
             kiss_backup_forget();
         }
+    }
+
+    // ---- AMNESIC to KEEP: new words forget the old way in ----
+    // The AMNESIC branch erases nothing on the way out, so without the one
+    // forget in kiss_seed_commit a word or YubiKey record from before stayed.
+    {
+        char got[WSEED_MAX_MNEMONIC];
+        gw_template_t t;
+        memset(&t, 0, sizeof t);
+        t.strokes = 2;
+        t.set = 1;
+        schk("amnesic->keep: start AMNESIC",
+             kiss_seed_set_mode(WSEED_MODE_AMNESIC) == 0 &&
+             kiss_seed_stage(DEV_WORDS) == 0 && kiss_seed_commit() == 0);
+        schk("amnesic->keep: a word stored",
+             gw_stored_set(&t) == 0 && gw_stored_any());
+        kiss_seed_stage_mode(WSEED_MODE_KEEP);
+        schk("amnesic->keep: commit new words",
+             kiss_seed_stage(ALT_WORDS) == 0 && kiss_seed_commit() == 0 &&
+             kiss_seed_load(got, sizeof got) == 0 && strcmp(got, ALT_WORDS) == 0);
+        schk("amnesic->keep: the word is gone", !gw_stored_any());
+        (void)kiss_duress_forget();
     }
 
     // ---- a temporary wallet leaves the stored one exactly as it was ----
