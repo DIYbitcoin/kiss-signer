@@ -40,7 +40,13 @@ void kiss_cardtask_sign(uint8_t *out, size_t cap)
     s_detail = -1;
     s_state = CT_SIGNED;
 }
-void kiss_cardtask_cancel(void) { s_detail = 0; s_state = CT_IDLE; }
+static char s_sim_buf[256];
+void kiss_cardtask_cancel(void)
+{
+    memset(s_sim_buf, 0, sizeof s_sim_buf);
+    s_detail = 0;
+    s_state = CT_IDLE;
+}
 bool kiss_cardtask_busy(void) { return false; }
 
 static bool s_sim_known, s_sim_fail;
@@ -74,18 +80,26 @@ const char *kiss_cardtask_seed_label(int i)
 {
     return i >= 0 && i < kiss_cardtask_seed_count() ? s_sim_labels[i] : NULL;
 }
-void kiss_cardtask_load(int i, char *out, size_t cap)
+void kiss_cardtask_load(int i)
 {
-    if (i < 0 || i >= kiss_cardtask_seed_count() || !out || !cap)
+    if (i < 0 || i >= kiss_cardtask_seed_count())
         return;
-    out[0] = 0;
     int rc = -1;
-    if (s_sim_words && strlen(s_sim_words) < cap) {
-        strcpy(out, s_sim_words);
+    if (s_sim_words && strlen(s_sim_words) < sizeof s_sim_buf) {
+        strcpy(s_sim_buf, s_sim_words);
         rc = 0;
     }
     s_detail = rc;
     s_state = CT_LOADED;
+}
+int kiss_cardtask_take_words(char *out, size_t cap)
+{
+    if (s_state != CT_LOADED || s_detail != 0 || !out || !s_sim_buf[0] ||
+        strlen(s_sim_buf) >= cap)
+        return -1;
+    strcpy(out, s_sim_buf);
+    memset(s_sim_buf, 0, sizeof s_sim_buf);
+    return 0;
 }
 
 #else
@@ -108,8 +122,9 @@ static char s_pin[17];
 static size_t s_pin_len;
 static uint8_t *s_out;
 static size_t s_out_cap;
-static char *s_words;
-static size_t s_words_cap;
+// The seed words read off a SeedKeeper: the worker's own, handed over once
+// by kiss_cardtask_take_words and wiped by close_all.
+static char s_words[256];
 static int s_load_i;
 static volatile int s_remember_rc;
 static SemaphoreHandle_t s_saved;        // given when a CMD_REMEMBER is done
@@ -155,6 +170,7 @@ static int card_error(int sc_rc)
 
 static void close_all(void)
 {
+    kiss_wipe(s_words, sizeof s_words);
     kiss_cardwallet_close();
     kiss_usbcard_card_off();
 }
@@ -244,7 +260,7 @@ static void sign(void)
 
 static void load(void)
 {
-    int rc = kiss_cardwallet_load_seed(s_load_i, s_words, s_words_cap);
+    int rc = kiss_cardwallet_load_seed(s_load_i, s_words, sizeof s_words);
     set(CT_LOADED, rc);
 }
 
@@ -267,6 +283,8 @@ static void worker(void *arg)
         bool watching = s_state == CT_READY || s_state == CT_SIGNED;
         ulTaskNotifyTake(pdTRUE, watching ? pdMS_TO_TICKS(1000) : portMAX_DELAY);
         int cmd = take();
+        if (cmd != CMD_PIN && cmd != CMD_NONE)
+            kiss_wipe(s_pin, sizeof s_pin);  // a PIN no command will use
         if (cmd == CMD_NONE) {
             if ((s_state == CT_READY || s_state == CT_SIGNED) &&
                 !kiss_usbcard_card_present()) {
@@ -279,7 +297,10 @@ static void worker(void *arg)
         case CMD_BEGIN:  find_and_connect(); break;
         // The UI moved the state on as it posted these (kiss_cardtask_pin,
         // kiss_cardtask_sign), so that is the state they arrive in.
-        case CMD_PIN:    if (s_state == CT_UNLOCKING) unlock(); break;
+        case CMD_PIN:
+            if (s_state == CT_UNLOCKING) unlock();
+            else kiss_wipe(s_pin, sizeof s_pin);
+            break;
         case CMD_SIGN:   if (s_state == CT_SIGNING) sign(); break;
         case CMD_REMEMBER: remember(); break;
         case CMD_CANCEL: close_all(); set(CT_IDLE, 0); break;
@@ -364,14 +385,11 @@ const char *kiss_cardtask_seed_label(int i)
     return s_state == CT_READY ? kiss_cardwallet_seed_label(i) : NULL;
 }
 
-void kiss_cardtask_load(int i, char *out, size_t cap)
+void kiss_cardtask_load(int i)
 {
     if (!s_task || s_state != CT_READY || i < 0 ||
-        i >= kiss_cardwallet_seed_count() || !out || !cap)
+        i >= kiss_cardwallet_seed_count())
         return;
-    out[0] = 0;
-    s_words = out;
-    s_words_cap = cap;
     s_load_i = i;
     set(CT_LOADING, 0);
     post(CMD_LOAD);
@@ -392,10 +410,23 @@ int kiss_cardtask_remember(void)
     return s_remember_rc;
 }
 
+// In CT_LOADED the worker is idle (it polls only in READY and SIGNED), so
+// the buffer is not written while it is copied.
+int kiss_cardtask_take_words(char *out, size_t cap)
+{
+    size_t n = strlen(s_words);
+    if (s_state != CT_LOADED || s_detail != 0 || !out || !n || n >= cap)
+        return -1;
+    memcpy(out, s_words, n + 1);
+    kiss_wipe(s_words, sizeof s_words);
+    return 0;
+}
+
 // The worker is idle or stopped when the UI asks (the refusal screen), and
 // this touches only the stored key.
 int kiss_cardtask_forget_card(void)
 {
-    return kiss_cardwallet_forget_card();
+    return kiss_cardwallet_forget_card_as(s_kind == CT_SEEDKEEPER ? SC_APPLET_SEEDKEEPER
+                                                                  : SC_APPLET_SATOCHIP);
 }
 #endif

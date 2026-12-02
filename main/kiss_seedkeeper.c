@@ -49,6 +49,12 @@ static void copy_label(char *out, const uint8_t *p, size_t n)
 
 int kiss_sk_list(kiss_satocard *c, kiss_sk_header *out, int max, int *count)
 {
+    return kiss_sk_list_where(c, out, max, count, NULL);
+}
+
+int kiss_sk_list_where(kiss_satocard *c, kiss_sk_header *out, int max, int *count,
+                       bool (*keep)(const kiss_sk_header *))
+{
     *count = 0;
     uint8_t resp[2 + SK_HEADER_LEN + 255];
     for (int i = 0; ; i++) {
@@ -67,10 +73,13 @@ int kiss_sk_list(kiss_satocard *c, kiss_sk_header *out, int max, int *count)
             return SC_ERR_PROTOCOL;
         if (*count >= max)
             continue;             // keep walking so the card's cursor ends
-        kiss_sk_header *h = &out[(*count)++];
+        kiss_sk_header *h = &out[*count];
         memset(h, 0, sizeof *h);
         parse_header(resp, h);
         copy_label(h->label, resp + 2 + SK_HEADER_LEN, resp[2 + SK_HEADER_LEN - 1]);
+        if (keep && !keep(h))
+            continue;             // filtered as it walks: the limit counts kept ones
+        (*count)++;
     }
 }
 
@@ -201,8 +210,8 @@ int kiss_sk_load(kiss_satocard *c, uint16_t id,
                  char *words, size_t words_cap,
                  char *passphrase, size_t pass_cap)
 {
-    if (words && words_cap) words[0] = 0;
-    if (passphrase && pass_cap) passphrase[0] = 0;
+    if (words && words_cap) kiss_wipe(words, words_cap);
+    if (passphrase && pass_cap) kiss_wipe(passphrase, pass_cap);
 
     uint8_t signed_buf[2 + SK_HEADER_LEN + 255 + SK_EXPORT_MAX];
     uint8_t resp[300];

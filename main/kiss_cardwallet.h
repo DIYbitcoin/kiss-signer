@@ -75,10 +75,12 @@ bool kiss_cardwallet_is_new(void);
 // the wallet open; 0 when saved.
 int kiss_cardwallet_remember(void);
 
-// Forget the remembered cards (both applets), so the next card is taken as new. The owner
-// asks for this when they replace their card. 0 when nothing is remembered
+// Forget the remembered cards of both applets, so the next card is taken as
+// new: the full wipe's path (FORGET OLD CARD uses _forget_card_as). 0 when nothing is remembered
 // afterwards. The full wipe takes it too.
 int kiss_cardwallet_forget_card(void);
+// FORGET OLD CARD: only the card of that kind; the other kind's stays.
+int kiss_cardwallet_forget_card_as(kiss_sc_applet a);
 
 #ifndef ESP_PLATFORM
 // Host tests: the next save of the remembered card fails once; whether a

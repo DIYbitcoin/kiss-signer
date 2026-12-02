@@ -73,15 +73,19 @@ void kiss_cardtask_cancel(void);
 int kiss_cardtask_seed_count(void);
 const char *kiss_cardtask_seed_label(int i);
 
-// SeedKeeper, in CT_READY: read entry i's seed words into out. out stays the
-// worker's until the state leaves CT_LOADING; the caller wipes it.
-void kiss_cardtask_load(int i, char *out, size_t cap);
+// SeedKeeper, in CT_READY: read entry i's seed words. They stay in the
+// worker's own buffer; in CT_LOADED with detail 0, kiss_cardtask_take_words
+// copies them out once and wipes that buffer (0 when it did). Cancel and
+// begin wipe it too, so nothing written after a Back reaches the UI.
+void kiss_cardtask_load(int i);
+int kiss_cardtask_take_words(char *out, size_t cap);
 
 // In CT_READY on a new card, after the owner confirmed it: remember it as
 // this signer's card. 0 when saved.
 int kiss_cardtask_remember(void);
 
-// Forget the remembered card (the owner replaced theirs). 0 when done.
+// Forget the remembered card of the kind being looked for (the owner
+// replaced theirs); the other kind's card stays. 0 when done.
 int kiss_cardtask_forget_card(void);
 
 kiss_ct_state kiss_cardtask_state(void);

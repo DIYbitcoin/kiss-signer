@@ -4561,7 +4561,9 @@ static void card_use_cb(lv_event_t *e)
 // only closes it.
 static void card_forget_do(void)
 {
-    (void)kiss_cardtask_forget_card();
+    // Not forgotten: the refusal stands, and the owner can tap again.
+    if (kiss_cardtask_forget_card() != 0)
+        return;
     card_flags_reset();
     kiss_cardtask_begin();               // the next card is taken as new
     s_card_shown = -1;
@@ -4586,7 +4588,7 @@ static void card_poll_cb(lv_timer_t *t);
 static void card_seed_pick_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    kiss_cardtask_load(i, s_sk_words, sizeof s_sk_words);
+    kiss_cardtask_load(i);
 }
 
 static void card_seed_more_cb(lv_event_t *e)
@@ -4698,13 +4700,15 @@ static void card_poll_cb(lv_timer_t *t)
     // several wait for the owner to pick (card_seed_rows).
     if (st == CT_READY && (!(detail & CT_R_NEW) || s_card_new_ok) && card_sk() &&
         !s_sk_failed && kiss_cardtask_seed_count() == 1) {
-        kiss_cardtask_load(0, s_sk_words, sizeof s_sk_words);
+        kiss_cardtask_load(0);
         return;
     }
     // The words are here: into RAM for this session only, the card closed,
     // and main.c asks for the passphrase.
     if (st == CT_LOADED && detail == 0 && !s_sk_failed) {
-        int rc = kiss_seed_open_temp(s_sk_words);
+        int rc = kiss_cardtask_take_words(s_sk_words, sizeof s_sk_words);
+        if (rc == 0)
+            rc = kiss_seed_open_temp(s_sk_words);
         kiss_wipe(s_sk_words, sizeof s_sk_words);
         kiss_cardtask_cancel();
         if (rc == 0) {

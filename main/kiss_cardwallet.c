@@ -217,16 +217,8 @@ static int read_keys(void (*progress)(int, int))
 // SeedKeeper: keep the entries that hold seed words this signer can read.
 static int list_seeds(void)
 {
-    kiss_sk_header all[SK_MAX];
-    int n = 0;
-    int rc = kiss_sk_list(&s_card, all, SK_MAX, &n);
-    if (rc != SC_OK)
-        return rc;
     s_sk_n = 0;
-    for (int i = 0; i < n; i++)
-        if (kiss_sk_loadable(&all[i]))
-            s_sk[s_sk_n++] = all[i];
-    return SC_OK;
+    return kiss_sk_list_where(&s_card, s_sk, SK_MAX, &s_sk_n, kiss_sk_loadable);
 }
 
 int kiss_cardwallet_unlock(const char *pin, size_t pin_len, int *tries_left,
@@ -285,7 +277,7 @@ const char *kiss_cardwallet_seed_label(int i)
 
 int kiss_cardwallet_load_seed(int i, char *words, size_t cap)
 {
-    if (words && cap) words[0] = 0;
+    if (words && cap) kiss_wipe(words, cap);
     if (!kiss_cardwallet_seedcard() || i < 0 || i >= s_sk_n || !words)
         return SC_ERR_ORDER;
     // The entry's own passphrase is not used: a passphrase on this signer
@@ -322,6 +314,13 @@ int kiss_cardwallet_remember(void)
     memcpy(s_known, s_card.authentikey, 65);
     s_new = false;
     return 0;
+}
+
+int kiss_cardwallet_forget_card_as(kiss_sc_applet a)
+{
+    if (a != SC_APPLET_SATOCHIP && a != SC_APPLET_SEEDKEEPER)
+        return -1;
+    return known_set_as(a, NULL);
 }
 
 int kiss_cardwallet_forget_card(void)

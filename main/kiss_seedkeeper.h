@@ -38,6 +38,9 @@ typedef struct {
 
 // Every entry on the card, up to max. *count is how many were written.
 int kiss_sk_list(kiss_satocard *c, kiss_sk_header *out, int max, int *count);
+// The same, keeping only the entries keep() accepts, so max counts those.
+int kiss_sk_list_where(kiss_satocard *c, kiss_sk_header *out, int max, int *count,
+                       bool (*keep)(const kiss_sk_header *));
 
 // True when this signer can turn the entry into words: a BIP39 mnemonic, or
 // a master seed stored with its BIP39 entropy, that the card lets out.

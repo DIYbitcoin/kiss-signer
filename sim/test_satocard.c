@@ -844,6 +844,9 @@ static void add_secret(fake_card *fc, uint16_t id, uint8_t type, uint8_t subtype
     s->len = len;
 }
 
+// Keeps only the card's last entry, so a limit of one must still reach it.
+static bool sk_last_only(const kiss_sk_header *h) { return h->id == 6; }
+
 static size_t bip39_entry(uint8_t *out, const char *words, const char *pass,
                           size_t desc_len)
 {
@@ -904,6 +907,10 @@ static void test_seedkeeper(void)
     tchk("seedkeeper: loadable flags",
          kiss_sk_loadable(&h[0]) && kiss_sk_loadable(&h[1]) && !kiss_sk_loadable(&h[3]) &&
          !kiss_sk_loadable(&h[5]));
+    count = 0;
+    tchk("seedkeeper: a filtered list counts only what it keeps",
+         kiss_sk_list_where(&c, h, 1, &count, sk_last_only) == SC_OK &&
+         count == 1 && h[0].id == 6);
 
     char words[WSEED_MAX_MNEMONIC], pass[128], want[WSEED_MAX_MNEMONIC];
     tchk("seedkeeper: load a mnemonic with its passphrase",
@@ -1130,8 +1137,14 @@ static void test_seedcard_wallet(void)
     tchk("seedcard: hands out the words, not the stored passphrase",
          kiss_cardwallet_load_seed(0, words, sizeof words) == SC_OK &&
          strcmp(words, ALT_WORDS) == 0);
-    tchk("seedcard: an entry past the list is refused",
-         kiss_cardwallet_load_seed(1, words, sizeof words) == SC_ERR_ORDER && words[0] == 0);
+    {
+        char used[sizeof words];
+        memset(words, 'x', sizeof words);
+        memset(used, 0, sizeof used);
+        tchk("seedcard: an entry past the list is refused, the buffer wiped whole",
+             kiss_cardwallet_load_seed(1, words, sizeof words) == SC_ERR_ORDER &&
+             memcmp(words, used, sizeof words) == 0);
+    }
     tchk("seedcard: nothing signs",
          kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_ERR_ORDER && dl == 0);
     tchk("seedcard: no keys or fingerprint",
@@ -1162,7 +1175,13 @@ static void test_seedcard_wallet(void)
     fc.cert = NULL;
     tchk("seedcard: a Satochip card keeps its own memory",
          wallet_open(&fc) == SC_OK && kiss_cardwallet_is_new());
+    tchk("seedcard: and is remembered beside it", kiss_cardwallet_remember() == 0);
     kiss_cardwallet_close();
+
+    tchk("seedcard: FORGET OLD CARD on a SeedKeeper forgets only that kind",
+         kiss_cardwallet_forget_card_as(SC_APPLET_SEEDKEEPER) == 0 &&
+         !kiss_cardwallet_test_remembered_as(SC_APPLET_SEEDKEEPER) &&
+         kiss_cardwallet_test_remembered_as(SC_APPLET_SATOCHIP));
 
     (void)kiss_cardwallet_forget_card();
     tchk("seedcard: forgetting takes both", !kiss_cardwallet_test_remembered());
