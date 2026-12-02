@@ -24,6 +24,7 @@
 #include "esp_secure_boot.h"     // whether the bootloader is judged at all
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "esp_log.h"
 #else
 #include <errno.h>
 #include <unistd.h>
@@ -445,16 +446,25 @@ static int storage_scrub_keep(const char *words)
 
     for (size_t i = 0; i < N_KEEP; i++)
         have[i] = false;
-    if (nvs_open("kiss", NVS_READONLY, &h) == ESP_OK) {
-        for (size_t i = 0; i < N_KEEP; i++)
-            have[i] = nvs_get_u8(h, KEEP_KEYS[i], &keep[i]) == ESP_OK;
-        for (int i = 0; i < 2; i++) {
-            size_t len = 65;
-            have_card[i] = nvs_get_blob(h, CARD_KEYS[i], card[i], &len) == ESP_OK &&
-                           len == 65;
-        }
-        nvs_close(h);
+    // A card key that cannot be read cleanly (no handle, a read error, a
+    // wrong length) is not "no card": erasing then would drop the owner's
+    // card and let the next one in as first use. Skip the scrub instead;
+    // the residue stays, the new wallet stands, as on any failed erase.
+    if (nvs_open("kiss", NVS_READONLY, &h) != ESP_OK)
+        return 0;
+    for (size_t i = 0; i < N_KEEP; i++)
+        have[i] = nvs_get_u8(h, KEEP_KEYS[i], &keep[i]) == ESP_OK;
+    bool card_unclear = false;
+    for (int i = 0; i < 2; i++) {
+        size_t len = 65;
+        esp_err_t ce = nvs_get_blob(h, CARD_KEYS[i], card[i], &len);
+        have_card[i] = ce == ESP_OK && len == 65;
+        if (!have_card[i] && ce != ESP_ERR_NVS_NOT_FOUND)
+            card_unclear = true;
     }
+    nvs_close(h);
+    if (card_unclear)
+        return 0;
 
     esp_err_t err = nvs_flash_deinit();
     if (err != ESP_OK && err != ESP_ERR_NVS_NOT_INITIALIZED)
@@ -477,7 +487,8 @@ static int storage_scrub_keep(const char *words)
     int rc = -1;
     uint8_t blob[SDSEED_MAX_BLOB];
     size_t blen = 0;
-    for (int attempt = 0; attempt < 2 && rc != 0; attempt++) {
+    bool card_ok = false;
+    for (int attempt = 0; attempt < 2 && (rc != 0 || !card_ok); attempt++) {
         if (keep_seal(words, blob, &blen) != 0)
             continue;
         if (nvs_open("kiss", NVS_READWRITE, &h) != ESP_OK)
@@ -486,11 +497,15 @@ static int storage_scrub_keep(const char *words)
         for (size_t i = 0; i < N_KEEP; i++)
             if (have[i] && nvs_set_u8(h, KEEP_KEYS[i], keep[i]) != ESP_OK)
                 rc = -1;
-        // Not part of rc: a card that failed to come back is only asked to
-        // be confirmed again, which is never worse than a lost wallet.
+        // A card that does not come back would let the next card in as
+        // first use, so a failed write is tried again with the rest. It
+        // stays out of rc: the words are back, and -1 would tell the
+        // caller they are not.
+        card_ok = true;
         for (int i = 0; i < 2; i++)
-            if (have_card[i])
-                (void)nvs_set_blob(h, CARD_KEYS[i], card[i], 65);
+            if (have_card[i] &&
+                nvs_set_blob(h, CARD_KEYS[i], card[i], 65) != ESP_OK)
+                card_ok = false;
         if (nvs_set_blob(h, "wblob", blob, blen) != ESP_OK ||
             nvs_set_u8(h, "smode", WSEED_MODE_KEEP) != ESP_OK ||
             nvs_commit(h) != ESP_OK)
@@ -498,6 +513,8 @@ static int storage_scrub_keep(const char *words)
         nvs_close(h);
     }
     wally_bzero(blob, sizeof blob);
+    if (rc == 0 && !card_ok)
+        ESP_LOGE("seed", "remembered card lost in the scrub");
     if (rc != 0)
         return -1;
 #else
