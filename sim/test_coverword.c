@@ -251,11 +251,19 @@ int test_coverword(void) {
     s_move(560, 140); s_to(560, 290);                    // KISS then a letter
     kchk("word: KISS followed by more is refused", REFUSE() == CW_WORD_KISS);
 
-    // The first letters of KISS are words like any other: the word opens
-    // only on the tap after it (main.c), and nobody drawing KISS taps.
+    // KIS with the finishing tap after it reads as KISS, so on the cover it
+    // would open the decoy every time: refused like KISS.
     s_start(); letter_k3(140); letter_i(285); letter_s(342);
-    kchk("word: KIS is a word", REFUSE() == CW_WORD_OK);
-    kchk("tail: KIS does not end with KISS", !TAIL());
+    kchk("word: KIS is refused, the tap after it reads as KISS",
+         REFUSE() == CW_WORD_KISS);
+    kchk("tail: KIS alone does not end with KISS", !TAIL());
+    s_move(560, 215); s_to(561, 216);                    // the tap
+    kchk("tail: KIS and a tap end with KISS", TAIL());
+
+    // Shorter starts of KISS are words like any other: the word opens only on
+    // the tap after it (main.c), and nobody drawing KISS taps.
+    s_start(); letter_k3(140); letter_i(285);
+    kchk("word: KI is a word", REFUSE() == CW_WORD_OK);
 
     // Five upright strokes far apart: not KISS (no K), and five letters.
     s_start();

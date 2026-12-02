@@ -40,7 +40,7 @@ bool cw_match_tail(const int *xs, const int *ys, const uint8_t *sid, int n);
 // Why a word written at setup cannot be the owner's word, or CW_WORD_OK.
 enum {
     CW_WORD_OK = 0,
-    CW_WORD_KISS,       // some run of its strokes reads as KISS
+    CW_WORD_KISS,       // some run of its strokes, or of them and the tap after, reads as KISS
     CW_WORD_TOO_LONG,   // more strokes than the device keeps
     CW_WORD_TAP,        // its first stroke is a tap, which starts the game
     CW_WORD_SMALL,      // too small or too short to keep as a word

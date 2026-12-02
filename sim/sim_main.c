@@ -2764,6 +2764,39 @@ static void draw_kiss_last_two(void)
   touch(462, 272); pump(1); release();
 }
 
+// K, I and the first S of KISS at draw_cover_word's coordinates, sampled
+// the way draw_own_letters is (pump(3) a point, pump(8) a lift) so the cover
+// holds every point, and the same ink as a stored word.
+static const int KIS_PTS[][3] = {   // x, y, stroke
+  {140,120,1},{140,140,1},{140,160,1},{140,180,1},{140,200,1},
+  {140,220,1},{140,240,1},{140,260,1},{140,280,1},{140,300,1},
+  {140,210,2},{155,197,2},{170,184,2},{185,171,2},{200,158,2},{215,145,2},{230,132,2},
+  {140,210,3},{155,225,3},{170,240,3},{185,255,3},{200,270,3},{215,285,3},{230,300,3},
+  {285,130,4},{285,151,4},{285,172,4},{285,193,4},{285,214,4},
+  {285,235,4},{285,256,4},{285,277,4},{285,298,4},
+  {420,140,5},{360,152,5},{345,188,5},{400,212,5},{422,250,5},{362,286,5},{342,272,5},
+};
+#define KIS_N ((int)(sizeof KIS_PTS / sizeof KIS_PTS[0]))
+
+static void draw_kis(void)
+{
+  for (int i = 0; i < KIS_N; i++) {
+    touch(KIS_PTS[i][0], KIS_PTS[i][1]); pump(3);
+    if (i + 1 == KIS_N || KIS_PTS[i + 1][2] != KIS_PTS[i][2]) { release(); pump(8); }
+  }
+}
+
+static int kis_word_store(void)
+{
+  int xs[KIS_N], ys[KIS_N];
+  uint8_t sid[KIS_N];
+  for (int i = 0; i < KIS_N; i++) {
+    xs[i] = SX(KIS_PTS[i][0]); ys[i] = SY(KIS_PTS[i][1]); sid[i] = (uint8_t)KIS_PTS[i][2];
+  }
+  gw_template_t t;
+  return gw_make(xs, ys, sid, KIS_N, &t) == 0 && gw_stored_set(&t) == 0;
+}
+
 // The word step that ends every setup with a passphrase: write the owner's
 // word twice and slide to save. There is no CANCEL in this run.
 static void write_word_setup(const char *tag)
@@ -3675,6 +3708,28 @@ int main(void) {
       draw_kiss_last_two();
       pump(40);
       WALK_ROUTE("routing/slow-kiss", WDR_DECOY);
+      pump_phase(f0);
+    }
+
+    // KISS is read on the whole drawing, the tap included, before the tap is
+    // taken off: with a word drawn like K, I, S (the word screen refuses it,
+    // so it is stored directly here), that word and a dot where the last S
+    // goes reads as KISS and opens the decoy, never the keyboard.
+    {
+      const unsigned long f0 = g_pumped;
+      lock_to_menu();
+      g_last_unlock_kind = -2;
+      if (!kis_word_store()) {
+        printf("FAIL: routing/kis-then-dot: could not store the word\n");
+        g_walk_fails++;
+      }
+      draw_kis();
+      touch(500, 210); pump(3); release(); pump(4);
+      pump(90);
+      WALK_ROUTE("routing/kis-then-dot", WDR_DECOY);
+      must_not_show("routing/kis-then-dot", tr(STR_L_TYPE_PROMPT));
+      owner_word_store();
+      pump(200);
       pump_phase(f0);
     }
 

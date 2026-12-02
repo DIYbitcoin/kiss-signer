@@ -3150,9 +3150,12 @@ static void game_tick(lv_timer_t *t) {
             // A tap after a drawing is the owner saying the word is done. It
             // is not part of the word: the strokes before it are judged
             // without it, and when they are not the word it stays in the
-            // drawing as an ordinary stroke (a dot inside a word, say).
+            // drawing as an ordinary stroke (a dot inside a word, say). KISS
+            // is read on the whole drawing first, tap included, and a drawing
+            // that reads as KISS keeps it and opens the decoy.
             if (s_stroke_n0 > 0 && s_gn > s_stroke_n0 &&
-                x1 - x0 < TAP_BOX && y1 - y0 < TAP_BOX) {
+                x1 - x0 < TAP_BOX && y1 - y0 < TAP_BOX &&
+                !cw_match_tail(s_mx, s_my, s_msid, cover_points_from(1))) {
               const int gn = s_gn, st = s_strokes;
               s_gn = s_stroke_n0; s_strokes--; s_finished = true;
               if (!word_at_end()) { s_gn = gn; s_strokes = st; s_finished = false; }

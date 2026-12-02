@@ -1,5 +1,6 @@
 // See kiss_coverword.h for why this is not in main.c any more.
 #include "kiss_coverword.h"
+#include <string.h>
 #include "kiss_board.h"   // SX/SY: the floors are drawn on the wide canvas
 #include "kiss_gword.h"   // GW_MAX_STROKES: the most a word can keep
 
@@ -195,7 +196,7 @@ bool cw_match_tail(const int *xs, const int *ys, const uint8_t *sid, int n)
 
 int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n)
 {
-    static int sx[CW_MAX_PTS], sy[CW_MAX_PTS];
+    static int sx[CW_MAX_PTS + 1], sy[CW_MAX_PTS + 1];
     if (!xs || !ys || !sid || n <= 0) return CW_WORD_OK;
     if (n > CW_MAX_PTS) n = CW_MAX_PTS;
     int s = cw_count_strokes(sid, n);
@@ -229,12 +230,30 @@ int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n)
         sy[i] = miny + (int)((ys[i] - miny) * num / den);
     }
 
-    // Any run of its strokes: a word that holds KISS anywhere would open the
-    // decoy at a pause partway through, and finished it reads as KISS, which
-    // always opens the decoy, so it could never open the keyboard.
-    for (int a = 0; a < s; a++)
-        for (int b = a + 3; b < s; b++) {
-            int m = cw_strokes(sx, sy, sid, n, a, b, t_x, t_y, t_sid);
+    // Any run of its strokes, and of its strokes with the finishing tap after
+    // them: a word that holds KISS anywhere reads as KISS, and so does one
+    // the tap completes (K, I, S, then a dot where the last S goes). The cover
+    // reads KISS on the whole drawing, tap included, and KISS always opens
+    // the decoy, so such a word could never open the keyboard.
+    static uint8_t ssid[CW_MAX_PTS + 1];
+    memcpy(ssid, sid, (size_t)n);
+    int nt = n;
+    if (n < CW_MAX_PTS) {
+        int maxsx = sx[0], miny2 = sy[0], maxy2 = sy[0];
+        for (int i = 1; i < n; i++) {
+            if (sx[i] > maxsx) maxsx = sx[i];
+            if (sy[i] < miny2) miny2 = sy[i];
+            if (sy[i] > maxy2) maxy2 = sy[i];
+        }
+        sx[n] = maxsx + CW_TAP_BOX * 3;
+        sy[n] = (miny2 + maxy2) / 2;
+        ssid[n] = (uint8_t)(sid[n - 1] + 1);
+        nt = n + 1;
+    }
+    const int st = nt > n ? s + 1 : s;
+    for (int a = 0; a < st; a++)
+        for (int b = a + 3; b < st; b++) {
+            int m = cw_strokes(sx, sy, ssid, nt, a, b, t_x, t_y, t_sid);
             if (cw_match(t_x, t_y, t_sid, m, b - a + 1))
                 return CW_WORD_KISS;
         }
