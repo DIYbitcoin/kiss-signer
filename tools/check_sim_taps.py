@@ -47,19 +47,36 @@ DELIBERATE = re.compile(
 OWN_PROCESS = re.compile(r"own process", re.I)
 
 
-def parse_saves(lines):
-    """[(frame, deliberate_noop)] in the order the walk saves them."""
+# A frame saved inside "#if KISS_<board flag>" exists only on the boards that
+# set the flag (the YubiKey screens need the powered port), so a walk on any
+# other board never writes it. Missing, it is skipped; present, it is checked.
+BOARD_IF = re.compile(r"^\s*#\s*if\s+KISS_[A-Z0-9_]+\s*$")
+
+
+def parse_board_saves(lines):
+    """[(frame, deliberate_noop, board_only)] in the order the walk saves them."""
     out = []
+    depth = []  # one bool per open #if: is it a board flag block
     for line in lines:
+        t = line.strip()
+        if t.startswith("#if"):
+            depth.append(bool(BOARD_IF.match(line)))
+        elif t.startswith("#endif") and depth:
+            depth.pop()
         m = re.search(r'save\("/tmp/(sim_[a-z0-9_]+)\.ppm"\)', line)
         if m and not OWN_PROCESS.search(line):
-            out.append((m.group(1), bool(DELIBERATE.search(line))))
+            out.append((m.group(1), bool(DELIBERATE.search(line)), any(depth)))
     return out
+
+
+def parse_saves(lines):
+    """[(frame, deliberate_noop)] in the order the walk saves them."""
+    return [(n, ok) for n, ok, _ in parse_board_saves(lines)]
 
 
 def frames():
     with open(SIM) as fh:
-        return parse_saves(fh)
+        return parse_board_saves(fh)
 
 
 # The comparison itself, over data rather than over files, so the self test can
@@ -113,7 +130,21 @@ def selftest():
         print("  %-52s %s" % (name, "ok" if want else "FAILED"))
         bad += not want
 
-    print("sim taps selftest: %d cases, %d broken" % (len(cases) + 3, bad))
+    board = parse_board_saves([
+        '  save("/tmp/sim_four.ppm");',
+        '#if KISS_SOME_PORT',
+        '  save("/tmp/sim_five.ppm");',
+        '#endif',
+        '  save("/tmp/sim_six.ppm");',
+    ])
+    for name, want in [("a save under a board flag is board only",
+                        ("sim_five", False, True) in board),
+                       ("a save after its #endif is not",
+                        ("sim_six", False, False) in board)]:
+        print("  %-52s %s" % (name, "ok" if want else "FAILED"))
+        bad += not want
+
+    print("sim taps selftest: %d cases, %d broken" % (len(cases) + 5, bad))
     return 1 if bad else 0
 
 
@@ -125,7 +156,8 @@ def main():
         sys.stderr.write("no save() calls found in %s\n" % SIM)
         return 1
 
-    paths = [(n, ok, os.path.join(SRC, n + ".ppm")) for n, ok in seq]
+    paths = [(n, ok, os.path.join(SRC, n + ".ppm")) for n, ok, board in seq
+             if not board or os.path.exists(os.path.join(SRC, n + ".ppm"))]
 
     missing = [n for n, _, p in paths if not os.path.exists(p)]
     if missing:
@@ -155,7 +187,7 @@ def main():
             loaded.append((name, ok_if_same, fh.read()))
     dupes = duplicate_pairs(loaded)
 
-    print("%d frames checked" % len(seq))
+    print("%d frames checked" % len(paths))
     if not dupes:
         print("ok: every scripted interaction changed the screen")
         return 0
