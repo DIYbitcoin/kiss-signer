@@ -212,7 +212,7 @@ Do these steps in order.
    keys, so do it before you put any bitcoin on them.
 8. Write **YOUR WORD**: anything you can draw the same way twice with your
    finger, like your initials or a short word. Setup refuses one that reads
-   as KISS, holds it, or would with the tap after it. From then
+   as KISS, holds it, or reads as KISS with a tap to its right. From then
    on KISS opens decoy keys with no passphrase, and your word, then one tap
    on the screen, asks for your passphrase and opens
    your real keys. If someone forces you to open the signer, draw KISS and
