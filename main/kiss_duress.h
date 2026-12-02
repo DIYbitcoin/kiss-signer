@@ -24,6 +24,7 @@
 // to recall under stress.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // The extra stroke drawn AFTER the word. Geometry only -- no recorded
@@ -185,3 +186,75 @@ int kiss_duress_route_marked(bool word_ok, bool marked, int stroke);
 // Display name key for a modifier id (an STR_* index from i18n_keys.h), so the
 // picker and the confirm screens name them identically. Returns -1 if invalid.
 int kiss_duress_label_key(int gesture);
+
+// ---- the YubiKey: something the real signer can also ask for --------------
+//
+// An owner can make the real signer answer only while their own YubiKey is
+// plugged in: either the YubiKey alone (draw the word, YubiKey in) or the
+// swipe and the YubiKey together. Whatever is asked for and missing, the
+// drawing lands on the decoy, on the same beat, and no screen ever mentions a
+// YubiKey. Someone who learned the swipe, or forced the owner to draw it,
+// still opens the decoy.
+//
+// This picks which signer opens; it encrypts nothing. The real signer's coins
+// stay behind the passphrase exactly as before, so a lost YubiKey loses
+// nothing: the passphrase backup removes it (kiss_duress_key_xpub_ok), and the
+// seed words plus that backup restore everything anywhere.
+//
+// The check is made in BOTH routing functions above and nowhere else, so every
+// way in (KISS, KISS plus a swipe, the owner's own word, the word plus a mark)
+// passes through it. Clearing the swipe from the decoy (TURN THIS OFF) does not
+// clear it.
+enum {
+    WDK_OFF = 0,        // no YubiKey asked for
+    WDK_ALONE,          // the word with the YubiKey in opens the real signer
+    WDK_WITH_SWIPE,     // the word, the swipe and the YubiKey
+    WDK_N
+};
+
+#define WDK_NAME_MAX 32
+
+// What is kept about the owner's YubiKey. No secret: the YubiKey holds that.
+// The answer and the real signer's public key are each kept only as a salted
+// hash, so the record proves a match without holding either.
+typedef struct {
+    uint8_t chal[8];            // the challenge the YubiKey answers
+    uint8_t salt[16];
+    uint8_t answer_hash[32];    // SHA-256(salt || answer)
+    uint8_t xsalt[16];
+    uint8_t xpub_hash[32];      // SHA-256(xsalt || real signer's master xpub)
+    char name[WDK_NAME_MAX + 1];// the entry's name on the YubiKey
+} kiss_duress_key_t;
+
+// Which mode is set. A record that cannot be read while a mode is set reads
+// as that mode with no YubiKey able to match: it fails closed, to the decoy.
+int kiss_duress_key_mode(void);
+
+// The record. Returns 0 when one is set and readable.
+int kiss_duress_key_get(kiss_duress_key_t *out);
+
+// Persist mode and record together, in one commit. WDK_OFF clears both, and
+// rec may then be NULL. Returns 0 only once the write is committed.
+int kiss_duress_key_set(int mode, const kiss_duress_key_t *rec);
+
+// Fill a record from the YubiKey's answer and the real signer's master xpub.
+// chal must be the challenge the answer was made for; salts come from rng.
+int kiss_duress_key_make(kiss_duress_key_t *rec, const char *name,
+                         const uint8_t chal[8], const uint8_t answer[32],
+                         const char *xpub, void (*rng)(uint8_t *, size_t));
+
+// Does this answer, or this master xpub, match the record? Constant time.
+bool kiss_duress_key_answer_ok(const kiss_duress_key_t *rec,
+                               const uint8_t answer[32]);
+bool kiss_duress_key_xpub_ok(const kiss_duress_key_t *rec, const char *xpub);
+
+// Set by the YubiKey watch while the game screen is up: true only after the
+// plugged in YubiKey answered the stored challenge correctly, false the moment
+// it is gone. RAM only, never stored.
+void kiss_duress_key_seen(bool matched);
+bool kiss_duress_key_present(void);
+
+#ifndef ESP_PLATFORM
+// Host test seam: behave as though a record is stored that cannot be read.
+void kiss_duress_key_sim_damage(void);
+#endif

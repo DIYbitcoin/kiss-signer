@@ -12,7 +12,10 @@
 
 #include <string.h>
 
+#include <wally_crypto.h>
+
 #include "i18n_keys.h"
+#include "kiss_wipe.h"
 
 // ---- classifier ----------------------------------------------------------
 //
@@ -239,7 +242,9 @@ int kiss_duress_label_key(int gesture)
 // the chosen swipe means the same thing whichever word comes before it. An
 // owner who set a drawing and then a swipe used to find the swipe ignored:
 // any mark at all opened the real keys.
-int kiss_duress_route_marked(bool word_ok, bool marked, int stroke)
+static int route_swipe(bool word_ok, int stroke);
+
+static int route_marked_swipe(bool word_ok, bool marked, int stroke)
 {
     if (!word_ok)
         return WDR_NONE;
@@ -253,10 +258,10 @@ int kiss_duress_route_marked(bool word_ok, bool marked, int stroke)
         return WDR_REAL;
     // Chosen: only theirs. A wrong shape or a scribble lands on the spare,
     // where no mark lands, so the two cannot be told apart from outside.
-    return kiss_duress_route(true, stroke);
+    return route_swipe(true, stroke);
 }
 
-int kiss_duress_route(bool word_ok, int stroke)
+static int route_swipe(bool word_ok, int stroke)
 {
     if (!word_ok)
         return WDR_NONE;
@@ -291,6 +296,127 @@ int kiss_duress_route(bool word_ok, int stroke)
     // an owner two taps inside the wallet they can always open, never their
     // keys.
     return (stroke == want) ? WDR_REAL : WDR_DECOY;
+}
+
+// ---- the YubiKey gate ------------------------------------------------------
+//
+// The one place the YubiKey decides anything, wrapped around both routers so
+// no way in can skip it. Volatile: the YubiKey watch sets it on the card
+// worker's core while the game reads it on the UI's.
+static volatile bool s_key_seen;
+
+void kiss_duress_key_seen(bool matched) { s_key_seen = matched; }
+bool kiss_duress_key_present(void) { return s_key_seen; }
+
+static int key_gate(int r)
+{
+    if (r == WDR_NONE)
+        return r;                       // not a word: nothing to open
+    switch (kiss_duress_key_mode()) {
+    case WDK_OFF:
+        return r;
+    case WDK_ALONE:
+        // The word is all that is drawn; the YubiKey is the difference. Any
+        // swipe on top changes nothing, so the owner cannot get it wrong.
+        return s_key_seen ? WDR_REAL : WDR_DECOY;
+    default:
+        // WDK_WITH_SWIPE, and any mode this build does not know, which can
+        // only mean damage: the swipe AND the YubiKey, or the decoy.
+        return (r == WDR_REAL && s_key_seen) ? WDR_REAL : WDR_DECOY;
+    }
+}
+
+int kiss_duress_route(bool word_ok, int stroke)
+{
+    return key_gate(route_swipe(word_ok, stroke));
+}
+
+int kiss_duress_route_marked(bool word_ok, bool marked, int stroke)
+{
+    return key_gate(route_marked_swipe(word_ok, marked, stroke));
+}
+
+// ---- the YubiKey record ----------------------------------------------------
+
+static void salted(const uint8_t salt[16], const uint8_t *msg, size_t len,
+                   uint8_t out[32])
+{
+    uint8_t buf[16 + 128];
+    if (len > sizeof buf - 16) len = sizeof buf - 16;   // an xpub is 111
+    memcpy(buf, salt, 16);
+    memcpy(buf + 16, msg, len);
+    wally_sha256(buf, 16 + len, out, 32);
+    kiss_wipe(buf, sizeof buf);
+}
+
+static bool ct_eq32(const uint8_t a[32], const uint8_t b[32])
+{
+    uint8_t d = 0;
+    for (int i = 0; i < 32; i++) d |= a[i] ^ b[i];
+    return d == 0;
+}
+
+static bool valid_name(const char *name)
+{
+    if (!name) return false;
+    size_t n = strnlen(name, WDK_NAME_MAX + 1);
+    return n > 0 && n <= WDK_NAME_MAX;
+}
+
+int kiss_duress_key_make(kiss_duress_key_t *rec, const char *name,
+                         const uint8_t chal[8], const uint8_t answer[32],
+                         const char *xpub, void (*rng)(uint8_t *, size_t))
+{
+    if (!rec || !valid_name(name) || !chal || !answer || !xpub || !rng)
+        return -1;
+    size_t xl = strlen(xpub);
+    if (xl == 0 || xl > 128)
+        return -1;
+    memset(rec, 0, sizeof *rec);
+    memcpy(rec->chal, chal, sizeof rec->chal);
+    rng(rec->salt, sizeof rec->salt);
+    rng(rec->xsalt, sizeof rec->xsalt);
+    salted(rec->salt, answer, 32, rec->answer_hash);
+    salted(rec->xsalt, (const uint8_t *)xpub, xl, rec->xpub_hash);
+    memcpy(rec->name, name, strlen(name));
+    return 0;
+}
+
+bool kiss_duress_key_answer_ok(const kiss_duress_key_t *rec,
+                               const uint8_t answer[32])
+{
+    if (!rec || !answer) return false;
+    uint8_t h[32];
+    salted(rec->salt, answer, 32, h);
+    bool ok = ct_eq32(h, rec->answer_hash);
+    kiss_wipe(h, sizeof h);
+    return ok;
+}
+
+bool kiss_duress_key_xpub_ok(const kiss_duress_key_t *rec, const char *xpub)
+{
+    if (!rec || !xpub) return false;
+    size_t xl = strlen(xpub);
+    if (xl == 0 || xl > 128) return false;
+    uint8_t h[32];
+    salted(rec->xsalt, (const uint8_t *)xpub, xl, h);
+    bool ok = ct_eq32(h, rec->xpub_hash);
+    kiss_wipe(h, sizeof h);
+    return ok;
+}
+
+// Stored as one blob, the mode byte first, so mode and record are written in
+// the same commit and can never disagree. A record whose name is not a valid
+// name is damage.
+typedef struct {
+    uint8_t mode;
+    kiss_duress_key_t rec;
+} key_blob_t;
+
+static bool blob_ok(const key_blob_t *b)
+{
+    return b->mode > WDK_OFF && b->mode < WDK_N &&
+           b->rec.name[WDK_NAME_MAX] == 0 && valid_name(b->rec.name);
 }
 
 // ---- configuration -------------------------------------------------------
@@ -405,12 +531,89 @@ int kiss_duress_word_set(const uint8_t *marks, int n)
     return rc;
 }
 
-// The word goes with the gesture, and for the same reason: a wiped device must
-// not answer to the previous owner's way in.
+// The YubiKey record: one blob, so its mode and its record share a commit.
+// Like K_REAL it is absent from KEEP_KEYS, so a wipe takes it.
+#define K_KEY  "gkey"
+
+static int key_blob_read(key_blob_t *b)
+{
+    memset(b, 0, sizeof *b);
+    nvs_handle_t h;
+    if (nvs_open("kiss", NVS_READONLY, &h) != ESP_OK)
+        return 0;                       // no namespace yet: nothing set
+    size_t len = sizeof *b;
+    esp_err_t e = nvs_get_blob(h, K_KEY, b, &len);
+    nvs_close(h);
+    if (e == ESP_ERR_NVS_NOT_FOUND)
+        return 0;
+    if (e != ESP_OK || len != sizeof *b || !blob_ok(b)) {
+        // Something is stored and it is not a record this build can read.
+        // That is damage, never "off": it fails closed, to the decoy.
+        memset(b, 0, sizeof *b);
+        b->mode = WDK_WITH_SWIPE;
+        return -1;
+    }
+    return 0;
+}
+
+int kiss_duress_key_mode(void)
+{
+    key_blob_t b;
+    (void)key_blob_read(&b);
+    int m = b.mode;
+    kiss_wipe(&b, sizeof b);
+    return m;
+}
+
+int kiss_duress_key_get(kiss_duress_key_t *out)
+{
+    key_blob_t b;
+    int rc = key_blob_read(&b);
+    if (rc == 0 && b.mode != WDK_OFF && out)
+        *out = b.rec;
+    rc = (rc == 0 && b.mode != WDK_OFF) ? 0 : -1;
+    kiss_wipe(&b, sizeof b);
+    return rc;
+}
+
+int kiss_duress_key_set(int mode, const kiss_duress_key_t *rec)
+{
+    if (mode < WDK_OFF || mode >= WDK_N)
+        return -1;
+    key_blob_t b;
+    memset(&b, 0, sizeof b);
+    if (mode != WDK_OFF) {
+        if (!rec)
+            return -1;
+        b.mode = (uint8_t)mode;
+        b.rec = *rec;
+        if (!blob_ok(&b)) {
+            kiss_wipe(&b, sizeof b);
+            return -1;
+        }
+    }
+    nvs_handle_t h;
+    if (nvs_open("kiss", NVS_READWRITE, &h) != ESP_OK) {
+        kiss_wipe(&b, sizeof b);
+        return -1;
+    }
+    esp_err_t e = mode == WDK_OFF ? nvs_erase_key(h, K_KEY)
+                                  : nvs_set_blob(h, K_KEY, &b, sizeof b);
+    if (e == ESP_ERR_NVS_NOT_FOUND) e = ESP_OK;
+    int rc = (e == ESP_OK && nvs_commit(h) == ESP_OK) ? 0 : -1;
+    nvs_close(h);
+    kiss_wipe(&b, sizeof b);
+    return rc;
+}
+
+// The word and the YubiKey go with the gesture, and for the same reason: a
+// wiped device must not answer to the previous owner's way in.
 void kiss_duress_forget(void)
 {
     (void)kiss_duress_set(WDG_NONE);
     (void)kiss_duress_word_set(NULL, 0);
+    (void)kiss_duress_key_set(WDK_OFF, NULL);
+    s_key_seen = false;
 }
 
 #else   // host (sim + desktop tests)
@@ -445,10 +648,50 @@ int kiss_duress_word_set(const uint8_t *marks, int n)
     return 0;
 }
 
+static key_blob_t s_key;
+static bool s_key_damaged;      // test seam: a stored record that will not read
+
+void kiss_duress_key_sim_damage(void) { s_key_damaged = true; }
+
+int kiss_duress_key_mode(void)
+{
+    return s_key_damaged ? WDK_WITH_SWIPE : s_key.mode;
+}
+
+int kiss_duress_key_get(kiss_duress_key_t *out)
+{
+    if (s_key_damaged || s_key.mode == WDK_OFF)
+        return -1;
+    if (out) *out = s_key.rec;
+    return 0;
+}
+
+int kiss_duress_key_set(int mode, const kiss_duress_key_t *rec)
+{
+    if (mode < WDK_OFF || mode >= WDK_N)
+        return -1;
+    key_blob_t b;
+    memset(&b, 0, sizeof b);
+    if (mode != WDK_OFF) {
+        if (!rec)
+            return -1;
+        b.mode = (uint8_t)mode;
+        b.rec = *rec;
+        if (!blob_ok(&b))
+            return -1;
+    }
+    s_key = b;
+    s_key_damaged = false;
+    return 0;
+}
+
 void kiss_duress_forget(void)
 {
     s_real = WDG_NONE;
     s_word_n = 0;
+    memset(&s_key, 0, sizeof s_key);
+    s_key_damaged = false;
+    s_key_seen = false;
 }
 
 #endif

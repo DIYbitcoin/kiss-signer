@@ -61,6 +61,128 @@ static int freeclassify(void) {
     return kiss_duress_classify_free(g_xs, g_ys, g_n);
 }
 
+// ---- the YubiKey gate ------------------------------------------------------
+//
+// The failure that matters: a real signer reachable WITHOUT the YubiKey when
+// the owner asked for one. Every way in is checked through the two public
+// routers, which is what main.c calls, never through a helper.
+static void fixed_rng(uint8_t *out, size_t n)
+{
+    static uint8_t c = 0x10;
+    for (size_t i = 0; i < n; i++) out[i] = c++;
+}
+
+static const char *XPUB_REAL =
+    "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+static const char *XPUB_SPARE =
+    "xpub661MyMwAqRbcEYS8w7XLSVeEsBXy79zSzH1J8vCdxAZningWLdN3zgtU6LBpB85b3D2yc8sfvZU521AAwdZafEz7mnzBBsz4wKY5e4cp9LB";
+
+static void test_duress_key(void)
+{
+    kiss_duress_forget();
+    uint8_t chal[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    uint8_t ans[32], wrong[32];
+    for (int i = 0; i < 32; i++) { ans[i] = (uint8_t)(0xA0 + i); wrong[i] = ans[i]; }
+    wrong[31] ^= 1;
+    kiss_duress_key_t rec;
+
+    dchk("key: off by default", kiss_duress_key_mode() == WDK_OFF);
+    dchk("key: no record by default", kiss_duress_key_get(NULL) != 0);
+    dchk("key: make a record",
+         kiss_duress_key_make(&rec, "Email", chal, ans, XPUB_REAL, fixed_rng) == 0);
+    {
+        const uint8_t *p = (const uint8_t *)&rec;
+        int found = 0;
+        for (size_t i = 0; i + 32 <= sizeof rec; i++)
+            if (memcmp(p + i, ans, 32) == 0) found = 1;
+        dchk("key: the record keeps no answer in the clear", !found);
+    }
+    dchk("key: the right answer matches", kiss_duress_key_answer_ok(&rec, ans));
+    dchk("key: one bit off does not", !kiss_duress_key_answer_ok(&rec, wrong));
+    dchk("key: the real xpub matches", kiss_duress_key_xpub_ok(&rec, XPUB_REAL));
+    dchk("key: the spare's xpub does not", !kiss_duress_key_xpub_ok(&rec, XPUB_SPARE));
+    dchk("key: an empty name is refused",
+         kiss_duress_key_make(&rec, "", chal, ans, XPUB_REAL, fixed_rng) != 0);
+    dchk("key: a mode with no record is refused", kiss_duress_key_set(WDK_ALONE, NULL) != 0);
+    dchk("key: an unknown mode is refused", kiss_duress_key_set(WDK_N, &rec) != 0);
+    kiss_duress_key_make(&rec, "Email", chal, ans, XPUB_REAL, fixed_rng);
+
+    // Mode off: everything routes exactly as before, YubiKey or not.
+    kiss_duress_set(WDG_CIRCLE);
+    kiss_duress_key_seen(false);
+    dchk("key off: the swipe opens the real signer",
+         kiss_duress_route(true, WDG_CIRCLE) == WDR_REAL);
+    dchk("key off: the bare word opens the decoy",
+         kiss_duress_route(true, WDG_NONE) == WDR_DECOY);
+
+    // The YubiKey and the swipe.
+    dchk("key: set swipe and YubiKey", kiss_duress_key_set(WDK_WITH_SWIPE, &rec) == 0);
+    kiss_duress_key_seen(false);
+    dchk("swipe+key: the swipe without the YubiKey opens the decoy",
+         kiss_duress_route(true, WDG_CIRCLE) == WDR_DECOY);
+    dchk("swipe+key: a drawn word and mark without it opens the decoy",
+         kiss_duress_route_marked(true, true, WDG_CIRCLE) == WDR_DECOY);
+    kiss_duress_key_seen(true);
+    dchk("swipe+key: the swipe with the YubiKey opens the real signer",
+         kiss_duress_route(true, WDG_CIRCLE) == WDR_REAL);
+    dchk("swipe+key: a drawn word and its mark with it too",
+         kiss_duress_route_marked(true, true, WDG_CIRCLE) == WDR_REAL);
+    dchk("swipe+key: the bare word with the YubiKey is still the decoy",
+         kiss_duress_route(true, WDG_NONE) == WDR_DECOY);
+    dchk("swipe+key: a wrong swipe with the YubiKey is the decoy",
+         kiss_duress_route(true, WDG_SLASH) == WDR_DECOY);
+    dchk("swipe+key: no word is still nothing",
+         kiss_duress_route(false, WDG_CIRCLE) == WDR_NONE);
+
+    // TURN THIS OFF from the decoy clears the swipe. That must not open the
+    // real signer to any mark without the YubiKey.
+    kiss_duress_set(WDG_NONE);
+    kiss_duress_key_seen(false);
+    dchk("swipe+key: clearing the swipe does not clear the YubiKey",
+         kiss_duress_route(true, WDG_SLASH) == WDR_DECOY &&
+         kiss_duress_route_marked(true, true, WDG_NONE) == WDR_DECOY);
+    kiss_duress_key_seen(true);
+    dchk("swipe+key: with the swipe cleared, any mark plus the YubiKey",
+         kiss_duress_route(true, WDG_SLASH) == WDR_REAL);
+
+    // The YubiKey alone.
+    kiss_duress_set(WDG_CIRCLE);
+    dchk("key: set YubiKey alone", kiss_duress_key_set(WDK_ALONE, &rec) == 0);
+    kiss_duress_key_seen(false);
+    dchk("alone: the bare word without it opens the decoy",
+         kiss_duress_route(true, WDG_NONE) == WDR_DECOY);
+    dchk("alone: even the swipe without it opens the decoy",
+         kiss_duress_route(true, WDG_CIRCLE) == WDR_DECOY);
+    dchk("alone: the owner's own word without it opens the decoy",
+         kiss_duress_route_marked(true, false, WDG_NONE) == WDR_DECOY);
+    kiss_duress_key_seen(true);
+    dchk("alone: the bare word with it opens the real signer",
+         kiss_duress_route(true, WDG_NONE) == WDR_REAL);
+    dchk("alone: the owner's own word with it too",
+         kiss_duress_route_marked(true, false, WDG_NONE) == WDR_REAL);
+    dchk("alone: no word is still nothing",
+         kiss_duress_route(false, WDG_NONE) == WDR_NONE);
+
+    // A record that will not read fails closed.
+    kiss_duress_key_sim_damage();
+    kiss_duress_key_seen(false);
+    dchk("key: a damaged record still asks for the YubiKey",
+         kiss_duress_key_mode() != WDK_OFF &&
+         kiss_duress_route(true, WDG_CIRCLE) == WDR_DECOY);
+
+    // Off again, and a wipe takes it.
+    dchk("key: turning it off", kiss_duress_key_set(WDK_OFF, NULL) == 0 &&
+                                kiss_duress_key_mode() == WDK_OFF);
+    kiss_duress_key_seen(false);
+    dchk("key: off again, the swipe needs nothing more",
+         kiss_duress_route(true, WDG_CIRCLE) == WDR_REAL);
+    kiss_duress_key_set(WDK_ALONE, &rec);
+    kiss_duress_key_seen(true);
+    kiss_duress_forget();
+    dchk("key: a wipe forgets the YubiKey",
+         kiss_duress_key_mode() == WDK_OFF && !kiss_duress_key_present());
+}
+
 int test_duress(void) {
     // ---- the six modifiers, drawn where a hand would put them ----
     stroke_start(); stroke_to(150, 312); stroke_to(552, 318);
@@ -417,5 +539,6 @@ int test_duress(void) {
              kiss_duress_real() == WDG_NONE);
     }
 
+    test_duress_key();
     return dfails;
 }
