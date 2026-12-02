@@ -314,6 +314,7 @@ static volatile int s_prep;
 static volatile int s_prep_rc;
 static bool s_prep_drop;           // asked for while it ran; done when it lands
 static bool s_decoy_after_drop;    // SD retry: open the decoy once that drop lands
+static bool s_finished;            // the drawing was ended by a tap after it
 static bool s_open_pending;        // home is up, its keys are still landing
 #ifdef SIMULATOR
 #define SIM_PREP_TICKS 26          // ~440ms at TICK_MS: what the device takes
@@ -2174,22 +2175,20 @@ void sim_open_signer(const char *mnemonic, const char *passphrase)
 int g_last_unlock_kind = -2;
 #endif
 
-// Is the whole drawing the owner's own word, stroke count and shape? The
-// whole of it: read off the last strokes only, a KISS still being drawn could
-// end, at a pause, on a part of it shaped like the word (the S of KIS, the
-// upright of a K), and the passphrase keyboard would open in front of whoever
-// made the owner draw KISS. The word screen refuses a word shaped like the
-// opening strokes of KISS (gw_is_kiss_start), and a drawing that could still
-// be KISS's start is never taken for the word here either. A slip before the
-// word costs the 3 s rest that clears the drawing.
+// Is the whole drawing the owner's own word, stroke count and shape, ended by
+// a tap? The tap is what says the owner is done: shape alone cannot tell a
+// finished word from KISS paused partway (the upright of a K, the S of KIS),
+// and a pause there must never open the passphrase keyboard in front of
+// whoever made the owner draw KISS. Nobody drawing KISS taps after it. The
+// whole drawing, too: a slip before the word costs the 3 s rest that clears
+// the drawing.
 static bool word_at_end(void) {
   gw_template_t stored, t;
   bool ok = false;
   // A full buffer has dropped the rest of the drawing, so only a prefix of
   // it could be judged: never the word, as the word screen refuses one too.
-  if (s_gn < GEST_MAX &&
-      gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes == stored.strokes &&
-      !cw_could_start_kiss(s_mx, s_my, s_msid, cover_points_from(1))) {
+  if (s_finished && s_gn < GEST_MAX &&
+      gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes == stored.strokes) {
     const int n = cover_points_from(1);
     ok = gw_make(s_mx, s_my, s_msid, n, &t) == 0 && gw_matches(&stored, &t);
   }
@@ -3079,6 +3078,7 @@ static void game_tick(lv_timer_t *t) {
           // than any way in needs (cover_drop_oldest).
           if (s_gn > 0) cover_drop_oldest();
           s_stroke_n0 = s_gn; s_strokes++;
+          s_finished = false;                // any touch after the tap undoes it
         }
         // Decimate: store a sample only when it actually MOVED (>=10px) from the
         // last stored point. Samples arrive every tick (~60/s), so without this a
@@ -3147,6 +3147,16 @@ static void game_tick(lv_timer_t *t) {
               start_game(); s_gn = 0; s_strokes = 0;          // menu: a tap -> play
             }
           } else {
+            // A tap after a drawing is the owner saying the word is done. It
+            // is not part of the word: the strokes before it are judged
+            // without it, and when they are not the word it stays in the
+            // drawing as an ordinary stroke (a dot inside a word, say).
+            if (s_stroke_n0 > 0 && s_gn > s_stroke_n0 &&
+                x1 - x0 < TAP_BOX && y1 - y0 < TAP_BOX) {
+              const int gn = s_gn, st = s_strokes;
+              s_gn = s_stroke_n0; s_strokes--; s_finished = true;
+              if (!word_at_end()) { s_gn = gn; s_strokes = st; s_finished = false; }
+            }
             // Read on every lift, judged only once the hand rests. A stroke
             // that spoils a match takes the wait away again: the answer is
             // always the whole drawing's.

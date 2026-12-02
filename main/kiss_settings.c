@@ -1249,7 +1249,7 @@ static void duress_cb(lv_event_t *e)
     }
     {
         wt_fact_t facts[2] = {
-            { .cap = tr(STR_WI_WORD_T),        .val = tr(STR_WI_WORD_V),
+            { .cap = tr(STR_WI_WORD_T),        .val = tr(STR_WI_WORD_TAP_V),
               .icon = LV_SYMBOL_EDIT },
             { .cap = tr(STR_L_PASSPHRASE_CAP), .val = tr(STR_T_PASS_VAL),
               .icon = WT_ICON_LOCK },

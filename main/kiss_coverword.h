@@ -37,21 +37,12 @@
 // the panel to clear.
 bool cw_match_tail(const int *xs, const int *ys, const uint8_t *sid, int n);
 
-// Could this drawing be the opening strokes of KISS? Its leftmost letter reads
-// as a K and it has no more than three letters. The word screen refuses a
-// word like that, and the cover never takes the owner's word while the whole
-// drawing reads so (main.c): KISS drawn slowly, with pauses, must never reach
-// the passphrase keyboard on its opening letters.
-bool cw_could_start_kiss(const int *xs, const int *ys, const uint8_t *sid,
-                         int n);
-
 // Why a word written at setup cannot be the owner's word, or CW_WORD_OK.
 enum {
     CW_WORD_OK = 0,
     CW_WORD_KISS,       // some run of its strokes reads as KISS
     CW_WORD_TOO_LONG,   // more strokes than the device keeps
     CW_WORD_TAP,        // its first stroke is a tap, which starts the game
-    CW_WORD_KISS_START, // it could be the first letters of KISS
     CW_WORD_SMALL,      // too small or too short to keep as a word
 };
 // The word is checked at the size it would be drawn on the cover (scaled up
@@ -59,9 +50,8 @@ enum {
 int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n);
 
 // The whole word screen decision for one writing: cw_word_refusal, then the
-// template (out, when CW_WORD_OK), then its shape against the opening strokes
-// of KISS (gw_is_kiss_start). The word screen and its tests both go through
-// this, so a test of a word is a test of what the screen does with it.
+// template (out, when CW_WORD_OK). The word screen and its tests both go
+// through this, so a test of a word is a test of what the screen does with it.
 int cw_word_check(const int *xs, const int *ys, const uint8_t *sid, int n,
                   gw_template_t *out);
 

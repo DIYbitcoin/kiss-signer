@@ -247,7 +247,7 @@ static void stage_build(int stage)
         // what is set.
         s_scr = wt_screen(s_parent, tr(STR_WI_NOTE_T), NULL);
         wt_chrome_head(s_scr);
-        wt_body_para_to(s_scr, tr(STR_WI_NOTE_B), SY(110), SY(292));
+        wt_body_para_to(s_scr, tr(STR_WI_NOTE_TAP_B), SY(110), SY(292));
         char where[96];
         snprintf(where, sizeof where, "%s / %s / %s", tr(STR_G_T),
                  tr(STR_I_TAB_SECURITY), tr(STR_WI_ROW));

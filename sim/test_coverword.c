@@ -237,7 +237,6 @@ int test_coverword(void) {
     // and the cover call.
 #define REFUSE() cw_word_refusal(k_xs, k_ys, k_sid, k_n)
 #define TAIL()   cw_match_tail(k_xs, k_ys, k_sid, k_n)
-#define START()  cw_could_start_kiss(k_xs, k_ys, k_sid, k_n)
 
     s_start(); letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
     kchk("word: KISS itself is refused", REFUSE() == CW_WORD_KISS);
@@ -252,25 +251,17 @@ int test_coverword(void) {
     s_move(560, 140); s_to(560, 290);                    // KISS then a letter
     kchk("word: KISS followed by more is refused", REFUSE() == CW_WORD_KISS);
 
+    // The first letters of KISS are words like any other: the word opens
+    // only on the tap after it (main.c), and nobody drawing KISS taps.
     s_start(); letter_k3(140); letter_i(285); letter_s(342);
-    kchk("word: KIS is refused as the start of KISS", REFUSE() == CW_WORD_KISS_START);
+    kchk("word: KIS is a word", REFUSE() == CW_WORD_OK);
     kchk("tail: KIS does not end with KISS", !TAIL());
-    kchk("start: KIS could be the start of KISS", START());
-
-    s_start(); letter_k3(140);
-    kchk("start: a K alone could be the start of KISS", START());
-    kchk("word: a K alone is refused as the start of KISS", REFUSE() == CW_WORD_KISS_START);
-    s_start(); letter_k3(140); letter_i(285);
-    kchk("word: KI is refused as the start of KISS", REFUSE() == CW_WORD_KISS_START);
-    s_start(); letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
-    kchk("start: KISS itself is past the start", !START());
 
     // Five upright strokes far apart: not KISS (no K), and five letters.
     s_start();
     for (int i = 0; i < 5; i++) { s_move(140 + i * 90, 130); s_to(140 + i * 90, 290); }
     kchk("word: five uprights are allowed", REFUSE() == CW_WORD_OK);
     kchk("tail: five uprights do not end with KISS", !TAIL());
-    kchk("start: five letters are past the start of KISS", !START());
 
     // ---- the word screen's whole decision (cw_word_check) ----
     {
@@ -287,28 +278,23 @@ int test_coverword(void) {
             s_to(OX[u], OY[u]);
         }
         kchk("check: the demo's L and O are a word", CHECK() == CW_WORD_OK);
-        s_start(); s_move(300, 160); s_to(300, 300); s_to(384, 300);
-        kchk("check: an L alone is no K begun", !START());
-        // A tall upright, the K's first stroke, on every board: its size
-        // floor is the board's, so the K's references must be too.
-        s_start(); s_move(300, 130); s_to(300, 320);
-        kchk("check: a tall upright is refused as the start of KISS",
-             CHECK() == CW_WORD_KISS_START);
-        s_start(); s_move(300, 320); s_to(300, 130);
-        kchk("check: an upright drawn upward is refused too",
-             CHECK() == CW_WORD_KISS_START);
-        s_start(); s_move(140, 300); s_to(140, 120);
-        s_move(140, 210); s_to(230, 132);
-        kchk("check: an upward spine and an arm are refused",
-             CHECK() == CW_WORD_KISS_START);
-        s_start(); letter_k3(140); letter_i(285);
-        kchk("check: KI is refused", CHECK() == CW_WORD_KISS_START);
+        // A closed initial and a K: words too, since only the tap opens one.
+        s_start(); s_move(200, 140); s_to(380, 140); s_to(380, 320);
+        s_to(200, 320); s_to(200, 140);
+        kchk("check: a closed box is a word", CHECK() == CW_WORD_OK);
+        s_start(); letter_k3(140);
+        kchk("check: a K is a word", CHECK() == CW_WORD_OK);
+        // ...but KISS is not: finished, it reads as KISS and opens the decoy.
+        s_start(); letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
+        kchk("check: KISS is refused", CHECK() == CW_WORD_KISS);
+        s_start(); s_move(300, 200); s_to(302, 201);
+        s_move(300, 130); s_to(300, 320);
+        kchk("check: a dot first is refused", CHECK() == CW_WORD_TAP);
 #undef CHECK
     }
 
     // Two uprights: two letters, and neither reads as a K.
     s_start(); s_move(140, 130); s_to(140, 290); s_move(260, 130); s_to(260, 290);
-    kchk("start: two uprights do not start KISS", !START());
     kchk("word: two uprights are allowed", REFUSE() == CW_WORD_OK);
 
     // The first stroke a tap: the cover would start the game on it.

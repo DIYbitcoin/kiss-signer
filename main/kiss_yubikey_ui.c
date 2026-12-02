@@ -254,7 +254,7 @@ static void build(int st)
     case YS_SET:
         s_scr = wt_screen(s_parent, tr(STR_YK_SET_T), NULL);
         wt_chrome_head(s_scr);
-        wt_body_para_to(s_scr, tr(STR_YK_SET2_B), SY(100),
+        wt_body_para_to(s_scr, tr(STR_YK_SET_TAP_B), SY(100),
                         key_facts_low() - SY(10));
         wt_arrow_action(s_scr, tr(STR_C_DONE), false, true, WT_BACK_X,
                         WT_ACTION_Y, SX(140), true, exit_cb, NULL);

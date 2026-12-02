@@ -2779,13 +2779,22 @@ static void write_word_setup(const char *tag)
   tap_str(STR_C_OK, 3, 140);         // OK -> the signer opens
 }
 
+// The tap that finishes the owner's word on the cover: one touch that does
+// not move, after the strokes. Nothing else needs it, and the word opens
+// nothing without it.
+static void finish_tap(void)
+{
+  touch(620, 240); pump(3); release(); pump(4);
+}
+
 // The cover waits for the hand to rest before it answers (COVER_OPEN_DELAY_MS):
 // 90 frames is 1.4s, well past it.
 static void draw_owner_word(void)
 {
   owner_word_store();
   draw_own_letters();
-  pump(90);
+  finish_tap();
+  pump(83);    // 90 less the tap's 7, so later blinks keep their phase
 }
 
 // The two tap way in, drawn where a finger draws it: the same corner twice,
@@ -3608,6 +3617,21 @@ int main(void) {
     must_show("routing/word", tr(STR_L_TYPE_PROMPT));
     WALK_FINISH_LOGIN();
 
+    // The word with no tap after it opens nothing: a pause is never the end
+    // of a word, so KISS paused partway can never reach the keyboard.
+    {
+      const unsigned long f0 = g_pumped;
+      lock_to_menu();
+      g_last_unlock_kind = -2;
+      owner_word_store();
+      draw_own_letters();
+      pump(90);
+      WALK_ROUTE("routing/word-without-tap", -2);
+      must_not_show("routing/word-without-tap", tr(STR_L_TYPE_PROMPT));
+      pump(200);                        // the collector's 3s idle clear
+      pump_phase(f0);
+    }
+
     // A slip first, then the word: the word is the WHOLE drawing, so the slip
     // spoils it and nothing opens. After the 3 s rest that clears the drawing
     // the word alone opens the keyboard.
@@ -3636,9 +3660,9 @@ int main(void) {
     WALK_ROUTE("routing/slip-then-kiss", WDR_DECOY);
 
     // KISS drawn slowly, with a long pause after its I: nothing opens in the
-    // pause (a word shaped like part of KISS is refused when written), and
-    // the two S's that finish it open the decoy, as on the case above, so
-    // the walk goes on from the same screen it always has.
+    // pause (no tap has said a word is done), and the two S's that finish it
+    // open the decoy, as on the case above, so the walk goes on from the
+    // same screen it always has.
     {
       const unsigned long f0 = g_pumped;
       lock_to_menu();
@@ -3654,14 +3678,15 @@ int main(void) {
       pump_phase(f0);
     }
 
-    // A stroke after the word, inside the wait, takes the answer away: the
-    // drawing is judged whole, once the hand rests.
+    // A stroke after the word, before the tap, spoils it: the drawing is
+    // judged whole.
     lock_to_menu();
     g_last_unlock_kind = -2;
     owner_word_store();
     draw_own_letters();
     mark_line();
-    pump(90);
+    finish_tap();
+    pump(83);    // 90 less the tap's 7: later frames keep their phase
     must_not_show("routing/word-then-stroke", tr(STR_L_TYPE_PROMPT));
 
     // Something that is neither opens nothing at all.
@@ -3896,7 +3921,8 @@ int main(void) {
       lock_to_menu();
       g_last_unlock_kind = -2;
       draw_twelve_strokes();
-      pump(90);
+      finish_tap();
+      pump(83);    // 90 less the tap's 7: later frames keep their phase
       if (g_last_unlock_kind != WDR_REAL) {
         printf("FAIL: a twelve stroke word enrolled and then routed %d, "
                "expected WDR_REAL (%d)\n", g_last_unlock_kind, WDR_REAL);

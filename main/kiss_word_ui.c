@@ -268,7 +268,6 @@ static uint16_t refusal(gw_template_t *t)
     case CW_WORD_KISS:     return STR_WI_REF_KISS;
     case CW_WORD_TOO_LONG: return STR_WI_REF_LONG;
     case CW_WORD_TAP:      return STR_WI_REF_TAP;
-    case CW_WORD_KISS_START: return STR_WI_REF_START;
     // Too small or too short to be anybody's word. Say the one thing that
     // fixes it rather than "invalid": on a panel this size, every draw
     // rejected here was rejected for being small.
@@ -365,10 +364,13 @@ static void write_screen(bool again)
 // The same in both signers and whatever was set before: nothing here says
 // which signer the word opens, because Settings reaches these screens from
 // either one.
-static void word_facts(int y)
+static void word_facts(int y, bool done)
 {
+    // Saved, the first fact is how to use it: the tap after the word is new
+    // to everyone, and this is the screen the owner reads it on.
     wt_fact_t facts[2] = {
-        { .cap = tr(STR_WI_C1_H), .val = tr(STR_WI_C1_B),
+        { .cap = tr(done ? STR_WI_OPEN_H : STR_WI_C1_H),
+          .val = tr(done ? STR_WI_OPEN_V : STR_WI_C1_B),
           .icon = LV_SYMBOL_EDIT },
         { .cap = tr(STR_GD_WORD_C_W2_H), .val = tr(STR_WI_C2_B),
           .icon = LV_SYMBOL_WARNING, .icon_col = WT_WARN },
@@ -383,7 +385,7 @@ static void confirm_screen(void)
 {
     s_scr = wt_screen(s_parent, tr(STR_WI_SAVE_T), NULL);
     wt_chrome_head(s_scr);
-    word_facts(SY(130));
+    word_facts(SY(130), false);
     if (!s_setup)
         wt_arrow_action(s_scr, tr(STR_C_CANCEL), true, false, WT_EXIT_X,
                         WT_ACTION_Y, SX(140), true, cancel_cb, NULL);
@@ -421,7 +423,7 @@ static void done_screen(void)
 {
     s_scr = wt_screen(s_parent, tr(STR_WI_DONE_T), NULL);
     wt_chrome_head(s_scr);
-    word_facts(SY(130));
+    word_facts(SY(130), true);
     // The corner, not centred at 300: one action, and it is the way out.
     wt_arrow_action(s_scr, tr(STR_C_OK), true, false, SX(552), WT_ACTION_Y, SX(200),
                     true, cancel_cb, NULL);

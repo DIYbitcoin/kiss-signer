@@ -10,7 +10,6 @@
 // sloppily on purpose, and the negatives are only asked to reject things that
 // are plainly not the same word.
 #include <stdio.h>
-#include <math.h>
 #include <string.h>
 
 #include "kiss_board.h"
@@ -267,46 +266,6 @@ int test_gword(void) {
     gchk("clearing empties the slot",
          gw_stored_set(NULL) == 0 && !gw_stored_any());
     gchk("a cleared slot fills nothing in", !gw_stored_get(&b));
-
-    // ---- words shaped like the opening strokes of KISS ----
-    {
-        int xs[64], ys[64], n;
-        uint8_t sid[64];
-        gw_template_t w;
-        // On the wide canvas, put on this board's panel the way a finger's
-        // points arrive: the size floors are the board's.
-#define UP(id, x, y0, y1) for (int i = 0; i <= 8; i++) { xs[n] = SX(x); ys[n] = SY((y0) + i * ((y1) - (y0)) / 8); sid[n++] = (id); }
-        n = 0; UP(1, 300, 140, 320);
-        gchk("an upright alone is the K's first stroke: refused",
-             gw_make(xs, ys, sid, n, &w) == 0 && gw_is_kiss_start(&w));
-        n = 0; UP(1, 140, 120, 300);
-        for (int i = 1; i <= 6; i++) { xs[n] = SX(140 + i * 15); ys[n] = SY(210 - i * 13); sid[n++] = 2; }
-        gchk("an upright and a rising stroke are a K begun: refused",
-             gw_make(xs, ys, sid, n, &w) == 0 && gw_is_kiss_start(&w));
-        n = 0; UP(1, 240, 150, 300);
-        for (int i = 0; i <= 10; i++) { xs[n] = SX(300 + i * 22); ys[n] = SY(320); sid[n++] = 2; }
-        UP(3, 560, 150, 300);
-        gchk("three strokes that are no K: allowed",
-             gw_make(xs, ys, sid, n, &w) == 0 && !gw_is_kiss_start(&w));
-        gchk("KI in four strokes (this file's word) is refused", gw_is_kiss_start(&a));
-        write_other();
-        gchk("three uprights and a bar are allowed",
-             w_make(&w) == 0 && !gw_is_kiss_start(&w));
-        // The web demo's word (docs/tours.js WORD_L and WORD_O, same points):
-        // the demo runs this firmware, so a refusal here breaks its tour.
-        n = 0;
-        for (int u = 0; u <= 10; u++) { xs[n] = 300; ys[n] = 160 + u * 14; sid[n++] = 1; }
-        for (int u = 1; u <= 6; u++) { xs[n] = 300 + u * 14; ys[n] = 300; sid[n++] = 1; }
-        for (int u = 0; u <= 32; u++) {
-            const double t = -M_PI / 2 - u * M_PI / 16;
-            xs[n] = (int)lround(490 + 70 * cos(t));
-            ys[n] = (int)lround(230 + 70 * sin(t));
-            sid[n++] = 2;
-        }
-        gchk("the demo's L and O are allowed",
-             gw_make(xs, ys, sid, n, &w) == 0 && !gw_is_kiss_start(&w));
-#undef UP
-    }
 
     // ---- the stand-in on a device with no word of its own ----
     {

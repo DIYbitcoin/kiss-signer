@@ -31,28 +31,6 @@ static bool cw_is_k(const int *xs, const int *ys, int n)
     return spine_top >= 1 && spine_bot >= 1 && arm;
 }
 
-// A K with both arms: cw_is_k, and ink right of the spine in the upper half
-// AND in the lower half. Stricter on purpose: it refuses the owner's word, so
-// an L, whose only reach right is its foot, must not read as a K begun.
-static bool cw_is_k_armed(const int *xs, const int *ys, int n)
-{
-    if (!cw_is_k(xs, ys, n)) return false;
-    int minx = xs[0], maxx = xs[0], miny = ys[0], maxy = ys[0];
-    for (int i = 1; i < n; i++) {
-        if (xs[i] < minx) minx = xs[i];
-        if (xs[i] > maxx) maxx = xs[i];
-        if (ys[i] < miny) miny = ys[i];
-        if (ys[i] > maxy) maxy = ys[i];
-    }
-    const int w = maxx - minx, h = maxy - miny;
-    bool up = false, down = false;
-    for (int i = 0; i < n; i++) {
-        if (20 * (xs[i] - minx) <= 9 * w) continue;      // not right of the spine
-        if (2 * (ys[i] - miny) < h) up = true; else down = true;
-    }
-    return up && down;
-}
-
 bool cw_match(const int *xs, const int *ys, const uint8_t *sid,
                 int n, int strokes)
 {
@@ -212,49 +190,6 @@ bool cw_match_tail(const int *xs, const int *ys, const uint8_t *sid, int n)
     return false;
 }
 
-bool cw_could_start_kiss(const int *xs, const int *ys, const uint8_t *sid,
-                         int n)
-{
-    if (!xs || !ys || !sid || n < 8) return false;
-    if (n > CW_MAX_PTS) n = CW_MAX_PTS;
-    int minx = xs[0], maxx = xs[0];
-    for (int i = 1; i < n; i++) {
-        if (xs[i] < minx) minx = xs[i];
-        if (xs[i] > maxx) maxx = xs[i];
-    }
-    int w = maxx - minx;
-    // Letters by the same column test cw_match uses: ink in a column of the
-    // drawing's width, joined along each stroke.
-    enum { KB = 40 };
-    bool occ[KB];
-    for (int b = 0; b < KB; b++) occ[b] = false;
-    for (int i = 0; i < n; i++) {
-        int b1 = (xs[i] - minx) * KB / (w + 1);
-        occ[b1] = true;
-        if (i > 0 && sid[i] == sid[i - 1]) {
-            int b0 = (xs[i - 1] - minx) * KB / (w + 1);
-            for (int b = b0 < b1 ? b0 : b1; b <= (b0 < b1 ? b1 : b0); b++)
-                occ[b] = true;
-        }
-    }
-    int clusters = 0, k_hi = 0;
-    bool in = false;
-    for (int b = 0; b < KB; b++) {
-        if (occ[b]) {
-            if (!in) { clusters++; in = true; }
-            if (clusters == 1) k_hi = b;
-        } else {
-            in = false;
-        }
-    }
-    if (clusters > 3) return false;
-    int kcut = minx + (k_hi + 1) * (w + 1) / KB;
-    int m = 0;
-    for (int i = 0; i < n && m < CW_MAX_PTS; i++)
-        if (xs[i] <= kcut) { t_x[m] = xs[i]; t_y[m] = ys[i]; m++; }
-    return cw_is_k_armed(t_x, t_y, m);
-}
-
 // The width KISS is drawn at on the cover, on the wide canvas.
 #define CW_COVER_W SX(420)
 
@@ -295,18 +230,14 @@ int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n)
     }
 
     // Any run of its strokes: a word that holds KISS anywhere would open the
-    // decoy partway through, or KISS would open the real signer.
+    // decoy at a pause partway through, and finished it reads as KISS, which
+    // always opens the decoy, so it could never open the keyboard.
     for (int a = 0; a < s; a++)
         for (int b = a + 3; b < s; b++) {
             int m = cw_strokes(sx, sy, sid, n, a, b, t_x, t_y, t_sid);
             if (cw_match(t_x, t_y, t_sid, m, b - a + 1))
                 return CW_WORD_KISS;
         }
-    // The whole word as the first letters of KISS: someone drawing KISS who
-    // pauses after those letters would have drawn the word, and the cover
-    // would ask for the passphrase in front of them.
-    if (cw_could_start_kiss(sx, sy, sid, n))
-        return CW_WORD_KISS_START;
     return CW_WORD_OK;
 }
 
@@ -316,6 +247,5 @@ int cw_word_check(const int *xs, const int *ys, const uint8_t *sid, int n,
     const int why = cw_word_refusal(xs, ys, sid, n);
     if (why != CW_WORD_OK) return why;
     if (gw_make(xs, ys, sid, n, out) != 0) return CW_WORD_SMALL;
-    if (gw_is_kiss_start(out)) return CW_WORD_KISS_START;
     return CW_WORD_OK;
 }
