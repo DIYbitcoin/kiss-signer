@@ -4398,7 +4398,8 @@ static lv_obj_t *s_card_body;
 static int s_card_shown = -1;        // the kiss_ct_state the screen was drawn for
 static int s_card_shown_detail = -1;
 static bool s_card_wrong;            // the last PIN was wrong: say so, do not reopen
-static bool s_card_diy_ok;           // the owner tapped USE ANYWAY on a DIY card
+static bool s_card_new_ok;           // the owner tapped USE THIS CARD and it was saved
+static bool s_card_save_failed;      // ...and the save failed: say so, offer it again
 
 void kiss_setup_set_card_landing(void (*cb)(void)) { s_card_done = cb; }
 
@@ -4439,7 +4440,8 @@ static void card_retry_cb(lv_event_t *e)
 {
     (void)e;
     s_card_wrong = false;
-    s_card_diy_ok = false;
+    s_card_new_ok = false;
+    s_card_save_failed = false;
     kiss_cardtask_begin();
     card_screen();
 }
@@ -4454,6 +4456,8 @@ static const char *card_fail_body(int code)
     case CT_E_NOT_GENUINE:  return tr(STR_CD_E_FAKE_B);
     case CT_E_TWO_FA:       return tr(STR_CD_E_2FA_B);
     case CT_E_GONE:         return tr(STR_CD_E_GONE_B);
+    case CT_E_OTHER_CARD:   return tr(STR_CD_E_OTHER_B);
+    case CT_E_STORE_CARD:   return tr(STR_CD_E_STORE_B);
     default:                return tr(STR_CD_E_CARD_B);
     }
 }
@@ -4471,9 +4475,12 @@ static const char *card_text(kiss_ct_state st, int detail, char *buf, size_t n)
         }
         return tr(STR_CD_READING_B);
     case CT_READY:
-        // a DIY card: nothing vouches for it, so it waits for USE ANYWAY
-        if (detail == 1)
-            return tr(STR_CD_E_NOCERT_B);
+        // a card this signer has not remembered: it waits for USE THIS CARD
+        if (detail & CT_R_NEW) {
+            if (s_card_save_failed)
+                return tr(STR_CD_E_SAVE_B);
+            return tr(STR_CD_NEW_B);
+        }
         snprintf(buf, n, tr(STR_CD_CHECK_FMT), 13);
         return buf;
     case CT_UNLOCKING:
@@ -4486,21 +4493,56 @@ static const char *card_text(kiss_ct_state st, int detail, char *buf, size_t n)
 }
 
 // Which actions a state offers: none while the card is being reached, ENTER
-// PIN after a wrong one, TRY AGAIN after a refusal, USE ANYWAY on a DIY card.
+// PIN after a wrong one, TRY AGAIN after a refusal, USE THIS CARD on a card
+// this signer has not remembered, FORGET OLD CARD when it is another card.
 static int card_shape(kiss_ct_state st, int detail)
 {
+    if (st == CT_FAILED && detail == CT_E_OTHER_CARD) return 4;
     if (st == CT_FAILED || st == CT_REMOVED) return 2;
     if (st == CT_NEED_PIN && s_card_wrong)   return 1;
-    if (st == CT_READY && detail == 1)       return 3;
+    if (st == CT_READY && (detail & CT_R_NEW)) return 3;
     return 0;
 }
 
-// The owner read the DIY note and goes on. The timer lands the session, so
-// this screen is not deleted from inside its own button's event.
-static void card_diy_ok_cb(lv_event_t *e)
+// The owner confirmed a new card: remember it, and the timer lands the
+// session, so this screen is not deleted from inside its own button's event.
+// A failed save keeps the screen, says so, and offers the button again.
+static void card_use_cb(lv_event_t *e)
 {
     (void)e;
-    s_card_diy_ok = true;
+    if (kiss_cardtask_remember() == 0) {
+        s_card_new_ok = true;
+    } else {
+        s_card_save_failed = true;
+        s_card_shown_detail = -1;        // redraw with the failure
+    }
+}
+
+// Forgetting is the one way another card gets in, so it takes a second,
+// deliberate tap on a card that says what it does; a tap anywhere else
+// only closes it.
+static void card_forget_do(void)
+{
+    (void)kiss_cardtask_forget_card();
+    s_card_wrong = false;
+    s_card_new_ok = false;
+    s_card_save_failed = false;
+    kiss_cardtask_begin();               // the next card is taken as new
+    s_card_shown = -1;
+}
+
+static void card_forget_cb(lv_event_t *e)
+{
+    (void)e;
+    wt_explain_t x = {
+        .title  = tr(STR_CD_FORGET_T),
+        .icon   = LV_SYMBOL_WARNING,
+        .body   = tr(STR_CD_FORGET_B),
+        .ok_txt = tr(STR_CD_FORGET),
+        .sev    = WT_SEV_WARN,
+        .on_ok  = card_forget_do,
+    };
+    wt_explain_open(s_scr, &x);
 }
 
 static void card_poll_cb(lv_timer_t *t);
@@ -4510,14 +4552,17 @@ static void card_screen(void)
     kiss_ct_state st = kiss_cardtask_state();
     int detail = kiss_cardtask_detail();
     bool fake = st == CT_FAILED && detail == CT_E_NOT_GENUINE;
-    mk_screen(tr(fake ? STR_CD_E_FAKE_T : STR_W_CARD_BTN), tr(STR_CD_S));
+    bool other = st == CT_FAILED && detail == CT_E_OTHER_CARD;
+    bool fresh = st == CT_READY && (detail & CT_R_NEW);
+    mk_screen(tr(fake ? STR_CD_E_FAKE_T : other ? STR_CD_E_OTHER_T
+                 : fresh ? STR_CD_NEW_T : STR_W_CARD_BTN), tr(STR_CD_S));
     // One framed box, the shape the sign screen's empty states use: a mark,
     // then the sentence. Amber is for the MARK alone, the caution glyph a
     // refusal wears; the words are ink, and while the card is being reached
     // the mark is the key, in the accent.
     static char buf[160];
     bool bad = st == CT_FAILED || st == CT_REMOVED ||
-               (st == CT_READY && detail == 1);
+               fresh;
     lv_obj_t *box = wt_card(s_scr, WT_LANE_X, SY(116), WT_LANE_W, SY(236));
     lv_obj_t *ic = wt_lbl(box, bad ? LV_SYMBOL_WARNING : WT_ICON_KEY, 0, 0,
                           wt_font28(), bad ? WARN_COL : wt_accent());
@@ -4532,8 +4577,11 @@ static void card_screen(void)
     lv_obj_set_style_text_color(s_card_body, INK_COL, 0);
     int shape = card_shape(st, detail);
     if (shape == 3)
-        wt_arrow_action(s_scr, tr(STR_L_USE_ANYWAY), false, true, WT_ACT_X,
-                        WT_ACTION_Y, SX(320), false, card_diy_ok_cb, NULL);
+        wt_arrow_action(s_scr, tr(STR_CD_USE_CARD), false, true, WT_ACT_X,
+                        WT_ACTION_Y, SX(320), false, card_use_cb, NULL);
+    else if (shape == 4)
+        wt_arrow_action(s_scr, tr(STR_CD_FORGET), false, true, WT_ACT_X,
+                        WT_ACTION_Y, SX(320), false, card_forget_cb, NULL);
     else if (shape == 1)
         wt_arrow_action(s_scr, tr(STR_CD_ENTER_PIN), false, true, WT_ACT_X,
                         WT_ACTION_Y, SX(320), false, card_pin_open_cb, NULL);
@@ -4553,7 +4601,7 @@ static void card_poll_cb(lv_timer_t *t)
     (void)t;
     kiss_ct_state st = kiss_cardtask_state();
     int detail = kiss_cardtask_detail();
-    if (st == CT_READY && (detail != 1 || s_card_diy_ok)) {
+    if (st == CT_READY && (!(detail & CT_R_NEW) || s_card_new_ok)) {
         void (*cb)(void) = s_card_done;
         close_all();
         if (cb) cb();                    // main.c opens the card session
@@ -4574,7 +4622,8 @@ static void card_open_cb(lv_event_t *e)
 {
     (void)e;
     s_card_wrong = false;
-    s_card_diy_ok = false;
+    s_card_new_ok = false;
+    s_card_save_failed = false;
     kiss_cardtask_begin();
     card_screen();
 }

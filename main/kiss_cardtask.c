@@ -36,6 +36,19 @@ void kiss_cardtask_sign(uint8_t *out, size_t cap)
 void kiss_cardtask_cancel(void) { s_detail = 0; s_state = CT_IDLE; }
 bool kiss_cardtask_busy(void) { return false; }
 
+static bool s_sim_known, s_sim_fail;
+bool kiss_cardtask_sim_remembered(void) { return s_sim_known; }
+void kiss_cardtask_sim_fail_save(void) { s_sim_fail = true; }
+int kiss_cardtask_remember(void)
+{
+    if (s_state != CT_READY || !(s_detail & CT_R_NEW))
+        return -1;
+    if (s_sim_fail) { s_sim_fail = false; return -1; }
+    s_sim_known = true;
+    return 0;
+}
+int kiss_cardtask_forget_card(void) { s_sim_known = false; return 0; }
+
 #else
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -90,6 +103,8 @@ static int card_error(int sc_rc)
     case SC_ERR_BLOCKED:     return CT_E_BLOCKED;
     case SC_ERR_NOT_GENUINE: return CT_E_NOT_GENUINE;
     case SC_ERR_DENIED:      return CT_E_TWO_FA;
+    case SC_ERR_OTHER_CARD:  return CT_E_OTHER_CARD;
+    case SC_ERR_STORE_CARD:  return CT_E_STORE_CARD;
     default:                 return CT_E_CARD;
     }
 }
@@ -163,7 +178,7 @@ static void unlock(void)
     kiss_wipe(s_pin, sizeof s_pin);
     s_pin_len = 0;
     if (rc == SC_OK)
-        set(CT_READY, kiss_cardwallet_diy() ? 1 : 0);
+        set(CT_READY, kiss_cardwallet_is_new() ? CT_R_NEW : 0);
     else if (rc == SC_ERR_PIN)
         set(CT_NEED_PIN, tries);
     else {
@@ -268,5 +283,21 @@ bool kiss_cardtask_busy(void)
 {
     return s_state == CT_SIGNING || s_state == CT_UNLOCKING ||
            s_state == CT_CONNECTING;
+}
+
+// From the UI task while the worker sits in CT_READY, where it only polls
+// the reader for the card's presence and never touches the wallet's state.
+int kiss_cardtask_remember(void)
+{
+    if (s_state != CT_READY || !(s_detail & CT_R_NEW))
+        return -1;
+    return kiss_cardwallet_remember();
+}
+
+// The worker is idle or stopped when the UI asks (the refusal screen), and
+// this touches only the stored key.
+int kiss_cardtask_forget_card(void)
+{
+    return kiss_cardwallet_forget_card();
 }
 #endif

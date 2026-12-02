@@ -22,6 +22,7 @@ void test_satocard_card_reset(void);
 int  test_satocard_apdu(const uint8_t *cmd, size_t len, uint8_t *resp, size_t cap,
                         size_t *rlen, uint16_t *sw);
 void test_satocard_anchor(int on);
+void test_satocard_card_diy(void);
 
 static int cfails;
 static void cchk(const char *name, int ok)
@@ -395,12 +396,18 @@ static void test_whole_stack(void)
     reader_new(&r, true, 0x08, 0x08);
     r.wtx = 1000;                             // every answer waits once
     cchk("stack: reader powers the card", open_reader(&r, 0x00010000) == CCID_OK);
+    // A store-bought card: its certificate crosses in chained blocks, checks
+    // out, and the card is refused, since only DIY cards are used.
     test_satocard_anchor(1);
     int tries = 0;
     cchk("stack: connect", kiss_cardwallet_connect(ccid_xfer, NULL, rng, &tries) == SC_OK && tries == 3);
+    cchk("stack: a store-bought card is refused after its checks",
+         kiss_cardwallet_unlock("123456", 6, NULL, NULL) == SC_ERR_STORE_CARD);
+    test_satocard_anchor(0);
+    test_satocard_card_diy();                 // the owner's DIY card instead
+    cchk("stack: connect the DIY card", kiss_cardwallet_connect(ccid_xfer, NULL, rng, &tries) == SC_OK);
     cchk("stack: PIN, genuine check, thirteen keys",
          kiss_cardwallet_unlock("123456", 6, NULL, NULL) == SC_OK);
-    test_satocard_anchor(0);
     uint8_t h[32], der[72], fp[4];
     size_t dl = 0;
     memset(h, 0x42, 32);

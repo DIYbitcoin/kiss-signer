@@ -185,6 +185,7 @@ typedef struct {
     bool no_pki;              // v0.11: no certificate commands at all
     bool names_rogue;         // 0x73 names the rogue key, not the channel's
     bool short_authkey;       // 0x73 answers a truncated reply
+    int pin_cmds;             // VERIFY PIN commands that reached the card
     bool sign_wrong_key;      // Satochip: answer with a different key's sig
     bool tamper_export;       // SeedKeeper: change data after signing it
     uint8_t eph_priv[32];
@@ -266,6 +267,7 @@ static uint16_t card_inner(fake_card *fc, const uint8_t *p, size_t n,
     const uint8_t *d = p + 5;
 
     if (ins == 0x42) {
+        fc->pin_cmds++;
         if (fc->tries == 0) return 0x9C0C;
         if (lc == strlen(fc->pin) && memcmp(d, fc->pin, lc) == 0) {
             fc->pin_ok = true;
@@ -959,6 +961,110 @@ static void test_seedkeeper(void)
     kiss_satocard_close(&c);
 }
 
+// ---- the remembered card (kiss_cardwallet) ----
+static int wallet_connect(fake_card *fc)
+{
+    int tries = 0;
+    return kiss_cardwallet_connect(fake_xfer, fc, fixed_rng, &tries);
+}
+
+static int wallet_open(fake_card *fc)
+{
+    int rc = wallet_connect(fc);
+    if (rc == SC_OK)
+        rc = kiss_cardwallet_unlock("123456", 6, NULL, NULL);
+    return rc;
+}
+
+// The owner's card: flashed with Satochip-DIY, so no certificate.
+static void card_mine(fake_card *fc)
+{
+    card_new(fc, SC_APPLET_SATOCHIP);
+    fc->cert = NULL;
+}
+
+// Another card: its own authentikey, no certificate (a DIY card).
+static void card_other(fake_card *fc)
+{
+    card_new(fc, SC_APPLET_SATOCHIP);
+    unhex(ROGUE_PRIV, fc->auth_priv, 32);
+    fc->cert = NULL;
+}
+
+static void test_card_memory(void)
+{
+    fake_card fc;
+    uint32_t path[5] = { 0x80000054, 0x80000001, 0x80000000, 0, 3 };
+    uint8_t hash[32], der[72];
+    size_t dl;
+    memset(hash, 0x5C, 32);
+    (void)kiss_cardwallet_forget_card();      // start with no card remembered
+
+    card_new(&fc, SC_APPLET_SATOCHIP);        // store-bought: it carries a certificate
+    tchk("store card: refused after its checks", wallet_open(&fc) == SC_ERR_STORE_CARD);
+    tchk("store card: no wallet is open", !kiss_cardwallet_active());
+    tchk("store card: not remembered", kiss_cardwallet_remember() != 0 &&
+         !kiss_cardwallet_test_remembered());
+    tchk("store card: nothing signs",
+         kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_ERR_ORDER && dl == 0);
+
+    card_mine(&fc);
+    tchk("memory: a first card opens", wallet_open(&fc) == SC_OK);
+    tchk("memory: and is new", kiss_cardwallet_is_new());
+    kiss_cardwallet_test_fail_save();
+    tchk("memory: a failed save says so", kiss_cardwallet_remember() != 0);
+    tchk("memory: and the card stays new", kiss_cardwallet_is_new());
+    tchk("memory: the owner's USE THIS CARD saves it", kiss_cardwallet_remember() == 0);
+    tchk("memory: then it is not new", !kiss_cardwallet_is_new());
+    tchk("memory: a second save is refused", kiss_cardwallet_remember() != 0);
+    kiss_cardwallet_close();
+
+    card_mine(&fc);
+    tchk("memory: the same card opens again", wallet_open(&fc) == SC_OK);
+    tchk("memory: and is not new", !kiss_cardwallet_is_new());
+    tchk("memory: and signs", kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_OK);
+    kiss_cardwallet_close();
+
+    card_other(&fc);
+    tchk("memory: another card is refused", wallet_connect(&fc) == SC_ERR_OTHER_CARD);
+    tchk("memory: before any PIN reached it", fc.pin_cmds == 0);
+    tchk("memory: and nothing signs",
+         kiss_cardwallet_unlock("123456", 6, NULL, NULL) == SC_ERR_ORDER &&
+         kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_ERR_ORDER && dl == 0);
+
+    card_mine(&fc);
+    fc.channel_by_rogue = true;
+    tchk("memory: a reader in the middle of the right card is refused",
+         wallet_connect(&fc) == SC_ERR_OTHER_CARD && fc.pin_cmds == 0);
+
+    (void)kiss_cardwallet_forget_card();      // the owner replaced their card
+    card_other(&fc);
+    tchk("memory: a new card connects", wallet_connect(&fc) == SC_OK);
+    tchk("memory: but is not saved before its PIN and checks", kiss_cardwallet_remember() != 0);
+    kiss_cardwallet_close();
+    tchk("memory: after forgetting, another card opens", wallet_open(&fc) == SC_OK);
+    tchk("memory: as new and DIY", kiss_cardwallet_is_new() && kiss_cardwallet_diy());
+    tchk("memory: and is remembered in turn", kiss_cardwallet_remember() == 0);
+    kiss_cardwallet_close();
+    (void)kiss_cardwallet_forget_card();      // leave nothing for later tests
+}
+
+// For test_seed.c: remember the emulated card, so the full erase can be
+// shown to take it.
+int test_satocard_remember_card(void)
+{
+    if (!T_CTX)
+        T_CTX = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+    fake_card fc;
+    card_new(&fc, SC_APPLET_SATOCHIP);
+    fc.cert = NULL;
+    int rc = wallet_open(&fc);
+    if (rc == SC_OK)
+        rc = kiss_cardwallet_remember();
+    kiss_cardwallet_close();
+    return rc;
+}
+
 // ---- for test_crypto.c: a card session on the emulated card ----
 // The card holds the dev seed, so its wallet is the one the PSBT fixtures
 // are built for, and seed mode and card mode can be compared output for
@@ -972,6 +1078,7 @@ int test_satocard_open_session(void)
     uint8_t anchor[65];
     unhex(SUBCA_PUB, anchor, 65);
     card_new(&s_sess_card, SC_APPLET_SATOCHIP);
+    s_sess_card.cert = NULL;                 // a DIY card: the only kind opened
     s_sess_card.high_s = true;
     kiss_satocard_test_set_anchor(anchor);
     int tries = 0, rc = kiss_cardwallet_connect(fake_xfer, &s_sess_card, fixed_rng, &tries);
@@ -990,6 +1097,12 @@ void test_satocard_card_reset(void)
     if (!T_CTX)
         T_CTX = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
     card_new(&s_sess_card, SC_APPLET_SATOCHIP);
+}
+
+// The same card as a DIY one: no certificate.
+void test_satocard_card_diy(void)
+{
+    s_sess_card.cert = NULL;
 }
 
 int test_satocard_apdu(const uint8_t *cmd, size_t len, uint8_t *resp, size_t cap,
@@ -1026,6 +1139,7 @@ int test_satocard(void)
     test_session_rules();
     test_satochip();
     test_seedkeeper();
+    test_card_memory();
     kiss_satocard_test_set_anchor(NULL);
 
     return tfails;

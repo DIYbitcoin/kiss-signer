@@ -22,7 +22,7 @@ typedef enum {
     CT_NEED_PIN,      // waiting for the owner's PIN; detail = tries left
     CT_UNLOCKING,     // PIN sent: genuine check, then the keys; detail = keys read
     CT_READY,         // the card wallet is open; the UI opens the session;
-                      // detail = 1 on a DIY card (no maker's certificate)
+                      // detail = CT_R_* bits
     CT_SIGNING,
     CT_SIGNED,        // detail = kiss_psbt_sign's result, length below
     CT_FAILED,        // detail = CT_E_*
@@ -37,6 +37,11 @@ typedef enum {
 #define CT_E_NOT_GENUINE  6   // the genuine card check failed
 #define CT_E_TWO_FA       8   // 2FA is on: it signs only with a second device
 #define CT_E_GONE         9   // the card or reader went away mid step
+#define CT_E_OTHER_CARD  10   // not the card this signer remembers; no PIN sent
+#define CT_E_STORE_CARD  11   // a store-bought card: only DIY cards are used
+
+// CT_READY's detail
+#define CT_R_NEW  1           // no card remembered yet: the owner confirms it
 
 // Start looking for a reader and a card. From CT_IDLE, CT_FAILED or
 // CT_REMOVED; anything open is closed first.
@@ -54,6 +59,13 @@ void kiss_cardtask_sign(uint8_t *out, size_t cap);
 // signature in flight finishes first.
 void kiss_cardtask_cancel(void);
 
+// In CT_READY on a new card, after the owner confirmed it: remember it as
+// this signer's card. 0 when saved.
+int kiss_cardtask_remember(void);
+
+// Forget the remembered card (the owner replaced theirs). 0 when done.
+int kiss_cardtask_forget_card(void);
+
 kiss_ct_state kiss_cardtask_state(void);
 int kiss_cardtask_detail(void);
 size_t kiss_cardtask_signed_len(void);
@@ -64,4 +76,8 @@ bool kiss_cardtask_busy(void);
 
 #ifdef SIMULATOR
 void kiss_cardtask_sim_set(kiss_ct_state st, int detail);
+// The simulator's remembered card: whether one is set, and a one-shot
+// failure of the next save.
+bool kiss_cardtask_sim_remembered(void);
+void kiss_cardtask_sim_fail_save(void);
 #endif

@@ -9,6 +9,7 @@
 #include "kiss_backup.h"   // the paper check dies with the wallet it was about
 #include "kiss_duress.h"   // and so does the stroke that opened it
 #include "kiss_cards_q.h" // the blind draw's judge, reused on imports
+#include "kiss_cardwallet.h" // the remembered card goes with a full erase
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -378,6 +379,10 @@ static int storage_erase(int mode_after)
     if (remove(ENTQ_FILE) != 0 && errno != ENOENT)
         rc = -1;
     if (remove(ENTS_FILE) != 0 && errno != ENOENT)
+        rc = -1;
+    // The remembered Satochip card, which the partition erase also takes on
+    // device: a wiped signer takes the next card as new.
+    if (kiss_cardwallet_forget_card() != 0)
         rc = -1;
     if (rc == 0)
         rc = storage_mode_write(mode_after);

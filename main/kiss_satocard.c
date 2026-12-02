@@ -660,6 +660,13 @@ int kiss_satocard_check_cert(const uint8_t *der, size_t len,
     return SC_OK;
 }
 
+bool kiss_satocard_channel_signed_by(const kiss_satocard *c,
+                                     const uint8_t key65[65])
+{
+    return c->channel && c->setup_sig_len &&
+           kiss_satocard_sig_ok(c->setup_sig, c->setup_sig_len, c->setup_hash, key65);
+}
+
 // A card with no certificate: a DIY card, the applet flashed onto a blank
 // JavaCard by its owner, which Satochip never personalized (and v0.11, which
 // predates the certificate). Nobody vouches for its authentikey, so the most

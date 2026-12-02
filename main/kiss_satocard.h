@@ -56,6 +56,10 @@ typedef void (*kiss_sc_rng_fn)(uint8_t *out, size_t n);
 #define SC_ERR_FORMAT     -11   // data this signer cannot use
 #define SC_ERR_SW         -12   // any other refusal; last_sw has the code
 #define SC_ERR_ORDER      -13   // called before the PIN or the genuine check
+#define SC_ERR_OTHER_CARD -14   // not the card this signer remembers
+#define SC_ERR_STORE_CARD -15   // a store-bought card: it carries the maker's
+                                // certificate, and this signer takes only cards
+                                // their owner flashed (kiss_cardwallet)
 
 typedef enum {
     SC_APPLET_SATOCHIP,
@@ -110,6 +114,14 @@ int kiss_satocard_verify_pin(kiss_satocard *c, const char *pin, size_t pin_len,
 
 // The genuine card check; see the top of this file.
 int kiss_satocard_genuine(kiss_satocard *c);
+
+// True when this session's channel setup was signed by key65 (uncompressed).
+// It needs only the open channel, so it runs before the PIN: a signer that
+// remembers its card checks this first, and a reader in the middle, which
+// must sign the setup with a key of its own, is refused before any PIN is
+// sent through it.
+bool kiss_satocard_channel_signed_by(const kiss_satocard *c,
+                                     const uint8_t key65[65]);
 
 // Send one command inside the secure channel. Refused with SC_ERR_ORDER until
 // the genuine check has passed. out gets the decrypted response data.

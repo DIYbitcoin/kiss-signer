@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "kiss_backup.h"
+#include "kiss_cardwallet.h"
 #include "kiss_crypto.h"
 #include "kiss_duress.h"
 #include "kiss_cards_q.h"
@@ -112,8 +113,13 @@ int test_seed_layer(void) {
          strcmp(addr, "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu") == 0);
     kiss_session_close();
 
-    // wiped device refuses to open a session at all
+    // wiped device refuses to open a session at all, and has forgotten the
+    // Satochip card it remembered, as the device's partition erase does
+    extern int test_satocard_remember_card(void);
+    schk("wipe: a remembered card first",
+         test_satocard_remember_card() == 0 && kiss_cardwallet_test_remembered());
     schk("wipe ok", kiss_seed_wipe() == 0);
+    schk("wipe: the remembered card went with it", !kiss_cardwallet_test_remembered());
     schk("open refused with no seed", kiss_session_open("") != 0);
     schk("fingerprint refused with no seed", kiss_fingerprint("", fp) != 0);
 

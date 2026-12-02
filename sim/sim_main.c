@@ -7242,15 +7242,25 @@ int main(void) {
   kiss_cardtask_sim_set(CT_NEED_PIN, 2); pump(12);   // that PIN was wrong
   must_show("card/wrong pin says tries", tr(STR_CD_ENTER_PIN));
   save("/tmp/sim_card_pin_wrong.ppm");
-  // A DIY card (no maker's certificate): the keys are read, but the screen
-  // holds on its note until USE ANYWAY; it must not land on its own.
-  kiss_cardtask_sim_set(CT_READY, 1); pump(30);
-  must_show("card/diy card says it is unchecked", tr(STR_CD_E_NOCERT_B));
-  must_show("card/diy card waits for use anyway", tr(STR_L_USE_ANYWAY));
-  save("/tmp/sim_card_diy.ppm");
+  // A card this signer has not remembered: the keys are read, but the
+  // screen holds until USE THIS CARD; it must not land on its own.
+  kiss_cardtask_sim_set(CT_READY, CT_R_NEW); pump(30);
+  must_show("card/new card asks first", tr(STR_CD_NEW_B));
+  must_show("card/new card waits for use this card", tr(STR_CD_USE_CARD));
+  save("/tmp/sim_card_new.ppm");
+  kiss_cardtask_sim_fail_save();
+  tap_str(STR_CD_USE_CARD, 3, 8); pump(30);
+  must_show("card/a failed save says so", tr(STR_CD_E_SAVE_B));
+  must_show("card/and offers it again", tr(STR_CD_USE_CARD));
+  if (kiss_cardtask_sim_remembered()) {
+    printf("FAIL: card/a failed save remembered the card\n");
+    g_walk_fails++;
+  }
+  save("/tmp/sim_card_save_failed.ppm");
   {
     static const struct { int code; const char *name; } F[] = {
       { CT_E_NOT_GENUINE,  "/tmp/sim_card_fake.ppm" },
+      { CT_E_STORE_CARD,   "/tmp/sim_card_store.ppm" },
       { CT_E_BLOCKED,      "/tmp/sim_card_blocked.ppm" },
       { CT_E_BLANK,        "/tmp/sim_card_blank.ppm" },
       { CT_E_NOT_SATOCHIP, "/tmp/sim_card_applet.ppm" },
@@ -7265,6 +7275,8 @@ int main(void) {
     }
   }
   must_show("card/failure offers another go", tr(STR_C_TRY_AGAIN));
+  kiss_cardtask_sim_set(CT_FAILED, CT_E_STORE_CARD); pump(12);
+  must_show("card/a store-bought card says why", tr(STR_CD_E_STORE_B));
   tap_str(STR_C_BACK, 3, 8);                        // BACK -> the chooser
   must_show("card/back to the chooser", tr(STR_W_SETUP_T));
 
@@ -7272,17 +7284,21 @@ int main(void) {
   // describe seed words, a passphrase or silent payments this signer cannot
   // have. Opened through the same landing the card screen uses.
   {
-    // Reached the way a DIY card reaches it: the chooser, the card screen,
-    // the keys read, the note, then USE ANYWAY.
+    // Reached the way a new DIY card reaches it: the chooser, the card
+    // screen, the keys read, the new card screen, then USE THIS CARD.
     tap_str(STR_W_CARD_BTN, 3, 8);
-    kiss_cardtask_sim_set(CT_READY, 1); pump(30);
+    kiss_cardtask_sim_set(CT_READY, CT_R_NEW); pump(30);
     if (kiss_session_card()) {
-      printf("FAIL: card/a DIY card opened before USE ANYWAY\n");
+      printf("FAIL: card/a new card opened before USE THIS CARD\n");
       g_walk_fails++;
     }
-    tap_str(STR_L_USE_ANYWAY, 3, 8); pump(60);
+    tap_str(STR_CD_USE_CARD, 3, 8); pump(60);
+    if (!kiss_cardtask_sim_remembered()) {
+      printf("FAIL: card/USE THIS CARD did not remember the card\n");
+      g_walk_fails++;
+    }
     if (!kiss_session_card()) {
-      printf("FAIL: card/USE ANYWAY did not open the card session\n");
+      printf("FAIL: card/USE THIS CARD did not open the card session\n");
       g_walk_fails++;
     }
     save("/tmp/sim_card_home.ppm");
@@ -7307,6 +7323,30 @@ int main(void) {
     draw_cover_word(); release(); pump(20);         // no seed words: the chooser again
     pump(15);
     must_show("card/chooser after the card session", tr(STR_W_SETUP_T));
+
+    // Another card on a signer that remembers one: refused before the PIN,
+    // and FORGET OLD CARD is the only way on, behind its own confirmation.
+    tap_str(STR_W_CARD_BTN, 3, 8);
+    kiss_cardtask_sim_set(CT_FAILED, CT_E_OTHER_CARD); pump(20);
+    must_show("card/another card is refused", tr(STR_CD_E_OTHER_B));
+    must_show("card/another card offers forget", tr(STR_CD_FORGET));
+    save("/tmp/sim_card_other.ppm");
+    tap_str(STR_CD_FORGET, 3, 20);
+    pump(60);                                       // the card slides in
+    must_show("card/forget asks first", tr(STR_CD_FORGET_B));
+    if (!kiss_cardtask_sim_remembered()) {
+      printf("FAIL: card/the forget screen alone forgot the card\n");
+      g_walk_fails++;
+    }
+    save("/tmp/sim_card_forget.ppm");
+    tap_str(STR_CD_FORGET, 3, 20);
+    if (kiss_cardtask_sim_remembered()) {
+      printf("FAIL: card/FORGET did not forget the card\n");
+      g_walk_fails++;
+    }
+    must_show("card/after forget it looks for a card", tr(STR_CD_READER_B));
+    tap_str(STR_C_BACK, 3, 8);
+    must_show("card/back to the chooser after forget", tr(STR_W_SETUP_T));
   }
 
   // RESTORE, all the way through the warning's exit. This is the first-boot

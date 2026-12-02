@@ -23,6 +23,11 @@
 
 // Select the Satochip applet and open the channel. On SC_OK *pin_tries says
 // how many PIN attempts the card has left.
+//
+// The signer remembers one card: its authentikey, saved the first time a
+// card is used. When one is remembered, the card must have signed this
+// channel's setup with that key, checked here before any PIN is asked for;
+// any other card, or a reader in the middle, is SC_ERR_OTHER_CARD.
 int kiss_cardwallet_connect(kiss_sc_xfer_fn xfer, void *ctx, kiss_sc_rng_fn rng,
                             int *pin_tries);
 
@@ -42,6 +47,26 @@ bool kiss_cardwallet_needs_2fa(void);
 // True once the wallet is open on a DIY card: one with no maker's
 // certificate, which the genuine check could only bind to its channel.
 bool kiss_cardwallet_diy(void);
+
+// True once the wallet is open on a card this signer has not remembered
+// yet: no card was remembered. The owner confirms it before it is used.
+bool kiss_cardwallet_is_new(void);
+
+// Remember the open card as this signer's card. Only for a new card with
+// the wallet open; 0 when saved.
+int kiss_cardwallet_remember(void);
+
+// Forget the remembered card, so the next card is taken as new. The owner
+// asks for this when they replace their card. 0 when nothing is remembered
+// afterwards. The full wipe takes it too.
+int kiss_cardwallet_forget_card(void);
+
+#ifndef ESP_PLATFORM
+// Host tests: the next save of the remembered card fails once; whether a
+// card is remembered.
+void kiss_cardwallet_test_fail_save(void);
+bool kiss_cardwallet_test_remembered(void);
+#endif
 
 // The wallet's master fingerprint.
 int kiss_cardwallet_fingerprint(uint8_t out[4]);
