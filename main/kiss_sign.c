@@ -1506,7 +1506,8 @@ static void held_screen(lv_obj_t *parent, const char *why, bool was_qr)
         s_inert[0] = NULL; s_page_lbl = NULL;
         lv_obj_delete(dying);
     }
-    mk_chrome(parent, tr(STR_S_HELD_T));
+    // A share only pass signed nothing: its title says the share was added.
+    mk_chrome(parent, tr(s_sum.share_only ? STR_S_SHARE_T : STR_S_HELD_T));
     char trail[96];
     snprintf(trail, sizeof trail, "%s / %s", tr(STR_S_T),
              tr(s_src == SRC_SD ? STR_S_FROM_SD : STR_S_SCAN_QR));
@@ -6039,7 +6040,7 @@ static void qr_out_screen(size_t sw, bool rebuild)
     // lines at the band's own rung, cut after the comma where it has one, and
     // clear of DONE's word by the 12 px every band sentence keeps.
     {
-        const char *sub = tr(STR_S_QR_SUB);
+        const char *sub = sg_word(STR_S_QR_SUB);
         const char *cut = strstr(sub, ", ");
         char head[96];
         const char *rest = NULL;
