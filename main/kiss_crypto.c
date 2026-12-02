@@ -476,6 +476,32 @@ int kiss_session_prepared_fingerprint(uint8_t out[4])
     return 0;
 }
 
+static int master_xpub(const struct ext_key *k, char *out, size_t out_len)
+{
+    char *b58 = NULL;
+    if (bip32_key_to_base58(k, BIP32_FLAG_KEY_PUBLIC, &b58) != WALLY_OK || !b58)
+        return 2;
+    size_t n = strlen(b58);
+    int rc = n < out_len ? 0 : 3;
+    if (rc == 0) memcpy(out, b58, n + 1);
+    wally_free_string(b58);
+    return rc;
+}
+
+int kiss_session_xpub(char *out, size_t out_len)
+{
+    if (!out || !out_len || !s_session || s_session_card)
+        return 1;
+    return master_xpub(&s_master, out, out_len);
+}
+
+int kiss_session_prepared_xpub(char *out, size_t out_len)
+{
+    if (!out || !out_len || !s_prepared_session)
+        return 1;
+    return master_xpub(&s_prepared_master, out, out_len);
+}
+
 int kiss_session_passphrase_check(const char *passphrase,
                                   uint8_t seed_fp_out[4])
 {

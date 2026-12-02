@@ -213,6 +213,14 @@ int kiss_session_fingerprint(uint8_t out[4]);
 // answer cannot leave the device holding different keys than it started with.
 // 0 on success, non-zero with nothing prepared.
 int kiss_session_prepared_fingerprint(uint8_t out[4]);
+// The master public key, as an xpub string, of the OPEN session and of the
+// key kiss_session_prepare derived beside it. The YubiKey way in keeps a
+// salted hash of the real signer's one, so a passphrase can later prove it is
+// that signer's without the passphrase ever being stored. Mainnet version
+// bytes whatever the network, because this is an identity, not an export.
+// 0 on success; non-zero with no such key (a card session has none).
+int kiss_session_xpub(char *out, size_t out_len);
+int kiss_session_prepared_xpub(char *out, size_t out_len);
 // Is this the passphrase of the keys that are open, and which seed is it for?
 // One read of the stored seed answers both, so the two answers can not be
 // about two different seeds (a card can hand over one backup now and another
