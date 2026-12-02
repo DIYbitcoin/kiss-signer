@@ -296,10 +296,17 @@ static void qr_widgets_drop(void)
 // worker and this polls. Declared here because widgets_drop ends the poll.
 static lv_timer_t *s_csign_tmr;
 static bool s_card_signing;
+// The two one shot timers of a signing: the hold's 30 ms before signing and
+// the reveal's wait before delivery. Pulling the card right after signing
+// closes SIGN inside that wait, and the delivery must not run on what the
+// close tore down.
+static lv_timer_t *s_dosign_tmr, *s_finish_tmr;
 
 static void widgets_drop(void)
 {
     if (s_csign_tmr) { lv_timer_delete(s_csign_tmr); s_csign_tmr = NULL; }
+    if (s_dosign_tmr) { lv_timer_delete(s_dosign_tmr); s_dosign_tmr = NULL; }
+    if (s_finish_tmr) { lv_timer_delete(s_finish_tmr); s_finish_tmr = NULL; }
     s_card_signing = false;
     s_sign_lbl = NULL;
     s_graph = NULL; s_graph_cap = NULL; s_locked = NULL;
@@ -2282,6 +2289,7 @@ static void mo_start(lv_obj_t *parent, size_t sw, bool sd)
 static void finish_sign_cb(lv_timer_t *t)
 {
     lv_timer_delete(t);
+    s_finish_tmr = NULL;
     const size_t sw = s_signed_len;
     if (s_src == SRC_QR) {                       // came by QR: goes back by QR
         s_qr_sw = sw;
@@ -2350,7 +2358,7 @@ static void sign_succeeded(size_t sw)
     }
     sign_lbl_say(sg_word(STR_S_SIGNED_T));
     s_signed_len = sw;
-    lv_timer_create(finish_sign_cb, REVEAL_MS, NULL);
+    s_finish_tmr = lv_timer_create(finish_sign_cb, REVEAL_MS, NULL);
 }
 
 // The card is signing on the worker: wait for it here. The bars and the
@@ -2381,6 +2389,7 @@ static void card_sign_poll_cb(lv_timer_t *t)
 static void do_sign_cb(lv_timer_t *t)
 {
     lv_timer_delete(t);
+    s_dosign_tmr = NULL;
     if (kiss_session_card()) {
         s_card_signing = true;
         lv_obj_t *catcher = lv_obj_create(s_scr);
@@ -2553,7 +2562,7 @@ static void slide_complete(void)
         }
         lv_obj_remove_flag(s_inert[i], LV_OBJ_FLAG_CLICKABLE);
     }
-    lv_timer_create(do_sign_cb, 30, NULL);            // let the label paint first
+    s_dosign_tmr = lv_timer_create(do_sign_cb, 30, NULL);            // let the label paint first
 }
 
 static int caution_term(uint16_t bits);
