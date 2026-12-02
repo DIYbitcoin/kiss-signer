@@ -315,6 +315,7 @@ static volatile int s_prep_rc;
 static bool s_prep_drop;           // asked for while it ran; done when it lands
 static bool s_decoy_after_drop;    // SD retry: open the decoy once that drop lands
 static bool s_finished;            // the drawing was ended by a tap after it
+static bool s_cut;                 // cover_drop_oldest dropped strokes of this drawing
 static bool s_open_pending;        // home is up, its keys are still landing
 #ifdef SIMULATOR
 #define SIM_PREP_TICKS 26          // ~440ms at TICK_MS: what the device takes
@@ -2187,7 +2188,7 @@ static bool word_at_end(void) {
   bool ok = false;
   // A full buffer has dropped the rest of the drawing, so only a prefix of
   // it could be judged: never the word, as the word screen refuses one too.
-  if (s_finished && s_gn < GEST_MAX &&
+  if (s_finished && !s_cut && s_gn < GEST_MAX &&
       gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes == stored.strokes) {
     const int n = cover_points_from(1);
     ok = gw_make(s_mx, s_my, s_msid, n, &t) == 0 && gw_matches(&stored, &t);
@@ -2237,6 +2238,7 @@ static void cover_drop_oldest(void) {
     s_gn -= k;
     for (int i = 0; i < s_gn; i++) s_gid[i]--;
     s_strokes--;
+    s_cut = true;     // no longer the whole drawing: never the word, until it clears
   }
 }
 
@@ -3077,6 +3079,7 @@ static void game_tick(lv_timer_t *t) {
           // than guessed at; only the oldest strokes go, once there are more
           // than any way in needs (cover_drop_oldest).
           if (s_gn > 0) cover_drop_oldest();
+          else s_cut = false;                // a fresh drawing starts whole
           s_stroke_n0 = s_gn; s_strokes++;
           s_finished = false;                // any touch after the tap undoes it
         }
