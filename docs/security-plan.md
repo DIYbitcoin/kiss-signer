@@ -81,13 +81,14 @@ things is not a story anyone would believe. It asks for **no passphrase at all**
 
 The owner's real wallet is behind **a word the owner writes** with a finger
 at setup, and only that word ever draws the passphrase keyboard. The word is
-matched by its shape and its exact number of strokes. KISS opens the decoy
-whatever word is set, and a drawing that could read as both opens the decoy.
-Setup refuses a word that reads as KISS, holds KISS in any run of its
-strokes, or could be the first letters of KISS, so neither can open the other
-halfway through. A drawing is judged whole: a stroke that went wrong spoils
-it, and the owner waits three seconds for the cover to forget it and writes
-the word again.
+matched by its shape and its exact number of strokes, and only when the owner
+taps the screen once after it. Shape alone cannot tell a finished word from
+KISS paused partway, so without the tap a pause in KISS could reach the
+keyboard; nobody drawing KISS taps after it. KISS opens the decoy whatever
+word is set, and a drawing that could read as both opens the decoy. Setup
+refuses a word that reads as KISS or holds KISS in any run of its strokes. A
+drawing is judged whole: a stroke that went wrong spoils it, and the owner
+waits three seconds for the cover to forget it and writes the word again.
 
 The reasoning: a passphrase field on screen is itself a tell. It proves there is
 something being left out of it, and you can never demonstrate that the
@@ -110,7 +111,8 @@ can add its own delay.) The decoy's keys start deriving as soon as either drawin
 the decoy opens on the same beat whichever one it was.
 
 **A YubiKey, optional.** With one set, the word opens the passphrase keyboard
-only while the owner's YubiKey is plugged in and has answered; without it the
+only while the owner's YubiKey is plugged in and has answered (the signer
+looks for it about four times a second); without it the
 word opens the decoy, on the same beat as KISS, and no screen mentions a
 YubiKey. Someone who learned the word, or forced the owner to draw it, still
 lands in the decoy. It chooses which signer opens and encrypts nothing: a lost

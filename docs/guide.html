@@ -2118,8 +2118,9 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>
             Write <strong>YOUR WORD</strong>: anything you can draw the same
             way twice with your finger, like your initials or a short word,
-            as long as it does not start like KISS. From then on, KISS opens decoy keys with no passphrase, and your
-            word asks for your passphrase and opens your real keys. If
+            anything but KISS. From then on, KISS opens decoy keys with no
+            passphrase, and your word, then one tap on the screen, asks for
+            your passphrase and opens your real keys. If
             someone forces you to open the signer, draw KISS and show them
             the decoy. Put a little bitcoin in the decoy so it looks real.
             Forgot your word? Draw KISS and write a new one in
@@ -2127,8 +2128,8 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           </li>
         </ol>
         <p>
-          <strong>Every day after that:</strong> draw your word and type your
-          passphrase. A stroke went wrong? Wait three seconds and write it
+          <strong>Every day after that:</strong> draw your word, tap once and
+          type your passphrase. A stroke went wrong? Wait three seconds and write it
           again. Your backup is the two pieces of paper.
         </p>
         <h3 id="restore">Already have seed words</h3>
@@ -2199,8 +2200,8 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           signer and opens nowhere else.
         </p>
         <p>
-          <strong>Getting back in:</strong> with FLASH, draw your word, then
-          type your passphrase. With SD CARD, the same with the card in. With
+          <strong>Getting back in:</strong> with FLASH, draw your word, tap
+          once, then type your passphrase. With SD CARD, the same with the card in. With
           AMNESIC, the signer first asks for the seed words:
           <strong>TYPE MY SEED WORDS</strong> from paper,
           <strong>SCAN MY BACKUP</strong> for the encrypted QR, or

@@ -147,7 +147,7 @@ window.KISS_TOURS = [
   {
     id: "word",
     tab: "4 Your word",
-    title: "Your word opens the real signer",
+    title: "Your word opens the passphrase keyboard",
     poster: "media/signer-home.png",
     prep: [["signer"], ["wait", 2400]],
     steps: [
@@ -161,7 +161,7 @@ window.KISS_TOURS = [
       { h: "Write your word", p: "With a finger, twice. Anything that does not start like K, I, S, S.",
         run: [["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600],
               ["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600]] },
-      { h: "Slide to save it", p: "Drawn on the game screen, it opens the passphrase keyboard.",
+      { h: "Slide to save it", p: "Drawn on the game screen, then one tap: the passphrase keyboard.",
         run: [["drag", 70, 435, 372, 1300], ["wait", 3400]] }
     ]
   },
