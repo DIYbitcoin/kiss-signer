@@ -2228,12 +2228,15 @@ static int sign_with_card(void)
     if (!tx || kiss_session_fingerprint(fp) != 0)
         return -2;
     for (size_t i = 0; i < s_psbt->num_inputs; i++) {
+        // The path is checked again right before the card is asked, as
+        // sign_with_master does, not only at load. (No shared send reaches
+        // here: load stops every silent payment output on a card.)
         const struct wally_psbt_input *in = &s_psbt->inputs[i];
         uint32_t path[8];
         size_t path_len = 8;
         const struct wally_map_item *kp = NULL;
         if (our_keypath(&in->keypaths, fp, path, &path_len, &kp) != 1 || !kp ||
-            kp->key_len != EC_PUBLIC_KEY_LEN)
+            kp->key_len != EC_PUBLIC_KEY_LEN || !our_purpose(path, path_len))
             return -2;
 
         uint8_t h[32], der[EC_SIGNATURE_DER_MAX_LEN + 1], sig[64];
