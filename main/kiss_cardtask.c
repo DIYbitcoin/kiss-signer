@@ -52,6 +52,7 @@ int kiss_cardtask_remember(void)
         return -1;
     if (s_sim_fail) { s_sim_fail = false; return -1; }
     s_sim_known = true;
+    s_detail = 0;                        // as the device: no longer new
     return 0;
 }
 int kiss_cardtask_forget_card(void) { s_sim_known = false; return 0; }
@@ -98,7 +99,7 @@ void kiss_cardtask_load(int i, char *out, size_t cap)
 #include "kiss_satocard.h"
 #include "kiss_usbcard.h"
 
-enum { CMD_NONE, CMD_BEGIN, CMD_PIN, CMD_SIGN, CMD_CANCEL, CMD_LOAD };
+enum { CMD_NONE, CMD_BEGIN, CMD_PIN, CMD_SIGN, CMD_CANCEL, CMD_LOAD, CMD_REMEMBER };
 
 static TaskHandle_t s_task;
 static SemaphoreHandle_t s_lock;
@@ -110,6 +111,8 @@ static size_t s_out_cap;
 static char *s_words;
 static size_t s_words_cap;
 static int s_load_i;
+static volatile int s_remember_rc;
+static SemaphoreHandle_t s_saved;        // given when a CMD_REMEMBER is done
 
 static void set(kiss_ct_state st, int detail)
 {
@@ -245,6 +248,16 @@ static void load(void)
     set(CT_LOADED, rc);
 }
 
+// USE THIS CARD, on the worker, so the card cannot be closed under the save.
+static void remember(void)
+{
+    s_remember_rc = (s_state == CT_READY && (s_detail & CT_R_NEW))
+                  ? kiss_cardwallet_remember() : -1;
+    if (s_remember_rc == 0)
+        set(CT_READY, 0);
+    xSemaphoreGive(s_saved);
+}
+
 static void worker(void *arg)
 {
     (void)arg;
@@ -264,8 +277,11 @@ static void worker(void *arg)
         }
         switch (cmd) {
         case CMD_BEGIN:  find_and_connect(); break;
-        case CMD_PIN:    if (s_state == CT_NEED_PIN) unlock(); break;
-        case CMD_SIGN:   if (s_state == CT_READY || s_state == CT_SIGNED) sign(); break;
+        // The UI moved the state on as it posted these (kiss_cardtask_pin,
+        // kiss_cardtask_sign), so that is the state they arrive in.
+        case CMD_PIN:    if (s_state == CT_UNLOCKING) unlock(); break;
+        case CMD_SIGN:   if (s_state == CT_SIGNING) sign(); break;
+        case CMD_REMEMBER: remember(); break;
         case CMD_CANCEL: close_all(); set(CT_IDLE, 0); break;
         case CMD_LOAD:   if (s_state == CT_LOADING) load(); break;
         default:         break;
@@ -281,7 +297,8 @@ static bool ensure_task(void)
     if (s_task)
         return true;
     s_lock = xSemaphoreCreateMutex();
-    if (!s_lock)
+    s_saved = xSemaphoreCreateBinary();
+    if (!s_lock || !s_saved)
         return false;
     // CPU1, at the UI task's priority, the way prep_task runs: real overlap
     // with the display rather than time sliced against it.
@@ -360,13 +377,19 @@ void kiss_cardtask_load(int i, char *out, size_t cap)
     post(CMD_LOAD);
 }
 
-// From the UI task while the worker sits in CT_READY, where it only polls
-// the reader for the card's presence and never touches the wallet's state.
+// Done by the worker: its presence poll closes the wallet when the card is
+// pulled, and the key saved must be the one of the card the owner confirmed.
+// The UI waits for it, which is one NVS write.
 int kiss_cardtask_remember(void)
 {
-    if (s_state != CT_READY || !(s_detail & CT_R_NEW))
+    if (!s_task || s_state != CT_READY || !(s_detail & CT_R_NEW))
         return -1;
-    return kiss_cardwallet_remember();
+    (void)xSemaphoreTake(s_saved, 0);    // drop a stale give
+    s_remember_rc = -1;
+    post(CMD_REMEMBER);
+    if (xSemaphoreTake(s_saved, pdMS_TO_TICKS(5000)) != pdTRUE)
+        return -1;
+    return s_remember_rc;
 }
 
 // The worker is idle or stopped when the UI asks (the refusal screen), and
