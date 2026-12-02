@@ -234,8 +234,11 @@ static void cancel_cb(lv_event_t *e) { (void)e; finish(); }
 // accepted; only reading the slot says what is in it.
 static bool store_word(const gw_template_t *t)
 {
-    // AMNESIC keeps nothing in flash, and its cover never reads a word.
-    if (kiss_seed_mode() == WSEED_MODE_AMNESIC)
+    // Only where the mode is known to keep the words, in flash or on a card:
+    // AMNESIC keeps nothing and its cover never reads a word, and a mode that
+    // will not read may be AMNESIC underneath.
+    const int mode = kiss_seed_mode();
+    if (mode != WSEED_MODE_KEEP && mode != WSEED_MODE_SD)
         return false;
     if (gw_stored_set(t) != 0)
         return false;

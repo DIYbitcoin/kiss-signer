@@ -2318,7 +2318,11 @@ static void cover_pending_clear(void) {
 // AMNESIC mode, which writes nothing, and not before there are seed words,
 // since setup may yet choose AMNESIC.
 static void way_in_boot(void) {
-  const bool seed = kiss_seed_mode() != WSEED_MODE_AMNESIC && kiss_seed_exists();
+  // Only a storage mode read as flash or card: an unreadable one (INVALID)
+  // still reports seed words, and may be AMNESIC underneath.
+  const int mode = kiss_seed_mode();
+  const bool seed = (mode == WSEED_MODE_KEEP || mode == WSEED_MODE_SD) &&
+                    kiss_seed_exists();
   (void)kiss_duress_migrate(seed);
   if (seed) (void)gw_stored_ensure(kiss_trng_fill);
 }

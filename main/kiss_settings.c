@@ -1254,7 +1254,9 @@ static void duress_cb(lv_event_t *e)
             { .cap = tr(STR_L_PASSPHRASE_CAP), .val = tr(STR_T_PASS_VAL),
               .icon = WT_ICON_LOCK },
         };
-        wt_facts(s_scr, SY(150), facts, 2);
+        // AMNESIC has no word (below), so no fact about drawing one.
+        if (kiss_seed_mode() == WSEED_MODE_AMNESIC) wt_facts(s_scr, SY(150), facts + 1, 1);
+        else wt_facts(s_scr, SY(150), facts, 2);
     }
 
     // BACK rightmost, the two actions from the left.
