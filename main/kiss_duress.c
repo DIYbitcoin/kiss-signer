@@ -12,7 +12,9 @@
 
 #include <string.h>
 
-#include <wally_crypto.h>
+// SHA-256 from the copy bundled with components/cUR, which the device, the
+// host tests and the UI simulator all link; the simulator has no libwally.
+#include "sha256/sha256.h"
 
 #include "i18n_keys.h"
 #include "kiss_wipe.h"
@@ -345,7 +347,11 @@ static void salted(const uint8_t salt[16], const uint8_t *msg, size_t len,
     if (len > sizeof buf - 16) len = sizeof buf - 16;   // an xpub is 111
     memcpy(buf, salt, 16);
     memcpy(buf + 16, msg, len);
-    wally_sha256(buf, 16 + len, out, 32);
+    CRYAL_SHA256_CTX c;
+    ur_bundled_sha256_init(&c);
+    ur_bundled_sha256_update(&c, buf, 16 + len);
+    ur_bundled_sha256_final(&c, out);
+    kiss_wipe(&c, sizeof c);
     kiss_wipe(buf, sizeof buf);
 }
 
