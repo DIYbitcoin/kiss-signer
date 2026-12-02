@@ -3477,6 +3477,8 @@ bool kiss_home_on_for_test(void) { return s_home_on; }
 #endif
 
 void build_game(void) {  // non-static: the simulator harness calls this too
+  // Here and not in app_main, so the simulator's card screen lands the same way
+  kiss_setup_set_card_landing(card_landed);
   // The baked art lives in flash as RLE and its descriptors start empty, so
   // this has to run before the first lv_image_set_src below (kiss_art.h says
   // why the art is compressed at all). It is free where it stands: nothing is
@@ -3952,7 +3954,6 @@ void app_main(void) {
   // same analog block. Nothing needs randomness before a screen exists, so
   // this costs nothing and keeps boot order boring.
   kiss_trng_start();
-  kiss_setup_set_card_landing(card_landed);
   build_game();
 #if KISS_PANEL_SPI
   ESP_LOGI(TAG, "fruit game running (landscape, turned in the panel)");
