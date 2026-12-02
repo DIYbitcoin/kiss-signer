@@ -1208,8 +1208,8 @@ int kiss_seed_commit(void)
             clear_staged();
             // A different wallet: its YubiKey record names the old one, as
             // on the KEEP replacement below, where the erase takes it.
-            kiss_duress_forget();
-            return sidecar_cleanup ? WSEED_ERR_CLEANUP : WSEED_OK;
+            const bool forgot = kiss_duress_forget() == 0;
+            return sidecar_cleanup || !forgot ? WSEED_ERR_CLEANUP : WSEED_OK;
         }
         rc = storage_publish_sd();
         if (rc == WSEED_ERR_CLEANUP) {
@@ -1232,7 +1232,11 @@ int kiss_seed_commit(void)
             kiss_payee_persist_session();
             clear_active_ram();
         }
-        return sidecar_cleanup ? WSEED_ERR_CLEANUP : WSEED_OK;
+        // These words replaced whatever was here, a KEEP wallet included, and
+        // the way in of a wallet that is gone must go with it. (Moving the
+        // same words to the card is kiss_seed_move_to, which keeps it.)
+        const bool forgot = kiss_duress_forget() == 0;
+        return sidecar_cleanup || !forgot ? WSEED_ERR_CLEANUP : WSEED_OK;
     }
     // Ask BEFORE the write whether there was a wallet here at all, because
     // after it the answer is always yes. prior_mode is not enough on its own:
@@ -1300,10 +1304,11 @@ int kiss_seed_commit(void)
         // The host build keeps it in a static, so without this line the
         // simulator shows a brand new wallet still opening on the replaced
         // wallet's decoy gesture -- and the DURESS row would name it.
-        kiss_duress_forget();
+        if (kiss_duress_forget() != 0) result = WSEED_ERR_CLEANUP;
     }
     if (prior_mode == WSEED_MODE_SD) {
-        kiss_duress_forget();          // a different wallet, as just above
+        if (kiss_duress_forget() != 0)  // a different wallet, as just above
+            result = WSEED_ERR_CLEANUP;
         int card_cleanup = storage_delete_sd();
         int key_cleanup = sd_seed_forget_device_key();
         if (card_cleanup != WSEED_OK || key_cleanup != 0)

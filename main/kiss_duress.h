@@ -45,7 +45,9 @@ int kiss_duress_judge(bool word, bool cover);
 // deliberately absent from kiss_seed.c's KEEP_KEYS, so a whole-partition
 // erase already takes them; this exists for the host builds and for an
 // explicit reset.
-void kiss_duress_forget(void);
+// 0 when both are gone, -1 when either erase failed; the YubiKey record is
+// left in place whenever the word could not be erased.
+int kiss_duress_forget(void);
 
 // Once per device, at boot: erase what older builds stored for the way in
 // (the swipe, the old marks word, and a drawn word, which meant the decoy

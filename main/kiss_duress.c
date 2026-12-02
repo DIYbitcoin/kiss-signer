@@ -290,11 +290,14 @@ void kiss_duress_notice_done(void)
 
 // The word and the YubiKey go with the seed: a wiped device must not answer
 // to the previous owner's way in.
-void kiss_duress_forget(void)
+int kiss_duress_forget(void)
 {
-    (void)gw_stored_set(NULL);
-    (void)kiss_duress_key_set(WDK_OFF, NULL);
     s_key_seen = false;
+    // The word first, and the YubiKey only once the word is gone: a word left
+    // behind with its YubiKey requirement removed would open the keyboard on
+    // its own.
+    if (gw_stored_set(NULL) != 0) return -1;
+    return kiss_duress_key_set(WDK_OFF, NULL) == 0 ? 0 : -1;
 }
 
 #else   // host (sim + desktop tests)
@@ -349,12 +352,13 @@ bool kiss_duress_migrate(bool tell_owner)
 bool kiss_duress_notice_owed(void) { return s_note; }
 void kiss_duress_notice_done(void) { s_note = false; }
 
-void kiss_duress_forget(void)
+int kiss_duress_forget(void)
 {
-    (void)gw_stored_set(NULL);
+    s_key_seen = false;
+    if (gw_stored_set(NULL) != 0) return -1;
     memset(&s_key, 0, sizeof s_key);
     s_key_damaged = false;
-    s_key_seen = false;
+    return 0;
 }
 
 #endif

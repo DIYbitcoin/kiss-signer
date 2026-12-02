@@ -1436,7 +1436,7 @@ static void do_wipe(void *ud)
     // these (they are deliberately absent from its KEEP_KEYS). Host builds keep
     // them in RAM, so say it explicitly: an unlock layout that outlived its
     // seed would point at a wallet that no longer exists.
-    kiss_duress_forget();
+    (void)kiss_duress_forget();
 
     // Full-screen confirmation as an overlay child (never delete the event
     // target's ancestors mid-event) -- wt_chrome makes one, since a screen
