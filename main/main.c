@@ -2094,6 +2094,7 @@ static void session_land(void) {
     lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN);
     s_state = ST_MENU;
     lv_obj_clear_flag(s_menu_panel, LV_OBJ_FLAG_HIDDEN);
+    kiss_ykwatch_game(true);          // kiss_start stopped it for the home
     // Back to the game, not the passphrase keyboard: this was the decoy, and
     // KISS must never end on the keyboard. The next drawing tries again.
     return;
