@@ -2398,13 +2398,17 @@ static void do_sign_cb(lv_timer_t *t)
 {
     lv_timer_delete(t);
     s_dosign_tmr = NULL;
+    // From here until the result or failure screen replaces this one, the
+    // review takes no taps: a tap on an amount during the reveal rebuilt the
+    // review with a live BACK, and BACK wiped the signed result before it
+    // went out. The exit screens delete s_scr, and the catcher with it.
+    lv_obj_t *catcher = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(catcher);
+    lv_obj_set_size(catcher, LV_PCT(100), LV_PCT(100));
+    lv_obj_add_flag(catcher, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_move_foreground(catcher);
     if (kiss_session_card()) {
         s_card_signing = true;
-        lv_obj_t *catcher = lv_obj_create(s_scr);
-        lv_obj_remove_style_all(catcher);
-        lv_obj_set_size(catcher, LV_PCT(100), LV_PCT(100));
-        lv_obj_add_flag(catcher, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_move_foreground(catcher);
         // Refused means nothing was asked of the card: no answer to wait
         // for, and an earlier CT_SIGNED must not read as this one.
         if (!kiss_cardtask_sign(s_out, sizeof s_out)) {
