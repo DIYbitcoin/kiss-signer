@@ -123,6 +123,10 @@
 #define KISS_CAM_ORIENT_LOG 1
 #define KISS_BLADE_LANDING 0
 #define KISS_PMIC 1
+// A YubiKey fits the second USB-C port beside a cable in the first: the
+// two sit far enough apart on this board (on the Guition boards they do
+// not). It shows the YUBIKEY row under Settings, SECURITY.
+#define KISS_YUBIKEY_PORT 1
 #define KISS_LV_EXTRA_POOL 0
 #elif defined(KISS_BOARD_GUITION)
 #define KISS_BOARD_ID "guition"
@@ -145,6 +149,7 @@
 #define KISS_CAM_ORIENT_LOG 0
 #define KISS_BLADE_LANDING 0
 #define KISS_PMIC 0
+#define KISS_YUBIKEY_PORT 0
 #define KISS_LV_EXTRA_POOL 0
 #elif defined(KISS_BOARD_JC1060)
 #define KISS_BOARD_ID "jc1060"
@@ -172,6 +177,7 @@
 // longest of the three; that is a model, and the pass has not been measured.
 #define KISS_BLADE_LANDING 1
 #define KISS_PMIC 0
+#define KISS_YUBIKEY_PORT 0
 #define KISS_LV_EXTRA_POOL 0
 #elif defined(KISS_BOARD_WS5)
 #define KISS_BOARD_ID "ws5"
@@ -204,6 +210,7 @@
 #define KISS_BLADE_LANDING 1
 // No power chip, but the cell's voltage reaches GPIO20 (main/kiss_batt_adc.c).
 #define KISS_PMIC 1
+#define KISS_YUBIKEY_PORT 0
 // The first canvas whose walk did not fit the 128 KB pool: with its own art
 // the overlap walk spun in a box shadow's draw at 100% CPU. The 4.3in peaks at
 // 84% of that pool and this canvas draws 2.4 times the pixels, so a second
@@ -235,6 +242,7 @@
 // cell's voltage reaches GPIO20 as on the 5in (main/kiss_batt_adc.c).
 #define KISS_BLADE_LANDING 0
 #define KISS_PMIC 1
+#define KISS_YUBIKEY_PORT 1
 #define KISS_LV_EXTRA_POOL 0
 #else
 #error "no arm for this board in main/kiss_board.h"

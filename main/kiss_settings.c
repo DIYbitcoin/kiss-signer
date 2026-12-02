@@ -20,6 +20,7 @@
 #include "kiss_rngaudit.h"   // the AUDIT chooser's second row opens it
 #include "kiss_duress.h"
 #include "kiss_duress_ui.h"
+#include "kiss_yubikey_ui.h"
 #include "kiss_word_ui.h"
 #include "kiss_gword.h"
 #include "kiss_fw_ui.h"   // SD firmware update: the screens this page opens
@@ -1051,6 +1052,18 @@ static void duress_open(void)
 // more consequential of the two -- the one that can make a device unopenable --
 // in the same list as the address type.
 static void waysin_stroke_cb(lv_event_t *e) { (void)e; duress_open(); }
+
+#if KISS_YUBIKEY_PORT
+// The YubiKey screens take over the screen and hand control back here. The
+// row is the same in both signers and whether one is set or not; the first
+// screen asks for the key before saying anything.
+static void yubikey_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_scr) { lv_obj_delete_async(s_scr); s_scr = NULL; }
+    kiss_yubikey_ui_open(s_parent, settings_reopen);
+}
+#endif
 
 static void waysin_word_cb(lv_event_t *e)
 {
@@ -2253,7 +2266,7 @@ static void tab_security(void)
     // and what the box REMEMBERS between sessions is a fact about the box.
     // Asked for from the bench, and the tab it moves to had room: DEVICE is
     // where THIS DEVICE and the firmware already live.
-    wt_def_t defs[2] = {
+    wt_def_t defs[3] = {
         // Amber NOT SET beside "opens real keys" is the whole lesson; the
         // lamp breathes until the mark exists, the same beat as the tab dot.
         { .cap = tr(STR_I_ROW_WAYSIN),
@@ -2283,8 +2296,21 @@ static void tab_security(void)
         // the value never yields, so it has to be short or absent.
         { .cap = tr(STR_I_ROW_AUDIT), .val = "",
           .sub = tr(STR_I_AUDIT_SUB), .go = audit_open_cb },
+        { 0 },
     };
-    def_list(defs, 2);
+    int n = 2;
+#if KISS_YUBIKEY_PORT
+    // Only on boards whose second USB-C port has room for a key beside the
+    // cable, and never for a card's keys: the record binds the stored seed
+    // words' real signer. No value: an ON here would say a key is set.
+    if (!card) {
+        defs[2] = defs[1];
+        defs[1] = (wt_def_t){ .cap = tr(STR_YK_ROW), .val = "",
+                              .sub = tr(STR_YK_ROW_SUB), .go = yubikey_cb };
+        n = 3;
+    }
+#endif
+    def_list(defs, n);
 }
 
 // What a seed IS, on the row that names one. STR_W_WHATSEED_* is the setup

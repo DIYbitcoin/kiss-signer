@@ -248,8 +248,8 @@ static void do_remove(void)
 {
     if (!s_proof) { set(YW_FAILED, YW_E_PROOF); return; }
     set(YW_WORKING, 0);
-    set(kiss_duress_key_set(WDK_OFF, NULL) == 0 ? YW_DONE : YW_FAILED,
-        0);
+    if (kiss_duress_key_set(WDK_OFF, NULL) == 0) set(YW_DONE, 0);
+    else set(YW_FAILED, YW_E_SAVE);
 }
 
 // One look while the game is up: is the owner's key plugged in, touched and

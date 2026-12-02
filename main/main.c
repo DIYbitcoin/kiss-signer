@@ -44,6 +44,8 @@
 #include "kiss_gword.h"
 #include "kiss_coverword.h"
 #include "kiss_duress_ui.h"
+#include "kiss_ykwatch.h"
+#include "kiss_yubikey_ui.h"
 #include "kiss_word_ui.h"
 #include "kiss_rngaudit.h"
 // platform_sd.c is compiled in BOTH builds (host dir vs SDMMC), and the home
@@ -1934,6 +1936,7 @@ static void kiss_start(void) {           // unlocked via login -> reveal the hom
   // It belongs here rather than in kiss_open_decoy: this is the one point
   // every way in passes through, so no future entry path can miss it again.
   kiss_ui_ensure_indev();
+  kiss_ykwatch_game(false);              // the YubiKey watch is for the cover only
   s_home_on = true;
   {  // the home chip shows the fingerprint of the keys that were just unlocked
     home_fp_publish();          // ...or of nothing yet, if they are still landing
@@ -1981,7 +1984,9 @@ static void kiss_lock(void) {            // back to the game cover (tap the KISS
   kiss_ui_session_close();
   kiss_setup_lock_close();
   kiss_duress_ui_lock_close();
+  kiss_yubikey_ui_lock_close();
   kiss_word_ui_lock_close();
+  kiss_ykwatch_forget_proof();           // a YubiKey change needs proof again
   bool card = kiss_session_card();
   kiss_session_close();                  // locked: no key material stays in RAM
   if (card) kiss_cardtask_cancel();      // and the card is powered down
@@ -1992,6 +1997,7 @@ static void kiss_lock(void) {            // back to the game cover (tap the KISS
   lv_obj_clear_flag(s_menu_panel, LV_OBJ_FLAG_HIDDEN);
   s_gest_swallow = true;                   // ignore the rest of this tap so we land on the menu
   cw_quick_reset();                        // a tap from the last session pairs with nothing
+  kiss_ykwatch_game(true);                 // back on the cover: watch for the YubiKey
   menu_intro();
 }
 
@@ -2617,6 +2623,7 @@ static const struct {
   // two ways in wizards below, then the lock takes it.
   { kiss_setup_session_active, NULL,              true,  true,  300000, true,  false, kiss_setup_lock_close },
   { kiss_duress_ui_active, NULL,                  true,  true,  300000, true,  false, kiss_duress_ui_lock_close },
+  { kiss_yubikey_ui_active, NULL,                 true,  true,  300000, true,  false, kiss_yubikey_ui_lock_close },
   { kiss_word_ui_active,   NULL,                  true,  true,  300000, true,  false, kiss_word_ui_lock_close },
   // The commit-failed RECOVER screen, and the words screen it opens. Same
   // two trues for the same reason, plus one of its own: the staged seed it
@@ -3559,6 +3566,7 @@ void build_game(void) {  // non-static: the simulator harness calls this too
     lv_obj_set_pos(s_menu_fruit[i], menu_fruit_x[i], menu_fruit_y[i]);
   }
   menu_intro();  // boot lands on the menu: play the drop-in right away
+  kiss_ykwatch_game(true);  // and the cover watches for the owner's YubiKey
 
   // ---- game over: baked artwork image + overlaid dynamic numbers ----
   s_over_panel = lv_image_create(scr);

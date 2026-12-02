@@ -25,6 +25,8 @@
 #include "kiss_seed_sd.h"   // SDSEED_FILENAME: the move stub keeps it truthful
 #include "sha256/sha256.h"  // cUR's, real hash for the stub's junk
 #include "kiss_duress_ui.h"   // the no-passphrase stop, unreachable by tapping
+#include "kiss_ykwatch.h"
+#include "kiss_yubikey_ui.h"   // the YUBIKEY screens, leaves on the seam
 #include "kiss_fw.h"          // the SD firmware seams: no flash here, no key
 #include "kiss_fw_ui.h"       // its screens, opened directly like the above
 #include "kiss_sign.h"        // kiss_sign_test_armed: HOLD TO SIGN is a colour
@@ -665,6 +667,23 @@ int kiss_session_activate_prepared(void) {
   return 0;
 }
 void kiss_session_discard_prepared(void) { s_sim_prepared_decoy = 0; }
+// A stand-in master xpub: a function of the seed words and passphrase, as
+// the device's is, so the YubiKey's passphrase backup can match or not.
+static int sim_xpub(const char *words, const char *pass, char *out, size_t n) {
+  if (!out || n < 16) return -1;
+  uint32_t h = 5381;
+  for (const char *p = words; *p; p++) h = h * 33 ^ (uint8_t)*p;
+  h = h * 33 ^ '|';
+  for (const char *p = pass; *p; p++) h = h * 33 ^ (uint8_t)*p;
+  snprintf(out, n, "xpubsim%08x", (unsigned)h);
+  return 0;
+}
+int kiss_session_xpub(char *out, size_t n) {
+  return s_sim_live ? sim_xpub(s_sim_sess_words, s_sim_sess_pass, out, n) : -1;
+}
+int kiss_session_prepared_xpub(char *out, size_t n) {
+  return sim_xpub(s_sim_prep_words, s_sim_prep_pass, out, n);
+}
 int kiss_session_open(const char *passphrase) {
   int rc = kiss_session_prepare(passphrase);
   return rc == 0 ? kiss_session_activate_prepared() : rc;
@@ -8929,6 +8948,82 @@ int main(void) {
   kiss_duress_ui_open(lv_screen_active(), NULL);
   pump(40);
   save("/tmp/sim_duress_intro_set.ppm");            // three actions, one TALL row
+
+#if KISS_YUBIKEY_PORT
+  // The YUBIKEY screens, leaves opened directly like the stops above: the
+  // simulator has no USB, so the key's answers come from the watch's seam.
+  // Run in the real signer, where setting one up is offered.
+  {
+    int was_decoy = s_sim_decoy, was_live = s_sim_live;
+    s_sim_decoy = 0;
+    s_sim_live = 1;
+    (void)kiss_duress_key_set(WDK_OFF, NULL);
+    kiss_yubikey_ui_open(lv_screen_active(), NULL);
+    pump(40);
+    save("/tmp/sim_yk_plug.ppm");                   // the same first screen always
+    must_show("yk/plug", tr(STR_YK_PLUG_S));
+    kiss_ykwatch_sim_set(YW_DONE, 0);               // a key, none set yet
+    pump(40);
+    save("/tmp/sim_yk_mode.ppm");
+    must_show("yk/mode", tr(STR_YK_MODE_ALONE));
+    tap_str(STR_YK_MODE_ALONE, 3, 40);
+    save("/tmp/sim_yk_tap.ppm");                    // tap it, twice
+    must_show("yk/tap", tr(STR_YK_TAP_T));
+    kiss_ykwatch_sim_set(YW_DONE, 1);
+    pump(40);
+    save("/tmp/sim_yk_set.ppm");
+    must_show("yk/set", tr(STR_YK_SET_T));
+    kiss_yubikey_ui_lock_close();
+    pump(10);
+
+    // Set, as the device's enrol leaves it, then the owner's key answers.
+    kiss_duress_key_t rec;
+    uint8_t cred[32], hsalt[32], ans[32];
+    memset(cred, 0xC1, sizeof cred);
+    memset(hsalt, 0x5A, sizeof hsalt);
+    memset(ans, 0xA5, sizeof ans);
+    char xpub[64];
+    (void)kiss_session_xpub(xpub, sizeof xpub);
+    if (kiss_duress_key_make(&rec, cred, sizeof cred, hsalt, ans, xpub,
+                             kiss_trng_fill) != 0 ||
+        kiss_duress_key_set(WDK_ALONE, &rec) != 0) {
+      printf("FAIL: yk: could not store a test record\n");
+      g_walk_fails++;
+    }
+    kiss_yubikey_ui_open(lv_screen_active(), NULL);
+    pump(40);
+    kiss_ykwatch_sim_set(YW_DONE, 1);
+    pump(40);
+    save("/tmp/sim_yk_yours.ppm");                  // REPLACE, TURN OFF, DONE
+    must_show("yk/yours", tr(STR_YK_TURN_OFF));
+    kiss_yubikey_ui_lock_close();
+    kiss_ykwatch_forget_proof();
+    pump(10);
+
+    kiss_yubikey_ui_open(lv_screen_active(), NULL);
+    pump(40);
+    kiss_ykwatch_sim_set(YW_DONE, 0);               // someone else's key
+    pump(40);
+    save("/tmp/sim_yk_not_yours.ppm");
+    must_show("yk/not_yours", tr(STR_YK_NOT_YOURS_B));
+    kiss_yubikey_ui_lock_close();
+    pump(10);
+
+    kiss_yubikey_ui_open(lv_screen_active(), NULL);
+    pump(40);
+    kiss_ykwatch_sim_set(YW_FAILED, YW_E_PIN);
+    pump(40);
+    save("/tmp/sim_yk_fail.ppm");
+    must_show("yk/fail", tr(STR_YK_E_PIN));
+    kiss_yubikey_ui_lock_close();
+    kiss_ykwatch_sim_set(YW_IDLE, 0);
+    pump(10);
+
+    (void)kiss_duress_key_set(WDK_OFF, NULL);
+    s_sim_decoy = was_decoy;
+    s_sim_live = was_live;
+  }
+#endif
 
   // ---- firmware from the SD card -------------------------------------------
   // Leaves, opened directly, for the reason the duress stops above are: the
