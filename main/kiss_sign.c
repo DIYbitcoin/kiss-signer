@@ -1857,6 +1857,7 @@ static void mo_stop(void)
     // wipes the bytes it came from and a copy that outlived them would make
     // that wipe a half measure.
     kiss_wipe(s_mo_b64, sizeof s_mo_b64);
+    kiss_wipe(s_mo_buf, sizeof s_mo_buf);   // the rows drawn from it
 }
 
 // The overlay can also go with its parent (the idle auto-lock tears the whole
@@ -1866,6 +1867,8 @@ static void mo_gone_cb(lv_event_t *e)
     (void)e;
     s_mo.ovl = NULL;
     if (s_mo.tmr) { lv_timer_delete(s_mo.tmr); s_mo.tmr = NULL; }
+    kiss_wipe(s_mo_b64, sizeof s_mo_b64);
+    kiss_wipe(s_mo_buf, sizeof s_mo_buf);
 }
 
 // DECIDED: any press anywhere ends the motion at once, and nothing ever waits
