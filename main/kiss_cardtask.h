@@ -62,7 +62,9 @@ void kiss_cardtask_pin(const char *pin, size_t len);
 
 // Sign the loaded PSBT with the card, in CT_READY. out stays the worker's
 // until the state leaves CT_SIGNING.
-void kiss_cardtask_sign(uint8_t *out, size_t cap);
+// False when refused (no confirmed card session, or the worker busy):
+// then nothing was posted and there is no answer to wait for.
+bool kiss_cardtask_sign(uint8_t *out, size_t cap);
 
 // Stop: close the card wallet, power the card down, back to CT_IDLE. A
 // signature in flight finishes first.

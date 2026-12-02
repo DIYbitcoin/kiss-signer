@@ -2380,7 +2380,13 @@ static void do_sign_cb(lv_timer_t *t)
         lv_obj_set_size(catcher, LV_PCT(100), LV_PCT(100));
         lv_obj_add_flag(catcher, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_move_foreground(catcher);
-        kiss_cardtask_sign(s_out, sizeof s_out);
+        // Refused means nothing was asked of the card: no answer to wait
+        // for, and an earlier CT_SIGNED must not read as this one.
+        if (!kiss_cardtask_sign(s_out, sizeof s_out)) {
+            s_card_signing = false;
+            fail_screen(tr(STR_CD_SIGN_GONE));
+            return;
+        }
         s_csign_tmr = lv_timer_create(card_sign_poll_cb, 100, NULL);
         return;
     }

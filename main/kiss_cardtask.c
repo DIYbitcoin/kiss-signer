@@ -34,11 +34,12 @@ void kiss_cardtask_pin(const char *pin, size_t len)
     s_detail = 0;
     s_state = CT_UNLOCKING;
 }
-void kiss_cardtask_sign(uint8_t *out, size_t cap)
+bool kiss_cardtask_sign(uint8_t *out, size_t cap)
 {
     (void)out; (void)cap;
     s_detail = -1;
     s_state = CT_SIGNED;
+    return true;
 }
 static char s_sim_buf[256];
 void kiss_cardtask_cancel(void)
@@ -133,7 +134,9 @@ static SemaphoreHandle_t s_saved;        // given when a CMD_REMEMBER is done
 // on. Without it, a load that finished after Back and Begin again turned the
 // new connection's state into the old entry's CT_LOADED.
 static unsigned s_gen;                   // under s_lock
+static unsigned s_cmd_gen;               // s_cmd's number, set with it
 static unsigned s_cur;                   // the worker's: the command it runs
+static volatile unsigned s_remember_gen; // which request s_remember_rc answers
 
 #define ST(x) (1u << (x))
 
@@ -148,23 +151,35 @@ static void set(kiss_ct_state st, int detail)
     xSemaphoreGive(s_lock);
 }
 
+// A new number for the next command, or 0 when the check fails. Under s_lock.
+static unsigned next_gen(void)
+{
+    if (++s_gen == 0)
+        s_gen = 1;                       // 0 means refused
+    return s_gen;
+}
+
 // The UI's request: checked against the state it needs, moved on and posted
 // in one step, so the worker cannot change the state in between.
-static bool post_if(unsigned need, kiss_ct_state st, int detail, int cmd)
+// Returns the request's number, 0 when refused. The number goes with the
+// command, so a command that waited in s_cmd while the UI moved on runs as
+// the old request it is.
+static unsigned post_if(unsigned need, kiss_ct_state st, int detail, int cmd)
 {
-    if (!s_lock) return false;
+    if (!s_lock) return 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    bool ok = !need || (need & ST(s_state));
-    if (ok) {
-        s_gen++;
+    unsigned g = 0;
+    if (!need || (need & ST(s_state))) {
+        g = next_gen();
         s_detail = detail;
         s_state = st;
         s_cmd = cmd;
+        s_cmd_gen = g;
     }
     xSemaphoreGive(s_lock);
-    if (ok)
+    if (g)
         xTaskNotifyGive(s_task);
-    return ok;
+    return g;
 }
 
 static int take(void)
@@ -173,7 +188,7 @@ static int take(void)
     int c = s_cmd;
     s_cmd = CMD_NONE;
     if (c != CMD_NONE)
-        s_cur = s_gen;
+        s_cur = s_cmd_gen;
     xSemaphoreGive(s_lock);
     return c;
 }
@@ -205,8 +220,10 @@ static void close_all(void)
 static void progress(int done, int total)
 {
     (void)total;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
     if (s_cur == s_gen)
         s_detail = done;
+    xSemaphoreGive(s_lock);
 }
 
 // Look for a reader and a card until one connects or a new command comes.
@@ -283,9 +300,16 @@ static void sign(void)
 {
     set(CT_SIGNING, 0);
     size_t n = 0;
-    int rc = kiss_psbt_sign(s_out, s_out_cap, &n);
-    s_signed_len = rc == 0 ? n : 0;
-    set(CT_SIGNED, rc);
+    // Only the card's own session: kiss_psbt_sign would use a software
+    // master if one were open.
+    int rc = kiss_session_card() ? kiss_psbt_sign(s_out, s_out_cap, &n) : -1;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_cur == s_gen) {
+        s_signed_len = rc == 0 ? n : 0;
+        s_detail = rc;
+        s_state = CT_SIGNED;
+    }
+    xSemaphoreGive(s_lock);
 }
 
 static void load(void)
@@ -310,9 +334,13 @@ static void remember(void)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool want = s_cur == s_gen && s_state == CT_READY && (s_detail & CT_R_NEW);
     xSemaphoreGive(s_lock);
-    s_remember_rc = want ? kiss_cardwallet_remember() : -1;
-    if (s_remember_rc == 0)
+    // A card an earlier, timed out request already saved is no longer new:
+    // the retry is that save, done.
+    int rc = !want ? -1 : kiss_cardwallet_is_new() ? kiss_cardwallet_remember() : 0;
+    if (rc == 0)
         set(CT_READY, 0);
+    s_remember_rc = rc;
+    s_remember_gen = s_cur;
     xSemaphoreGive(s_saved);
 }
 
@@ -395,16 +423,16 @@ void kiss_cardtask_pin(const char *pin, size_t len)
 
 // Only for a card the owner has confirmed: kiss_cardwallet_active() is
 // false while a new card waits for USE THIS CARD.
-void kiss_cardtask_sign(uint8_t *out, size_t cap)
+bool kiss_cardtask_sign(uint8_t *out, size_t cap)
 {
-    if (!s_task || !kiss_cardwallet_active() ||
+    if (!s_task || !kiss_session_card() || !kiss_cardwallet_active() ||
         (s_state != CT_READY && s_state != CT_SIGNED) ||
         (s_state == CT_READY && (s_detail & CT_R_NEW)))
-        return;
+        return false;
     s_out = out;
     s_out_cap = cap;
     s_signed_len = 0;
-    (void)post_if(ST(CT_READY) | ST(CT_SIGNED), CT_SIGNING, 0, CMD_SIGN);
+    return post_if(ST(CT_READY) | ST(CT_SIGNED), CT_SIGNING, 0, CMD_SIGN) != 0;
 }
 
 void kiss_cardtask_cancel(void)
@@ -416,9 +444,14 @@ void kiss_cardtask_cancel(void)
     }
     // The state stays until the worker has closed everything: a sign under
     // way still owns its output buffer until it leaves CT_SIGNING.
+    // Loaded words that were not taken go now, not when the worker gets to
+    // it: from here kiss_cardtask_take_words finds nothing.
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_gen++;
+    s_cmd_gen = next_gen();
     s_cmd = CMD_CANCEL;
+    kiss_wipe(s_words, sizeof s_words);
+    if (s_state == CT_LOADED)
+        s_detail = -1;
     xSemaphoreGive(s_lock);
     xTaskNotifyGive(s_task);
 }
@@ -458,19 +491,27 @@ int kiss_cardtask_remember(void)
     if (!s_task || s_state != CT_READY || !(s_detail & CT_R_NEW))
         return -1;
     (void)xSemaphoreTake(s_saved, 0);    // drop a stale give
-    s_remember_rc = -1;
-    if (!post_if(ST(CT_READY), CT_READY, s_detail, CMD_REMEMBER))
+    unsigned g = post_if(ST(CT_READY), CT_READY, s_detail, CMD_REMEMBER);
+    if (!g)
         return -1;
-    if (xSemaphoreTake(s_saved, pdMS_TO_TICKS(5000)) != pdTRUE) {
-        // Given up: a new number makes the worker skip the save if it has
-        // not started it. One already under way may still land; that only
-        // remembers the card the owner just confirmed.
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-        s_gen++;
-        xSemaphoreGive(s_lock);
-        return -1;
+    // Only this request's answer counts: a late one from a request that
+    // timed out is skipped.
+    TickType_t end = xTaskGetTickCount() + pdMS_TO_TICKS(5000);
+    for (;;) {
+        TickType_t now = xTaskGetTickCount();
+        if ((int32_t)(end - now) <= 0 ||
+            xSemaphoreTake(s_saved, end - now) != pdTRUE)
+            break;
+        if (s_remember_gen == g)
+            return s_remember_rc;
     }
-    return s_remember_rc;
+    // Given up: the worker skips the save if it has not started it. One
+    // already under way may land; the card then reads as saved, and USE
+    // THIS CARD again finds it so.
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    (void)next_gen();
+    xSemaphoreGive(s_lock);
+    return -1;
 }
 
 // Under the lock: the worker's close_all and load write the buffer under it.
