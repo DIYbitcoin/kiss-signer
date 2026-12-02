@@ -2274,6 +2274,9 @@ static void kb_cb(lv_event_t *e) {
       // from Settings, so CANCEL goes back there rather than to the game.
       bool later = s_pass_later;
       void (*cb)(void) = s_unlocked_cb;
+      // Seed words read off a SeedKeeper card wait here for the passphrase;
+      // walking away must not leave them for the next unlock.
+      if (kiss_seed_temp_open() && !kiss_session_live()) kiss_seed_drop_temp();
       wipe_and_close();
       if (later && cb) cb();
     }

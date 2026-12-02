@@ -1052,6 +1052,11 @@ bool kiss_seed_temp_open(void)
     return s_has_temp;
 }
 
+void kiss_seed_drop_temp(void)
+{
+    clear_temp();
+}
+
 void kiss_seed_stage_mode(int mode)
 {
     s_pending_mode = mode == WSEED_MODE_AMNESIC ? WSEED_MODE_AMNESIC

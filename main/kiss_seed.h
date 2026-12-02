@@ -124,6 +124,9 @@ void kiss_seed_forget(void);
 // setup has anything staged. 0 on success.
 int  kiss_seed_open_temp(const char *mnemonic);
 bool kiss_seed_temp_open(void);
+// Drop the temporary wallet's words when its login is abandoned before a
+// session opened on them (a session's own close does this already).
+void kiss_seed_drop_temp(void);
 
 // BIP39 checksum + wordlist validation only (nothing stored). 0 = valid.
 int kiss_seed_validate(const char *mnemonic);

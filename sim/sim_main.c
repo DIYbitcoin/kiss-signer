@@ -165,6 +165,10 @@ int kiss_seed_open_temp(const char *m) {
   return 0;
 }
 bool kiss_seed_temp_open(void) { return s_sim_temp != 0; }
+void kiss_seed_drop_temp(void) {
+  s_sim_temp = 0;
+  memset(s_sim_temp_words, 0, sizeof s_sim_temp_words);
+}
 int kiss_seed_store(const char *m) {
   snprintf(s_sim_seed, sizeof s_sim_seed, "%s", m);
   s_sim_has_seed = 1;
@@ -7455,6 +7459,26 @@ int main(void) {
     draw_cover_word(); release(); pump(20);
     pump(15);
     must_show("seedcard/chooser after the session", tr(STR_W_SETUP_T));
+
+    // CANCEL at the passphrase takes the words with it: the next unlock
+    // must not find them.
+    tap_str(STR_W_CARD_BTN, 3, 8);
+    tap_str(STR_CD_SK_ROW, 3, 8);
+    kiss_cardtask_sim_set(CT_READY, 0); pump(30);
+    (void)tap_row_prefix("main");
+    pump(30);
+    if (!kiss_seed_temp_open() || !kiss_ui_active()) {
+      printf("FAIL: seedcard/second load did not reach the passphrase\n");
+      g_walk_fails++;
+    }
+    touch(200, 430); pump(3); release(); pump(30);  // keyboard CANCEL
+    if (kiss_seed_temp_open() || kiss_seed_exists()) {
+      printf("FAIL: seedcard/cancel at the passphrase kept the card's words\n");
+      g_walk_fails++;
+    }
+    draw_cover_word(); release(); pump(20);
+    pump(15);
+    must_show("seedcard/chooser after cancel", tr(STR_W_SETUP_T));
     kiss_cardtask_sim_seeds(NULL, 0, NULL);
   }
 
