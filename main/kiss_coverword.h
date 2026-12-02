@@ -49,9 +49,11 @@ enum {
 // when it was written small), so what passes here reads the same there.
 int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n);
 
-// The whole word screen decision for one writing: cw_word_refusal, then the
+// The word screen's decision for one writing: cw_word_refusal, then the
 // template (out, when CW_WORD_OK). The word screen and its tests both go
 // through this, so a test of a word is a test of what the screen does with it.
+// A full point buffer is the one refusal outside it: the screen knows that
+// from its own capture before it calls this.
 int cw_word_check(const int *xs, const int *ys, const uint8_t *sid, int n,
                   gw_template_t *out);
 

@@ -158,7 +158,7 @@ window.KISS_TOURS = [
               ["type", "Wn4!pZ7@cL3h"], ["wait", 500], ["tap", 734, 437], ["wait", 1400],
               ["type", "Wn4!pZ7@cL3h"], ["wait", 500], ["tap", 734, 437], ["wait", 3200],
               ["tap", 120, 432], ["wait", 2400], ["tap", 660, 432], ["wait", 2000]] },
-      { h: "Write your word", p: "With a finger, twice. Anything that does not start like K, I, S, S.",
+      { h: "Write your word", p: "With a finger, twice. Anything that does not read as K, I, S, S.",
         run: [["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600],
               ["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600]] },
       { h: "Slide to save it", p: "Drawn on the game screen, then one tap: the passphrase keyboard.",
