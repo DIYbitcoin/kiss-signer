@@ -313,6 +313,7 @@ enum { PREP_IDLE, PREP_RUN, PREP_DONE };
 static volatile int s_prep;
 static volatile int s_prep_rc;
 static bool s_prep_drop;           // asked for while it ran; done when it lands
+static bool s_decoy_after_drop;    // SD retry: open the decoy once that drop lands
 static bool s_open_pending;        // home is up, its keys are still landing
 #ifdef SIMULATOR
 #define SIM_PREP_TICKS 26          // ~440ms at TICK_MS: what the device takes
@@ -2325,7 +2326,23 @@ static void way_in_boot(void) {
 // the cover, before the card was asked for: the retry only fetches the card,
 // it never changes the answer. KISS with the card out still ends in the
 // decoy, so the card being out tells nobody anything.
-static void sd_ready_decoy(void) { kiss_open_decoy(); }
+//
+// The decoy derives again from the card the retry just checked: any keys
+// prepared from the card read at the lift went when the screen opened, and
+// if their task is still finishing, the open waits for that drop to land.
+static void sd_ready_decoy(void) {
+  prep_drop();
+  if (s_prep == PREP_IDLE) kiss_open_decoy();
+  else s_decoy_after_drop = true;
+}
+
+// The keyboard's exit asks the YubiKey again: the answer the verdict saw may
+// have been unplugged while the retry screen was up. A decoy verdict stays
+// the decoy whatever is plugged in later.
+static void sd_ready_real(void) {
+  if (kiss_duress_judge(true, false) == WDR_REAL) stored_seed_ready();
+  else sd_ready_decoy();
+}
 
 // The verdict on a judged drawing, once the hand has rested. An SD seed whose
 // card is out or unreadable is asked for first, with the verdict carried
@@ -2335,8 +2352,9 @@ static void door_verdict(int k) {
   if (kiss_seed_mode() == WSEED_MODE_SD) {
     int sd_rc = kiss_setup_sd_status();
     if (sd_rc != WSEED_OK) {
+      cover_pending_clear();         // keys prepared from the card read at the lift
       kiss_setup_open_sd_missing(lv_screen_active(), sd_rc,
-                                 k == WDR_DECOY ? sd_ready_decoy : stored_seed_ready);
+                                 k == WDR_DECOY ? sd_ready_decoy : sd_ready_real);
       gesture_swallow();
       return;                        // the retry screen owns the hand-off now
     }
@@ -2619,6 +2637,11 @@ static void game_tick(lv_timer_t *t) {
   if (s_prep_drop && s_prep != PREP_RUN) prep_drop();
   // ...and the opposite: a home already up, waiting for the same task.
   if (s_open_pending && s_prep == PREP_DONE) session_land();
+  // An SD retry whose old derivation had to land before a fresh one.
+  if (s_decoy_after_drop && s_prep == PREP_IDLE) {
+    s_decoy_after_drop = false;
+    kiss_open_decoy();
+  }
 
   // Swallow the rest of the touch that opened a screen. Above every early
   // return below, because the screens this protects -- the setup wizard, the
