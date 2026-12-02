@@ -110,6 +110,11 @@ def render(items):
     return "".join(doc)
 
 
+def _unlined(doc):
+    """The index with every `file:N`](..#LN) link reduced to its file."""
+    return re.sub(r"`([^`]+):\d+`\]\(([^)#]+)#L\d+\)", r"`\1`](\2)", doc)
+
+
 def main():
     items = collect()
     if not items:
@@ -123,7 +128,12 @@ def main():
                 have = f.read()
         except FileNotFoundError:
             have = None
-        if have != text:
+        # Line numbers are left out of the comparison. Any edit above a
+        # marker moves them, and failing CI for that turned every commit to
+        # main/kiss_settings.c or main/main.c into a red run until somebody
+        # regenerated this file (fb2ac763 was one). What the check guards is
+        # the decisions themselves: one added, removed or reworded fails.
+        if have is None or _unlined(have) != _unlined(text):
             print("decisions: dev/decisions.md is out of date -- run "
                   "python3 tools/gen_decisions.py", file=sys.stderr)
             if have is not None:
