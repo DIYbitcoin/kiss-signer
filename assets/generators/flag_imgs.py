@@ -35,13 +35,6 @@ LANGS = [
     ("zh", "1f1e8-1f1f3"),
     ("es_es", "1f1ea-1f1f8"),
     ("pt_pt", "1f1f5-1f1f9"),
-    ("nb", "1f1f3-1f1f4"),
-    ("sv", "1f1f8-1f1ea"),
-    ("da", "1f1e9-1f1f0"),
-    ("cs", "1f1e8-1f1ff"),
-    ("hr", "1f1ed-1f1f7"),
-    ("hu", "1f1ed-1f1fa"),
-    ("ms", "1f1f2-1f1fe"),
 ]
 
 c_lines = ['#include "lvgl.h"', ""]

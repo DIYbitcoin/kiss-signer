@@ -51,13 +51,6 @@ LOCALES = [
     ("zh-CN", "zh", "zh", "中文"),
     ("es-ES", "es_es", "lat", "ESPAÑOL (ESPAÑA)"),
     ("pt-PT", "pt_pt", "lat", "PORTUGUÊS (PORTUGAL)"),
-    ("nb-NO", "nb", "lat", "NORSK BOKMÅL"),
-    ("sv-SE", "sv", "lat", "SVENSKA"),
-    ("da-DK", "da", "lat", "DANSK"),
-    ("cs-CZ", "cs", "lat", "ČEŠTINA"),
-    ("hr-HR", "hr", "lat", "HRVATSKI"),
-    ("hu-HU", "hu", "lat", "MAGYAR"),
-    ("ms-MY", "ms", "lat", "MELAYU"),
 ]
 
 # Every locale that has shipped in a release, frozen at its NVS value. A
@@ -67,8 +60,18 @@ LOCALES = [
 FROZEN_NVS = {
     "en": 0, "de": 1, "es-MX": 2, "fr": 3, "it": 4, "ja": 5, "ko": 6,
     "nl": 7, "pl": 8, "pt-BR": 9, "ru": 10, "tr": 11, "vi": 12, "zh-CN": 13,
-    "es-ES": 14, "pt-PT": 15, "nb-NO": 16, "sv-SE": 17, "da-DK": 18,
-    "cs-CZ": 19, "hr-HR": 20,
+    "es-ES": 14, "pt-PT": 15,
+}
+
+# Languages taken out on 2026-12-02 (nobody asked for them; each can come back
+# when someone does, from i18n/retired/). Devices that shipped with one of them
+# saved its number, which now reads past the end and shows English. These
+# numbers stay theirs: a language put back takes its own old number, and no
+# other language may take one, or a device that saved Czech would wake up in
+# whatever language took 19.
+RETIRED_NVS = {
+    "nb-NO": 16, "sv-SE": 17, "da-DK": 18, "cs-CZ": 19, "hr-HR": 20,
+    "hu-HU": 21, "ms-MY": 22,
 }
 
 # Must match LAT_RANGES in tools/fonts/gen_fonts.sh. A character outside the
@@ -153,6 +156,9 @@ def pick_order():
 # names other wallets print in English too. Anything added here needs a reason
 # on its line; "we did not get round to it" is not one.
 UNTRANSLATED_OK = {
+    # "OK" is the word in every language still shipped; only Croatian, retired
+    # on 2026-12-02, had its own.
+    "C_OK",
     # The two smartcard applets: product names, the same in every locale.
     "CD_SATO_ROW",
     "CD_SK_ROW",
@@ -652,6 +658,16 @@ def main():
             errors.append(f"FROZEN_NVS: shipped locale {stem} must stay at "
                           f"enum value {want} (NVS 'lang' stores that byte); "
                           f"LOCALES is APPEND ONLY")
+
+    for i, (stem, *_rest) in enumerate(LOCALES):
+        for gone, num in RETIRED_NVS.items():
+            if i == num and stem != gone:
+                errors.append(f"RETIRED_NVS: {stem} would take number {num}, "
+                              f"which devices that chose {gone} still hold; "
+                              f"put {gone} back first or keep the list short of it")
+            if stem == gone and i != num:
+                errors.append(f"RETIRED_NVS: {gone} must come back at number "
+                              f"{num}, not {i}")
 
     en = load("en")
     if en is None:

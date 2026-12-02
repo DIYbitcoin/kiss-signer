@@ -1013,12 +1013,5 @@ enum {
     I18N_ZH,
     I18N_ES_ES,
     I18N_PT_PT,
-    I18N_NB,
-    I18N_SV,
-    I18N_DA,
-    I18N_CS,
-    I18N_HR,
-    I18N_HU,
-    I18N_MS,
     I18N_LANG_N
 };

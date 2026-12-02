@@ -60,12 +60,11 @@ jobs:
 
       # STRICT is still set: it is what fails a locale with no ceiling, which
       # is English and only English.
-      - name: overlap gate, twenty three locales
+      - name: overlap gate, sixteen locales
         env:
           OVERLAPCHECK_STRICT: '1'
           OVERLAPCHECK_LANGS: >-
-            en cs-CZ da-DK de es-ES es-MX fr hr-HR hu-HU it ja ko ms-MY
-            nb-NO nl pl pt-BR pt-PT ru sv-SE tr vi zh-CN
+            en de es-ES es-MX fr it ja ko nl pl pt-BR pt-PT ru tr vi zh-CN
         run: bash sim/run_overlapcheck.sh
 
   overlap-narrow:
@@ -100,9 +99,8 @@ jobs:
       # with English's findings it exits non-zero with no ROLE finding, which
       # the runner rightly reads as a dead walk. The ceilings, the dead walk
       # check, the heap and the contrast verdicts all run without it.
-      - name: overlap gate, 3.5in, twenty two translations
+      - name: overlap gate, 3.5in, fifteen translations
         env:
           OVERLAPCHECK_LANGS: >-
-            cs-CZ da-DK de es-ES es-MX fr hr-HR hu-HU it ja ko ms-MY nb-NO
-            nl pl pt-BR pt-PT ru sv-SE tr vi zh-CN
+            de es-ES es-MX fr it ja ko nl pl pt-BR pt-PT ru tr vi zh-CN
         run: bash sim/run_overlapcheck.sh

@@ -2711,7 +2711,6 @@ void kiss_settings_open(lv_obj_t *parent)
     {
         int li = i18n_get_lang();
         const char *nat = i18n_lang_info(li)->native;
-        if (li == I18N_NB) nat = "BOKM\xC3\x85L";   // the flag already says Norway
         const char *par = strstr(nat, " (");
         char shortname[24];
         size_t sn = par ? (size_t)(par - nat) : strlen(nat);
