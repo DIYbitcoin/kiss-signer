@@ -161,18 +161,24 @@ static const gw_seg_t KS_K1[1] = {
     { 5, {140, 140, 140, 230, 230}, {120, 300, 210, 132, 300} },
 };
 
-// Corner to corner in short steps, the way a finger is sampled.
-static int ks_add(const gw_seg_t *g, uint8_t id, int *xs, int *ys,
+// Corner to corner in short steps, the way a finger is sampled, on this
+// board's panel: the corners are on the 800x480 design canvas, and gw_make's
+// size floor is in panel pixels, so unscaled references would fall under it
+// on the big boards and match nothing. rev walks the stroke the other way.
+static int ks_add(const gw_seg_t *g, bool rev, uint8_t id, int *xs, int *ys,
                   uint8_t *sid, int n)
 {
+    const int step = SX(12) > 0 ? SX(12) : 1;
     for (int c = 0; c + 1 < g->n; c++) {
-        const int dx = g->x[c + 1] - g->x[c], dy = g->y[c + 1] - g->y[c];
+        const int a = rev ? g->n - 1 - c : c, b = rev ? a - 1 : a + 1;
+        const int ax = SX(g->x[a]), ay = SY(g->y[a]);
+        const int dx = SX(g->x[b]) - ax, dy = SY(g->y[b]) - ay;
         const int len = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy)
                       ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
-        const int steps = len / 12 + 1;
+        const int steps = len / step + 1;
         for (int i = (c ? 1 : 0); i <= steps && n < GW_MAX_PTS; i++) {
-            xs[n] = g->x[c] + dx * i / steps;
-            ys[n] = g->y[c] + dy * i / steps;
+            xs[n] = ax + dx * i / steps;
+            ys[n] = ay + dy * i / steps;
             sid[n++] = id;
         }
     }
@@ -187,17 +193,22 @@ bool gw_is_kiss_start(const gw_template_t *t)
     if (!t || !t->set) return false;
     for (int v = 0; v < 3; v++) {
         const int kn = v + 1;
-        // The K's strokes, then I, then the first S: every prefix of them.
+        // The K's strokes, then I, then the first S: every prefix of them,
+        // with each of the K's strokes written either way, as the cover's
+        // K reader accepts them.
         for (int p = 1; p <= kn + 2; p++) {
             if (t->strokes != p) continue;
-            int n = 0;
-            for (int s = 0; s < p; s++) {
-                const gw_seg_t *g = s < kn ? &ks[v][s] : s == kn ? &KS_I : &KS_S1;
-                n = ks_add(g, (uint8_t)(s + 1), xs, ys, sid, n);
+            for (unsigned m = 0; m < (1u << kn); m++) {
+                int n = 0;
+                for (int s = 0; s < p; s++) {
+                    const gw_seg_t *g = s < kn ? &ks[v][s] : s == kn ? &KS_I : &KS_S1;
+                    const bool rev = s < kn && (m >> s & 1u);
+                    n = ks_add(g, rev, (uint8_t)(s + 1), xs, ys, sid, n);
+                }
+                gw_template_t k;
+                if (gw_make(xs, ys, sid, n, &k) == 0 && gw_matches(t, &k))
+                    return true;
             }
-            gw_template_t k;
-            if (gw_make(xs, ys, sid, n, &k) == 0 && gw_matches(t, &k))
-                return true;
         }
     }
     return false;
@@ -309,25 +320,35 @@ int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n))
     static int xs[GW_MAX_PTS], ys[GW_MAX_PTS];
     static uint8_t sid[GW_MAX_PTS];
     uint8_t r[160];
-    rng(r, sizeof r);
-    int n = 0, k = 0;
-    const int strokes = 2 + r[k++] % 4;
-    for (int s = 0; s < strokes && n < GW_MAX_PTS; s++) {
-        int x = SX(140) + s * SX(90) + r[k++] % SX(60);
-        int y = SY(140) + r[k++] % SY(120);
-        int dir = r[k++] % 8;
-        const int segs = 5 + r[k++] % 6;
-        static const int DX[8] = { 2, 2, 0, -2, -2, -2, 0, 2 };
-        static const int DY[8] = { 0, 2, 2, 2, 0, -2, -2, -2 };
-        for (int i = 0; i < segs && n < GW_MAX_PTS && k < (int)sizeof r; i++) {
-            xs[n] = x; ys[n] = y; sid[n] = (uint8_t)(s + 1); n++;
-            dir = (dir + 8 + (int)(r[k++] % 3) - 1) % 8;
-            x += DX[dir] * SX(9);
-            y += DY[dir] * SY(9);
+    gw_template_t t;
+    int rc = -1;
+    // A stand-in that a K begun on the cover could match would open the
+    // keyboard on a device that has no word: drawn again until it is not.
+    bool wrote = false;
+    for (int tries = 0; tries < 8 && !wrote; tries++) {
+        rng(r, sizeof r);
+        int n = 0, k = 0;
+        const int strokes = 2 + r[k++] % 4;
+        for (int s = 0; s < strokes && n < GW_MAX_PTS; s++) {
+            int x = SX(140) + s * SX(90) + r[k++] % SX(60);
+            int y = SY(140) + r[k++] % SY(120);
+            int dir = r[k++] % 8;
+            const int segs = 5 + r[k++] % 6;
+            static const int DX[8] = { 2, 2, 0, -2, -2, -2, 0, 2 };
+            static const int DY[8] = { 0, 2, 2, 2, 0, -2, -2, -2 };
+            for (int i = 0; i < segs && n < GW_MAX_PTS && k < (int)sizeof r; i++) {
+                xs[n] = x; ys[n] = y; sid[n] = (uint8_t)(s + 1); n++;
+                dir = (dir + 8 + (int)(r[k++] % 3) - 1) % 8;
+                x += DX[dir] * SX(9);
+                y += DY[dir] * SY(9);
+            }
+        }
+        // One write at most: a flash that refused it is reported, not retried.
+        if (gw_make(xs, ys, sid, n, &t) == 0 && !gw_is_kiss_start(&t)) {
+            rc = gw_stored_set(&t);
+            wrote = true;
         }
     }
-    gw_template_t t;
-    int rc = gw_make(xs, ys, sid, n, &t) == 0 ? gw_stored_set(&t) : -1;
     memset(r, 0, sizeof r);
     memset(&t, 0, sizeof t);
     return rc == 0 && gw_stored_any() ? 0 : -1;

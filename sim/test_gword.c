@@ -273,16 +273,18 @@ int test_gword(void) {
         int xs[64], ys[64], n;
         uint8_t sid[64];
         gw_template_t w;
-#define UP(id, x, y0, y1) for (int i = 0; i <= 8; i++) { xs[n] = (x); ys[n] = (y0) + i * ((y1) - (y0)) / 8; sid[n++] = (id); }
+        // On the wide canvas, put on this board's panel the way a finger's
+        // points arrive: the size floors are the board's.
+#define UP(id, x, y0, y1) for (int i = 0; i <= 8; i++) { xs[n] = SX(x); ys[n] = SY((y0) + i * ((y1) - (y0)) / 8); sid[n++] = (id); }
         n = 0; UP(1, 300, 140, 320);
         gchk("an upright alone is the K's first stroke: refused",
              gw_make(xs, ys, sid, n, &w) == 0 && gw_is_kiss_start(&w));
         n = 0; UP(1, 140, 120, 300);
-        for (int i = 1; i <= 6; i++) { xs[n] = 140 + i * 15; ys[n] = 210 - i * 13; sid[n++] = 2; }
+        for (int i = 1; i <= 6; i++) { xs[n] = SX(140 + i * 15); ys[n] = SY(210 - i * 13); sid[n++] = 2; }
         gchk("an upright and a rising stroke are a K begun: refused",
              gw_make(xs, ys, sid, n, &w) == 0 && gw_is_kiss_start(&w));
         n = 0; UP(1, 240, 150, 300);
-        for (int i = 0; i <= 10; i++) { xs[n] = 300 + i * 22; ys[n] = 320; sid[n++] = 2; }
+        for (int i = 0; i <= 10; i++) { xs[n] = SX(300 + i * 22); ys[n] = SY(320); sid[n++] = 2; }
         UP(3, 560, 150, 300);
         gchk("three strokes that are no K: allowed",
              gw_make(xs, ys, sid, n, &w) == 0 && !gw_is_kiss_start(&w));
