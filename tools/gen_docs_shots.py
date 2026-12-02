@@ -58,10 +58,8 @@ SECTIONS = [
           "This is everything an onlooker sees: a fruit game. No button for "
           "it, no lock icon, no hint that anything else is installed."),
          ("02-kiss-login", "sim_login",
-          "Draw K, I, S, S anywhere on the menu. On a signer with no spare "
-          "set up, that opens the passphrase login. Once a spare exists, the "
-          "same four letters open that instead, and your own swipe after them "
-          "is what asks for the passphrase."),
+          "Draw your own word anywhere on the menu and the passphrase login "
+          "opens. K, I, S, S opens the spare signer instead, with no login."),
          # Rules 1 and 2 are stated at the top of the page now, so this
          # caption states them once more only where they turn into something
          # to DO: write the code on the paper you already have.
@@ -106,13 +104,13 @@ SECTIONS = [
      ]),
 
     # Kept before pairing/receiving/signing: those are done from whichever
-    # signer the stroke opened.
+    # signer the drawing opened.
     ("Two ways in: the spare signer",
      "A passphrase field on screen is itself a tell. It proves there is "
      "something to leave out of it, and you can never show that the "
      "passphrase you gave was the last one. So the obvious gesture opens a "
      "real, working signer that asks for nothing, and the passphrase lives "
-     "behind one extra stroke.",
+     "behind a word you write yourself.",
      [
          ("02a-duress-intro", "sim_duress_intro",
           "Drawing KISS on its own opens a spare signer: the same recovery "
@@ -122,14 +120,15 @@ SECTIONS = [
          ("02b-duress-fund", "sim_duress_fund",
           "Put a small amount in it. An empty signer looks exactly like one "
           "with something hidden behind it."),
-         ("02c-duress-pick", "sim_duress_pick",
-          "One extra swipe after your drawing asks for your passphrase, and "
-          "the passphrase opens your real signer. You choose which swipe is "
-          "yours, so reading this firmware tells nobody what to draw."),
-         ("02d-duress-draw", "sim_duress_draw_again",
-          "Draw it over the printed word, twice, before anything is saved. "
-          "Any other swipe opens the spare, exactly as no swipe does, so a "
-          "wrong guess looks like a device with nothing behind it."),
+         ("02c-word-write", "sim_word_setup",
+          "Then write your own word with your finger, twice, before anything "
+          "is saved: initials, a short word, anything you can draw the same "
+          "way again. Drawn on the menu, it asks for your passphrase, and the "
+          "passphrase opens your real signer. Nobody else knows what to draw."),
+         ("02d-word-refuse", "sim_word_refuse_kiss",
+          "A word that reads as KISS is refused, so the two can never be "
+          "mistaken for each other. Forgot your word? Draw KISS and write a "
+          "new one in SETTINGS, SECURITY, WAYS IN."),
      ]),
 
     ("Pairing with Sparrow",
@@ -795,8 +794,8 @@ def write_md():
            "the signer keeps them (FLASH, SD CARD or AMNESIC), make them with "
            "CAMERA AND TAPS, write them on paper, set a passphrase and write "
            "it on a second paper kept apart, check both papers with VERIFY "
-           "FULL BACKUP, then set YOUR SWIPE for the decoy. Every day after "
-           "that: draw KISS, draw your swipe, type your "
+           "FULL BACKUP, then write YOUR WORD. Every day after "
+           "that: draw your word, type your "
            "passphrase. DICE OR COIN and BLIND DRAW are optional, and "
            "[the guide](guide.html#firstboot) says what each choice means.",
            ""]

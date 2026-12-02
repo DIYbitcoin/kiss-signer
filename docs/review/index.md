@@ -40,13 +40,13 @@ GREEN accent, English, mainnet. ADDENDUM-02's axis, the one MONO hides because M
 
 `sim_duress_fund`
 
-![green, 02c duress pick](green/02c-duress-pick.png)
+![green, 02c word write](green/02c-word-write.png)
 
-`sim_duress_pick`
+`sim_word_setup`
 
-![green, 02d duress draw](green/02d-duress-draw.png)
+![green, 02d word refuse](green/02d-word-refuse.png)
 
-`sim_duress_draw_again`
+`sim_word_refuse_kiss`
 
 ![green, 04 keys facts](green/04-keys-facts.png)
 
@@ -148,13 +148,13 @@ The test networks, MONO, English. The walk already captures these near the end a
 
 `sim_duress_fund`
 
-![testnet, 02c duress pick](testnet/02c-duress-pick.png)
+![testnet, 02c word write](testnet/02c-word-write.png)
 
-`sim_duress_pick`
+`sim_word_setup`
 
-![testnet, 02d duress draw](testnet/02d-duress-draw.png)
+![testnet, 02d word refuse](testnet/02d-word-refuse.png)
 
-`sim_duress_draw_again`
+`sim_word_refuse_kiss`
 
 ![testnet, 04 keys facts](testnet/04-keys-facts.png)
 
