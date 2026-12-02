@@ -2518,8 +2518,10 @@ static void slide_complete(void)
 {
     // The spent bar re-arms on a new press, and with the card signing on its
     // own task the screen is live meanwhile: a second slide must not sign
-    // twice.
-    if (s_card_signing)
+    // twice. Nor during the 30 ms before signing or the reveal after it: a
+    // second completion there would sign again and start a second delivery
+    // timer that SIGN's close could no longer reach.
+    if (s_card_signing || s_dosign_tmr || s_finish_tmr)
         return;
     // The fill stays where the gesture left it: full, with the lock in the
     // knob. It used to be crossfaded away over 240ms, because the
