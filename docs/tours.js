@@ -30,10 +30,16 @@
 //
 // The keys are the published test words every bitcoin library is tested
 // against (fingerprint 73C5DA0A), on testnet. Nothing here is worth anything.
-// One underline under the word on the DRAW IT screen, sampled the way a finger
-// is: 21 points, 14 points apart.
-var UNDERLINE = [];
-for (var u = 0; u <= 20; u++) UNDERLINE.push([260 + u * 14, 262]);
+// The owner's word in the demo: an L, then an O, written on the word screen
+// the way a finger is sampled, about 14 points apart.
+var WORD_L = [];
+for (var u = 0; u <= 10; u++) WORD_L.push([300, 160 + u * 14]);
+for (u = 1; u <= 6; u++) WORD_L.push([300 + u * 14, 300]);
+var WORD_O = [];
+for (u = 0; u <= 32; u++) {
+  var a = -Math.PI / 2 - u * Math.PI / 16;
+  WORD_O.push([Math.round(490 + 70 * Math.cos(a)), Math.round(230 + 70 * Math.sin(a))]);
+}
 
 window.KISS_TOURS = [
   {
@@ -139,24 +145,24 @@ window.KISS_TOURS = [
     ]
   },
   {
-    id: "swipe",
-    tab: "4 Your swipe",
-    title: "Your swipe, on top of the decoy",
+    id: "word",
+    tab: "4 Your word",
+    title: "Your word opens the real signer",
     poster: "media/signer-home.png",
     prep: [["signer"], ["wait", 2400]],
     steps: [
-      { h: "Settings, Security, Duress", p: "K, I, S, S alone will open a decoy.",
-        run: [["wait", 800], ["tap", 670, 240], ["wait", 1500], ["tap", 233, 82], ["wait", 1300], ["tap", 400, 150], ["wait", 2600]] },
+      { h: "Settings, Security, Ways in", p: "K, I, S, S always opens the decoy.",
+        run: [["wait", 800], ["tap", 670, 240], ["wait", 1500], ["tap", 233, 82], ["wait", 1300], ["tap", 400, 185], ["wait", 2600]] },
       { h: "A passphrase", p: "Makes the real keys, with their own fingerprint.",
-        run: [["tap", 120, 430], ["wait", 2000], ["tap", 120, 430], ["wait", 2600], ["tap", 688, 430], ["wait", 1400],
+        run: [["tap", 484, 432], ["wait", 2000], ["tap", 690, 432], ["wait", 1400],
               ["type", "Wn4!pZ7@cL3h"], ["wait", 500], ["tap", 734, 437], ["wait", 1400],
-              ["type", "Wn4!pZ7@cL3h"], ["wait", 500], ["tap", 734, 437], ["wait", 3200]] },
-      { h: "The decoy", p: "Your seed words alone. Keep a little in it.",
-        run: [["tap", 157, 434], ["wait", 2200], ["tap", 660, 434], ["wait", 2400], ["tap", 150, 434], ["wait", 3000]] },
-      { h: "Pick a swipe", p: "Drawn after the four letters.",
-        run: [["tap", 190, 434], ["wait", 2000], ["tap", 650, 434], ["wait", 2400], ["tap", 130, 158], ["wait", 1800]] },
-      { h: "Draw it twice", p: "K, I, S, S plus your swipe opens the real keys.",
-        run: [["stroke", UNDERLINE], ["wait", 1600], ["stroke", UNDERLINE], ["wait", 3400]] }
+              ["type", "Wn4!pZ7@cL3h"], ["wait", 500], ["tap", 734, 437], ["wait", 3200],
+              ["tap", 120, 432], ["wait", 2400], ["tap", 660, 432], ["wait", 2000]] },
+      { h: "Write your word", p: "With a finger, twice. Anything but K, I, S, S.",
+        run: [["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600],
+              ["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600]] },
+      { h: "It opens the real signer", p: "Drawn on the game screen instead of K, I, S, S.",
+        run: [["drag", 70, 435, 372, 1300], ["wait", 3400]] }
     ]
   },
   {
