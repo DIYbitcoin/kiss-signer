@@ -193,8 +193,9 @@ static int take(void)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int c = s_cmd;
     s_cmd = CMD_NONE;
-    if (c != CMD_NONE)
-        s_cur = s_cmd_gen;
+    // A command runs under the number it was posted with; the presence poll
+    // (no command) under the current one, taken in the same lock.
+    s_cur = c != CMD_NONE ? s_cmd_gen : s_gen;
     xSemaphoreGive(s_lock);
     return c;
 }
@@ -372,12 +373,6 @@ static void worker(void *arg)
         if (cmd != CMD_PIN && cmd != CMD_NONE)
             kiss_wipe(s_pin, sizeof s_pin);  // a PIN no command will use
         if (cmd == CMD_NONE) {
-            // The presence poll answers for whatever is current, not for
-            // the last command: a removal must reach the UI even after a
-            // timeout moved the number on with no command behind it.
-            xSemaphoreTake(s_lock, portMAX_DELAY);
-            s_cur = s_gen;
-            xSemaphoreGive(s_lock);
             if ((s_state == CT_READY || s_state == CT_SIGNED) &&
                 !kiss_usbcard_card_present()) {
                 close_all();
