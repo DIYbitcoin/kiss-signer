@@ -347,10 +347,16 @@ static void remember(void)
     int rc = !want                     ? -1
            : kiss_cardwallet_is_new() ? kiss_cardwallet_remember()
            : kiss_cardwallet_active() || kiss_cardwallet_seedcard() ? 0 : -1;
-    if (rc == 0)
-        set(CT_READY, 0);
+    // The answer and the state it leaves go out together, so the UI's
+    // timeout can tell a save that finished from one that did not.
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (rc == 0 && s_cur == s_gen) {
+        s_detail = 0;
+        s_state = CT_READY;
+    }
     s_remember_rc = rc;
     s_remember_gen = s_cur;
+    xSemaphoreGive(s_lock);
     xSemaphoreGive(s_saved);
 }
 
@@ -366,6 +372,12 @@ static void worker(void *arg)
         if (cmd != CMD_PIN && cmd != CMD_NONE)
             kiss_wipe(s_pin, sizeof s_pin);  // a PIN no command will use
         if (cmd == CMD_NONE) {
+            // The presence poll answers for whatever is current, not for
+            // the last command: a removal must reach the UI even after a
+            // timeout moved the number on with no command behind it.
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_cur = s_gen;
+            xSemaphoreGive(s_lock);
             if ((s_state == CT_READY || s_state == CT_SIGNED) &&
                 !kiss_usbcard_card_present()) {
                 close_all();
@@ -534,6 +546,11 @@ int kiss_cardtask_remember(void)
     // already under way may land; the card then reads as saved, and USE
     // THIS CARD again finds it so.
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_remember_gen == g) {           // it finished as the wait ran out
+        int rc = s_remember_rc;
+        xSemaphoreGive(s_lock);
+        return rc;
+    }
     (void)next_gen();
     xSemaphoreGive(s_lock);
     return -1;
