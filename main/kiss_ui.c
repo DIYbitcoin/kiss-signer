@@ -1396,6 +1396,9 @@ void kiss_ui_idle_wipe(void) {
   // the login is for those words, so it cannot stay at its entry stage
   // without them. Drop them and leave, as CANCEL does.
   if (kiss_seed_temp_open() && !kiss_session_live() && !s_setup_mode) {
+    // The passphrase QR scanner, if the owner opened it from this prompt:
+    // it sits beside the login and would outlive it.
+    if (kiss_scan_active()) kiss_scan_close();
     kiss_seed_drop_temp();
     void (*cb)(void) = s_pass_later ? s_unlocked_cb : NULL;
     wipe_and_close();
