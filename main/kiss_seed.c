@@ -433,12 +433,23 @@ static int storage_scrub_keep(const char *words)
     nvs_handle_t h;
     uint8_t keep[N_KEEP];
     bool have[N_KEEP];
+    // The remembered smartcard (kiss_cardwallet) is the owner's card, not
+    // the wallet being replaced: it stays until FORGET OLD CARD or the full
+    // erase. A public key, so nothing secret is carried across.
+    static const char *const CARD_KEYS[2] = { "cardak", "skcardak" };
+    uint8_t card[2][65];
+    bool have_card[2] = { false, false };
 
     for (size_t i = 0; i < N_KEEP; i++)
         have[i] = false;
     if (nvs_open("kiss", NVS_READONLY, &h) == ESP_OK) {
         for (size_t i = 0; i < N_KEEP; i++)
             have[i] = nvs_get_u8(h, KEEP_KEYS[i], &keep[i]) == ESP_OK;
+        for (int i = 0; i < 2; i++) {
+            size_t len = 65;
+            have_card[i] = nvs_get_blob(h, CARD_KEYS[i], card[i], &len) == ESP_OK &&
+                           len == 65;
+        }
         nvs_close(h);
     }
 
@@ -472,6 +483,11 @@ static int storage_scrub_keep(const char *words)
         for (size_t i = 0; i < N_KEEP; i++)
             if (have[i] && nvs_set_u8(h, KEEP_KEYS[i], keep[i]) != ESP_OK)
                 rc = -1;
+        // Not part of rc: a card that failed to come back is only asked to
+        // be confirmed again, which is never worse than a lost wallet.
+        for (int i = 0; i < 2; i++)
+            if (have_card[i])
+                (void)nvs_set_blob(h, CARD_KEYS[i], card[i], 65);
         if (nvs_set_blob(h, "wblob", blob, blen) != ESP_OK ||
             nvs_set_u8(h, "smode", WSEED_MODE_KEEP) != ESP_OK ||
             nvs_commit(h) != ESP_OK)

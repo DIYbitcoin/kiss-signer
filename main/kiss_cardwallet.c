@@ -32,7 +32,8 @@ static int s_sk_n;
 // Its authentikey, a public key: nothing secret, but changing it is what
 // lets another card in, so only the owner's USE THIS CARD and FORGET OLD
 // CARD write it. In the "kiss" namespace and outside kiss_seed.c's
-// KEEP_KEYS, so the full wipe takes it. One per applet: each install has a
+// KEEP_KEYS, so the full wipe takes it; replacing a KEEP seed carries it
+// across (storage_scrub_keep). One per applet: each install has a
 // key of its own, so a card carrying both applets is two cards here.
 enum { KNOWN_NO, KNOWN_YES, KNOWN_ERR };
 #ifdef ESP_PLATFORM
