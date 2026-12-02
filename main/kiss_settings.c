@@ -2241,8 +2241,10 @@ static void tab_security(void)
 #if KISS_YUBIKEY_PORT
     // Only on boards whose second USB-C port has room for a key beside the
     // cable, and never for a card's keys: the record binds the stored seed
-    // words' real signer. No value: an ON here would say a key is set.
-    if (!card) {
+    // words' real signer. No value: an ON here would say a key is set. Not
+    // in AMNESIC either, which writes nothing and whose cover reads no word.
+    const int mode = kiss_seed_mode();
+    if (!card && (mode == WSEED_MODE_KEEP || mode == WSEED_MODE_SD)) {
         defs[2] = defs[1];
         defs[1] = (wt_def_t){ .cap = tr(STR_YK_ROW), .val = "",
                               .sub = tr(STR_YK_ROW_SUB), .go = yubikey_cb };
