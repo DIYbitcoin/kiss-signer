@@ -142,6 +142,5 @@ This is a test mint build, for trying the idea with fake sats only.
 
 - If the browser's storage is almost full, a finished spend can fail to
   save until space is freed; it is kept and finished then.
-- A tip from a wallet that leaves out the mint's proof that it issued it
-  is refused, and stays locked to your signer where this page cannot take
+- A tip sent without the mint's proof that it issued it is refused, and stays locked to your signer where this page cannot take
   it in.
