@@ -23,7 +23,10 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#include "kiss_board.h"   // SX/SY: the sampling step is on the wide canvas
 
 // Points a draw is resampled to. 32 is enough to keep the shape of a four
 // letter word and small enough that the whole template is 66 bytes of NVS.
@@ -54,9 +57,8 @@ typedef struct {
 //
 // 384 is unlock's budget and therefore the real one: it is what the panel can
 // hand gw_make, and nothing that cannot be reproduced there is worth storing
-// here. It covers the word AND the mark that follows it, so a word using all of
-// it leaves nothing for the modifier -- which is the honest reason to keep a
-// word short rather than a limit to raise.
+// here. Enrolment refuses a word of more than GW_MAX_STROKES strokes outright
+// (cw_word_refusal) rather than storing one the cover could never read.
 #define GW_MAX_PTS     384
 #define GW_MAX_STROKES 12
 
@@ -75,7 +77,8 @@ int gw_distance(const gw_template_t *a, const gw_template_t *b);
 bool gw_matches(const gw_template_t *a, const gw_template_t *b);
 
 // ---- storage --------------------------------------------------------------
-// NVS on device, RAM on host. Absent means KISS still stands.
+// NVS on device, RAM on host. The stored word opens the real signer; KISS
+// opens the decoy whatever is stored here.
 
 // Copy the stored word out. Returns true when there is one.
 bool gw_stored_get(gw_template_t *out);
@@ -83,13 +86,25 @@ bool gw_stored_get(gw_template_t *out);
 // True when a word is stored, without copying it.
 bool gw_stored_any(void);
 
-// Persist a word, or pass NULL to clear it and put KISS back. Returns 0 only
+// Persist a word, or pass NULL to clear it. Returns 0 only
 // once the write is committed.
 //
 // Callers must READ IT BACK rather than trust the 0: see store_word in
 // kiss_word_ui.c. A device whose flash refuses the write keeps opening on the
 // old word, and that is invisible until the day the new one is needed.
 int gw_stored_set(const gw_template_t *t);
+
+// A device without a word of its own keeps a stand-in: a random drawing of a
+// few strokes that nobody knows and so nobody can draw. Then a stored word
+// is on every device, and reading the flash does not say whether its owner
+// set one (which would say a real signer exists). Writes one only when no
+// word is stored; returns 0 when a word, either kind, is stored afterwards.
+int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n));
+
+// The cover and the word screen keep a point only once the finger moved this
+// far, so a word written at setup is sampled the way it is read later.
+#define GW_STEP_X SX(10)
+#define GW_STEP_Y SY(10)
 
 #ifndef ESP_PLATFORM
 // Host only: make the NEXT gw_stored_set fail, so the screen that says nothing

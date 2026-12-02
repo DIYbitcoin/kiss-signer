@@ -25,6 +25,35 @@
 // the collector fills.
 #define CW_MAX_PTS 384
 
+// A finger that rolls less than this many pixels both ways is a tap, which
+// starts the game rather than a drawing. A physical size, not scaled: see the
+// collector in main.c, which uses this number.
+#define CW_TAP_BOX 22
+
+// Does the drawing END with KISS? The same reader as cw_match, asked of every
+// tail of the drawing that starts where a stroke starts, so a fumbled first
+// attempt followed by a clean KISS still opens the decoy without waiting for
+// the panel to clear.
+bool cw_match_tail(const int *xs, const int *ys, const uint8_t *sid, int n);
+
+// Could this drawing be the opening strokes of KISS? Its leftmost letter reads
+// as a K and it has no more than three letters. A word like that is still
+// allowed; the cover just waits longer before opening the real signer for it
+// (main.c), so an owner drawing KISS slowly is never cut off at the K.
+bool cw_could_start_kiss(const int *xs, const int *ys, const uint8_t *sid,
+                         int n);
+
+// Why a word written at setup cannot be the owner's word, or CW_WORD_OK.
+enum {
+    CW_WORD_OK = 0,
+    CW_WORD_KISS,       // some run of its strokes reads as KISS
+    CW_WORD_TOO_LONG,   // more strokes than the device keeps
+    CW_WORD_TAP,        // its first stroke is a tap, which starts the game
+};
+// The word is checked at the size it would be drawn on the cover (scaled up
+// when it was written small), so what passes here reads the same there.
+int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n);
+
 // Does this drawing match the cover word? The built-in one is the letters
 // K-I-S-S; an owner who enrols their own goes through kiss_gword.c instead,
 // and main.c asks that one first.

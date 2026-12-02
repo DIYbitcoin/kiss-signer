@@ -9,6 +9,7 @@
 #include "kiss_cardwallet.h"
 #include "kiss_crypto.h"
 #include "kiss_duress.h"
+#include "kiss_gword.h"
 #include "kiss_cards_q.h"
 #include "kiss_seed.h"
 
@@ -469,21 +470,23 @@ int test_seed_layer(void) {
                  !kiss_backup_checked(fp));
         }
 
-        // and neither did the stroke that opened the wallet that went away.
-        // On device the scrub's partition erase takes "greal" because it is
+        // and neither did the word that opened the wallet that went away.
+        // On device the scrub's partition erase takes "gwtpl" because it is
         // deliberately outside KEEP_KEYS; on host it is a static that nothing
         // erases, so the commit has to say so. Without that line a replacement
-        // wallet still unlocks on its predecessor's decoy gesture HERE and not
-        // on glass, which is the worst place for the two to disagree.
+        // wallet still opens on its predecessor's word HERE and not on glass,
+        // which is the worst place for the two to disagree.
         {
-            schk("replace: stroke set before the replacement",
-                 kiss_duress_set(WDG_UNDERLINE) == 0 &&
-                 kiss_duress_real() == WDG_UNDERLINE);
-            schk("replace: stage over a wallet with a stroke",
+            gw_template_t t;
+            memset(&t, 0, sizeof t);
+            t.strokes = 2;
+            t.set = 1;
+            schk("replace: word set before the replacement",
+                 gw_stored_set(&t) == 0 && gw_stored_any());
+            schk("replace: stage over a wallet with a word",
                  kiss_seed_stage(DEV_WORDS) == 0);
             schk("replace: commit ok", kiss_seed_commit() == 0);
-            schk("replace: the unlock stroke did not survive",
-                 kiss_duress_real() == WDG_NONE);
+            schk("replace: the word did not survive", !gw_stored_any());
         }
 
         // FIRST setup is not a replacement, and must not be treated as one.
@@ -498,10 +501,14 @@ int test_seed_layer(void) {
             schk("first setup: wipe to factory", kiss_seed_wipe() == 0);
             schk("first setup: no wallet", kiss_seed_exists() == 0);
             kiss_backup_mark(fp);      // stands in for any pre-setup NVS state
-            // and a stroke picked during setup, which is the same question
+            // and a word written during setup, which is the same question
             // asked of the thing the replacement branch DOES scrub
-            schk("first setup: set a stroke on the way in",
-                 kiss_duress_set(WDG_UNDERLINE) == 0);
+            gw_template_t t;
+            memset(&t, 0, sizeof t);
+            t.strokes = 2;
+            t.set = 1;
+            schk("first setup: write a word on the way in",
+                 gw_stored_set(&t) == 0);
             schk("first setup: stage the first wallet",
                  kiss_seed_stage(DEV_WORDS) == 0);
             schk("first setup: commit ok", kiss_seed_commit() == 0);
@@ -511,9 +518,9 @@ int test_seed_layer(void) {
             schk("first setup: nothing was scrubbed on the way in",
                  kiss_backup_checked(fp));
             // had_prior_words is what keeps the scrub off the first commit, so
-            // the stroke picked above has to still be there
-            schk("first setup: the stroke was not scrubbed either",
-                 kiss_duress_real() == WDG_UNDERLINE);
+            // the word written above has to still be there
+            schk("first setup: the word was not scrubbed either",
+                 gw_stored_any());
             kiss_duress_forget();
             kiss_backup_forget();
         }

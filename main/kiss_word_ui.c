@@ -1,10 +1,9 @@
-// See kiss_word_ui.h. Three acts: write it, write it again, hold to commit.
+// See kiss_word_ui.h. Three acts: write it, write it again, slide to save.
 //
-// The field is BLANK. The duress wizard prints a reference "KISS" for its
-// modifier to sit on, because that stroke is measured against the word's box;
-// here there is no box and nothing to sit on, so a printed word would teach a
-// placement that does not exist in the game. What the owner rehearses here is
-// exactly what has to work later: the shape of their own hand, twice.
+// The field is BLANK: a word has nothing to be placed against, so this is as
+// empty as the game screen the owner will write on later. What the owner
+// rehearses here is exactly what has to work later: the shape of their own
+// hand, twice.
 //
 // The second writing is not politeness. kiss_gword stores a picture of a
 // movement, and the only question that matters is whether the owner can make
@@ -17,7 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "kiss_crypto.h"   // kiss_session_decoy: is there a passphrase at all
+#include "kiss_coverword.h"
 #include "kiss_gword.h"
 #include "kiss_wipe.h"
 #include "kiss_theme.h"
@@ -31,6 +30,9 @@ enum { ST_WRITE = 0, ST_AGAIN, ST_CONFIRM, ST_DONE, ST_FAIL };
 static int s_stage;
 
 static gw_template_t s_first;     // what they wrote the first time
+// Setup: no way out until a word is saved. The owner chose a passphrase a
+// moment ago, and without a word nothing on the cover reaches it.
+static bool s_setup;
 
 static void stage_show(int stage);
 static void stage_build(int stage);
@@ -56,8 +58,9 @@ static void stage_show(int stage)
 }
 
 // ---- capture ---------------------------------------------------------------
-// Decimated exactly like the game's sampler in main.c, because what is
-// rehearsed here has to be the same ink the game will read later.
+// Sampled and decimated exactly like the game's sampler in main.c (the same
+// touch reader, GW_STEP_X/Y), because
+// what is rehearsed here has to be the same ink the game will read later.
 // Both numbers come from kiss_gword.h now. They used to be written here, and
 // unlock's were written in main.c, and they did not agree: see the note beside
 // GW_MAX_PTS for the word that could be saved and could never open anything.
@@ -136,38 +139,55 @@ static void ink_add(int x, int y)
     }
 }
 
-static void press_cb(lv_event_t *e)
+// Fed from the game tick (main.c), with the very sample the cover reads: the
+// touch edge queue, every 16 ms, which never loses a lift. LVGL's pointer
+// reads the panel only every 33 ms, so a quick lift between two letters could
+// vanish here while the cover saw it, and the word, matched by its exact
+// stroke count, would be saved and never open anything.
+//
+// A stroke starts only on the writing field, so a tap on DONE is not ink. The
+// finger that opened a screen is ignored until it lifts.
+static bool s_wait_up;
+
+void kiss_word_ui_feed(bool pressed, int x, int y)
 {
-    (void)e;
-    lv_indev_t *in = lv_indev_active();
-    if (!in) return;
-    lv_point_t p;
-    lv_indev_get_point(in, &p);
+    if (!s_canvas || s_pending >= 0 ||
+        (s_stage != ST_WRITE && s_stage != ST_AGAIN)) {
+        s_down = false;
+        return;
+    }
+    if (s_wait_up) {
+        if (!pressed) s_wait_up = false;
+        return;
+    }
+    if (!pressed) { s_down = false; return; }
 
     if (!s_down) {                       // a new stroke begins
+        lv_area_t a;
+        lv_obj_get_coords(s_canvas, &a);
+        if (x < a.x1 || x > a.x2 || y < a.y1 || y > a.y2) {
+            s_wait_up = true;            // not on the field: not ink
+            return;
+        }
         s_down = true;
         s_strokes_seen++;
         if (s_strokes < DSTROKES) s_strokes++;
     }
-    // Past the stroke budget the whole stroke is DROPPED, not folded into the
-    // last one. Unlock reads the word as "every point whose stroke id is <= the
-    // stored count" (written_word_match), so a thirteenth stroke merged into the
-    // twelfth here becomes points unlock will never include -- the templates
-    // differ and the word never opens the device again. Dropping it instead
-    // leaves both sides holding the same first twelve strokes.
+    // Past the stroke budget nothing more is kept, and DONE refuses the word
+    // (s_strokes_seen): the cover reads the word as its last strokes, all of
+    // them, so a word longer than the template holds could never open it.
     if (s_strokes_seen > DSTROKES) return;
     if (s_dn >= DPTS) return;
-    if (s_dn == 0 ||
-        LV_ABS(p.x - s_dx[s_dn - 1]) >= 10 || LV_ABS(p.y - s_dy[s_dn - 1]) >= 10) {
-        s_dx[s_dn] = p.x;
-        s_dy[s_dn] = p.y;
+    if (s_dn == 0 || s_did[s_dn - 1] != (uint8_t)s_strokes ||
+        LV_ABS(x - s_dx[s_dn - 1]) >= GW_STEP_X ||
+        LV_ABS(y - s_dy[s_dn - 1]) >= GW_STEP_Y) {
+        s_dx[s_dn] = x;
+        s_dy[s_dn] = y;
         s_did[s_dn] = (uint8_t)s_strokes;
         s_dn++;
-        ink_add(p.x, p.y);
+        ink_add(x, y);
     }
 }
-
-static void release_cb(lv_event_t *e) { (void)e; s_down = false; }
 
 // ---- screens ---------------------------------------------------------------
 
@@ -215,22 +235,8 @@ static bool store_word(const gw_template_t *t)
 {
     if (gw_stored_set(t) != 0)
         return false;
-    if (!t)
-        return !gw_stored_any();
     gw_template_t back;
     return gw_stored_get(&back) && memcmp(&back, t, sizeof back) == 0;
-}
-
-static void back_to_cover_cb(lv_event_t *e)
-{
-    (void)e;
-    // A clear that failed leaves the owner's letters opening the device while
-    // they walk away believing KISS is back. Say so instead of finishing.
-    if (!store_word(NULL)) {
-        stage_show(ST_FAIL);
-        return;
-    }
-    finish();
 }
 
 static void say(const char *msg)
@@ -240,10 +246,31 @@ static void say(const char *msg)
     lv_obj_clear_flag(s_hint, LV_OBJ_FLAG_HIDDEN);
 }
 
+// Why a first writing cannot be a word, said in one line, or 0 when it can.
+// The cover has to tell the word from KISS and from a tap that starts the
+// game, so anything it could mistake for either is refused here, by the same
+// readers the cover runs.
+static uint16_t refusal(void)
+{
+    if (s_strokes_seen > DSTROKES) return STR_WI_REF_LONG;
+    switch (cw_word_refusal(s_dx, s_dy, s_did, s_dn)) {
+    case CW_WORD_KISS:     return STR_WI_REF_KISS;
+    case CW_WORD_TOO_LONG: return STR_WI_REF_LONG;
+    case CW_WORD_TAP:      return STR_WI_REF_TAP;
+    default:               return 0;
+    }
+}
+
 static void done_cb(lv_event_t *e)
 {
     (void)e;
     gw_template_t t;
+    const uint16_t why = s_stage == ST_WRITE ? refusal() : 0;
+    if (why) {
+        draw_reset();
+        say(tr(why));
+        return;
+    }
     if (gw_make(s_dx, s_dy, s_did, s_dn, &t) != 0) {
         // Too small or too short to be anybody's word. Say the one thing that
         // fixes it rather than "invalid": on a panel this size, every draw
@@ -279,7 +306,7 @@ static void save_cb(void *ud)
 static void write_screen(bool again)
 {
     s_scr = wt_screen(s_parent,
-                      tr(again ? STR_GD_DRAW_AGAIN_T : STR_GD_WORD_T),
+                      tr(again ? STR_GD_DRAW_AGAIN_T : STR_WI_WORD_T),
                       tr(again ? STR_GD_WORD_AGAIN_S : STR_GD_WORD_S));
     wt_chrome_head(s_scr);
 
@@ -297,7 +324,7 @@ static void write_screen(bool again)
                     KISS_NARROW ? WT_CONTENT_BOTTOM - 4
                                   - lv_font_get_line_height(wt_font23())
                                 : SY(360),
-                    wt_font23(), WT_WARN);
+                    wt_font23(), wt_accent());
     lv_obj_add_flag(s_hint, LV_OBJ_FLAG_HIDDEN);
 
     // A transparent catcher over the writing field. Deliberately blank: a word
@@ -307,107 +334,52 @@ static void write_screen(bool again)
     lv_obj_remove_style_all(s_canvas);
     lv_obj_set_pos(s_canvas, 0, SY(110));
     lv_obj_set_size(s_canvas, SCREEN_W, SY(240));
+    // Clickable so a press here goes nowhere else; the ink itself comes from
+    // kiss_word_ui_feed.
     lv_obj_add_flag(s_canvas, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(s_canvas, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(s_canvas, press_cb, LV_EVENT_PRESSING, NULL);
-    lv_obj_add_event_cb(s_canvas, release_cb, LV_EVENT_RELEASED, NULL);
+    s_wait_up = true;
 
     // DONE, because a written word has no other end. One mark ends when the
     // finger lifts; a word of several letters does not, and guessing at it with
     // a timer would either cut people off mid-word or make them wait.
     // CANCEL takes the corner with every other way out, DONE the action slot
-    // at 48. BACK TO KISS is optional and keeps its own middle slot, so
-    // nothing slides when it is absent: a control that moves under the finger
-    // between visits is the thing this whole pass is removing.
-    const bool back_to_cover = (!again && gw_stored_any());
-    wt_arrow_action(s_scr, tr(STR_C_CANCEL), true, false, WT_BACK_X,
-                    WT_ACTION_Y, SX(140), true, cancel_cb, NULL);
-    if (back_to_cover)
-        wt_arrow_action(s_scr, tr(STR_GD_WORD_BACK_T), true, false, SX(330),
-                        WT_ACTION_Y, SX(260), false, back_to_cover_cb, NULL);
+    // at 48. Setup has no CANCEL: see s_setup.
+    if (!s_setup)
+        wt_arrow_action(s_scr, tr(STR_C_CANCEL), true, false, WT_BACK_X,
+                        WT_ACTION_Y, SX(140), true, cancel_cb, NULL);
     wt_arrow_action(s_scr, tr(STR_GD_WORD_DONE), false, true, WT_ACT_X,
                     WT_ACTION_Y, SX(260), false, done_cb, NULL);
     draw_reset();
 }
 
-// The two-row diagram card on the confirm and done screens. Scaled to 64 px
-// on the 3.5in, the two chip rows filled it to 4 px of the bottom edge, and
-// REAL's underline read as part of the border; 72 gives both rows 8 px. The
-// fact rows under it move down by the same 8 and still end well above the
-// slide band.
-#define WORD_CARD_H (KISS_NARROW ? 72 : SY(96))
+// What the word does, as two rows, on the confirm and the done screen alike.
+// The same in both signers and whatever was set before: nothing here says
+// which signer the word opens, because Settings reaches these screens from
+// either one.
+static void word_facts(int y)
+{
+    wt_fact_t facts[2] = {
+        { .cap = tr(STR_WI_C1_H), .val = tr(STR_WI_C1_B),
+          .icon = LV_SYMBOL_EDIT },
+        { .cap = tr(STR_GD_WORD_C_W2_H), .val = tr(STR_WI_C2_B),
+          .icon = LV_SYMBOL_WARNING, .icon_col = WT_WARN },
+    };
+    wt_facts(s_scr, y, facts, 2);
+}
 
-// The stop screen. Everything this changes is said before it is held, and held
-// rather than tapped, like every other control here that walking back cannot
-// undo.
+// The stop screen. Everything this changes is said before it is slid, and
+// slid rather than tapped, like every other control here that walking back
+// cannot undo.
 static void confirm_screen(void)
 {
-    s_scr = wt_screen(s_parent, tr(STR_GD_WORD_C_T), NULL);
+    s_scr = wt_screen(s_parent, tr(STR_WI_SAVE_T), NULL);
     wt_chrome_head(s_scr);
-
-    // What is about to change, drawn, in the SAME card the screen after this
-    // one draws it in. This band was 165px of nothing: a title at font34 over
-    // empty glass over two blocks of font14, on the screen that asks for a
-    // 2000ms hold. Somebody deciding whether to hold could see what they were
-    // giving up only after they had given it up.
-    //
-    // The rows are the done screen's, with KISS in the first chip instead of
-    // the pencil, because that is exactly what the hold replaces. Whoever edits
-    // one of these two cards should edit both; they are one drawing shown
-    // before and after.
-    {
-        lv_obj_t *card = wt_card(s_scr, SX(48), SY(96), SX(704), WORD_CARD_H);
-        lv_obj_t *box = lv_obj_create(card);
-        lv_obj_remove_style_all(box);
-        lv_obj_set_pos(box, 0, 0);
-        lv_obj_set_size(box, SX(704), WORD_CARD_H);
-        lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                              LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_row(box, SY(10), 0);
-        lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
-
-        char buf[WT_ICON_TEXT_MAX];
-        lv_obj_t *r1 = wt_diagram_row(box);
-        wt_chip(r1, LV_SYMBOL_EDIT, false);
-        wt_diagram_op(r1, LV_SYMBOL_RIGHT);
-        wt_icon_text(buf, sizeof buf, WT_ICON_SECRET, tr(STR_D_SPARE));
-        wt_chip(r1, buf, false);
-
-        lv_obj_t *r2 = wt_diagram_row(box);
-        wt_chip(r2, LV_SYMBOL_EDIT, false);
-        wt_diagram_op(r2, "+");
-        wt_chip(r2, tr(STR_GD_PICK_REAL_T), false);
-        wt_diagram_op(r2, LV_SYMBOL_RIGHT);
-        wt_icon_text(buf, sizeof buf, WT_ICON_KEY, tr(STR_D_REAL));
-        wt_chip(r2, buf, true);
-    }
-
-    // 208: the card above ends at 192 and nothing else wants this band. Two
-    // rows, and they end at 300 -- clear of the slide, which grows the action
-    // band to WT_SLIDE_BOTTOM and would otherwise sit on a third line.
-    //
-    // They were two wt_why_blocks, and this was the call site that proved the
-    // shape does not work: a flat 54px of a 166px budget handed to a heading
-    // that might wrap, in all 21 locales, so a screen with a confirm slide on
-    // it explained itself at font14. A row cannot do that -- a caption and a
-    // value are one line each at a fixed rung, and copy too long for the lane
-    // is reported by CUT rather than quietly shrunk.
-    {
-        wt_fact_t facts[2] = {
-            { .cap = tr(STR_GD_WORD_C_W1_H), .val = tr(STR_GD_WORD_C_W1_B),
-              .icon = LV_SYMBOL_EDIT },
-            { .cap = tr(STR_GD_WORD_C_W2_H), .val = tr(STR_GD_WORD_C_W2_B),
-              .icon = LV_SYMBOL_WARNING, .icon_col = WT_WARN },
-        };
-        wt_facts(s_scr, SY(208) + WORD_CARD_H - SY(96), facts, 2);
-    }
-    wt_arrow_action(s_scr, tr(STR_C_CANCEL), true, false, WT_EXIT_X,
-                    WT_ACTION_Y, SX(140), true, cancel_cb, NULL);
-    // The slide bar, in the danger colours: replacing the unlock word is
-    // the confirm this screen exists for.
-    wt_slide_rule_c(s_scr, tr(STR_GD_WORD_HOLD), tr(STR_G_FW_KEEP_HOLDING),
+    word_facts(SY(130));
+    if (!s_setup)
+        wt_arrow_action(s_scr, tr(STR_C_CANCEL), true, false, WT_EXIT_X,
+                        WT_ACTION_Y, SX(140), true, cancel_cb, NULL);
+    wt_slide_rule_c(s_scr, tr(STR_WI_HOLD), tr(STR_G_FW_KEEP_HOLDING),
                     WT_ACT_X, WT_ACTION_Y_SLIDE, SX(330), WT_STOP_INK, WT_STOP,
                     save_cb, NULL);
 }
@@ -421,120 +393,27 @@ static void confirm_screen(void)
 // storage failure's copy is the honest one: it names no culprit and its whole
 // content is the fact that matters, which is that nothing changed.
 //
-// Reached from two places with opposite meanings -- a word that would not
-// store, and a word that would not clear -- so the body has to be true of both.
-// "nothing moved" is, for both. No new key: this is a rare hardware fault, and
-// a screen an owner may never see is a poor reason to spend 21 locales.
+// "Nothing moved" is the whole content. No new key: this is a rare hardware
+// fault, and a screen an owner may never see is a poor reason to spend 21
+// locales. In setup, OK goes back to writing: leaving would put the owner on
+// a signer whose cover reaches nothing behind their passphrase.
+static void again_cb(lv_event_t *e) { (void)e; stage_show(ST_WRITE); }
+
 static void fail_screen(void)
 {
     s_scr = wt_screen(s_parent, tr(STR_C_TRY_AGAIN), NULL);
     wt_chrome_head(s_scr);
     wt_body_para(s_scr, tr(STR_G_STORAGE_FAIL_GENERIC_B), SY(150));
     wt_arrow_action(s_scr, tr(STR_C_OK), true, false, SX(552), WT_ACTION_Y, SX(200),
-                    true, cancel_cb, NULL);
+                    true, s_setup ? again_cb : cancel_cb, NULL);
 }
 
-// The two ways in, redrawn with the owner's own letters where KISS used to be.
-// This screen was a title over a 704px paragraph -- BARE, and never rendered by
-// anything: no walk stop reached it, so no gate ever had an opinion on it. The
-// body says which gesture opens which wallet, and a gesture mapping is a
-// picture. It is deliberately the same two rows kiss_duress_ui.c draws on the
-// intro, so the fact the owner learned there survives the change of letters.
-//
-// The pencil, not a word, for what they just wrote: their letters are a shape,
-// not a string this device can print, and the screen title is the antecedent.
-// Costs no locale a single character.
+// One done screen, the same in both signers.
 static void done_screen(void)
 {
-    s_scr = wt_screen(s_parent, tr(STR_GD_WORD_OK_T), NULL);
+    s_scr = wt_screen(s_parent, tr(STR_WI_DONE_T), NULL);
     wt_chrome_head(s_scr);
-
-    // No passphrase on this session means there is no second wallet for the
-    // mark to route to: the letters alone open the funded one. The two rows
-    // below would show them a SPARE they do not have, which is the promise an
-    // owner would repeat to whoever is standing over them. The stroke wizard
-    // already refuses to describe this signer that way (ST_NOPASS); this is the
-    // same refusal on the other half of the same question.
-    //
-    // The letters still WORK -- that is what the title says and why this flow
-    // is not blocked the way the stroke's is. Only the spare-and-real split is
-    // untrue here, so the passphrase is named as the thing that is missing,
-    // borrowing the chips and the body the stroke's own screen ships.
-    if (kiss_session_decoy()) {
-        // wt_diagram_row carries no position of its own, so it needs a placed
-        // parent or it lands at 0,0 and sits on the title. Same column the
-        // stroke's ST_NOPASS builds, at the same y, so the two screens an owner
-        // meets from one Settings row are the same screen twice.
-        lv_obj_t *col = lv_obj_create(s_scr);
-        lv_obj_remove_style_all(col);
-        lv_obj_set_pos(col, SX(48), SY(112));
-        lv_obj_set_width(col, SX(704));
-        lv_obj_set_height(col, LV_SIZE_CONTENT);
-        lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                              LV_FLEX_ALIGN_CENTER);
-        lv_obj_remove_flag(col, LV_OBJ_FLAG_SCROLLABLE);
-
-        lv_obj_t *row = wt_diagram_row(col);
-        char nb[WT_ICON_TEXT_MAX];
-        wt_icon_text(nb, sizeof nb, WT_ICON_LOCK, tr(STR_D_PASSPHRASE));
-        wt_chip(row, nb, false);
-        wt_diagram_op(row, LV_SYMBOL_RIGHT);
-        wt_chip(row, tr(STR_GD_OFF), false);
-        wt_body_para(s_scr, tr(STR_GD_NOPASS_B), SY(190));
-        wt_arrow_action(s_scr, tr(STR_C_OK), true, false, SX(552), WT_ACTION_Y, SX(200),
-                    true, cancel_cb, NULL);
-        return;
-    }
-
-    // The rows sit in a card, not loose on the page. Two chip rows are chrome
-    // to a reader and were not to the BARE gate: oc_is_frame wants 100x30 and a
-    // chip is about 40x28, so English passed only because its body wrapped to
-    // two lines and never became a wall. de, fr, pl and ru wrapped to three and
-    // the screen was reported bare with the diagram right there on it.
-    lv_obj_t *card = wt_card(s_scr, SX(48), SY(118), SX(704), WORD_CARD_H);
-    lv_obj_t *box = lv_obj_create(card);
-    lv_obj_remove_style_all(box);
-    lv_obj_set_pos(box, 0, 0);
-    lv_obj_set_size(box, SX(704), WORD_CARD_H);
-    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(box, SY(10), 0);
-    lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
-
-    char buf[WT_ICON_TEXT_MAX];
-    lv_obj_t *r1 = wt_diagram_row(box);
-    wt_chip(r1, LV_SYMBOL_EDIT, false);
-    wt_diagram_op(r1, LV_SYMBOL_RIGHT);
-    wt_icon_text(buf, sizeof buf, WT_ICON_SECRET, tr(STR_D_SPARE));
-    wt_chip(r1, buf, false);
-
-    lv_obj_t *r2 = wt_diagram_row(box);
-    wt_chip(r2, LV_SYMBOL_EDIT, false);
-    wt_diagram_op(r2, "+");
-    wt_chip(r2, tr(STR_GD_PICK_REAL_T), false);
-    wt_diagram_op(r2, LV_SYMBOL_RIGHT);
-    wt_icon_text(buf, sizeof buf, WT_ICON_KEY, tr(STR_D_REAL));
-    wt_chip(r2, buf, true);
-
-    // The paragraph that used to sit here said "draw it to open the spare, add
-    // your swipe for your real signer" -- which is the two rows above it, in
-    // words, directly under the picture that already draws them. The copy rule
-    // says cut a string that restates the value beside it, and what belongs in
-    // that band instead is what the diagram CANNOT show: what opens it, and
-    // what happens if the owner forgets. Both are the confirm screen's own
-    // facts, one screen back, already translated everywhere.
-    {
-        wt_fact_t facts[2] = {
-            { .cap = tr(STR_GD_WORD_C_W1_H), .val = tr(STR_GD_WORD_C_W1_B),
-              .icon = LV_SYMBOL_EDIT },
-            { .cap = tr(STR_GD_WORD_C_W2_H), .val = tr(STR_GD_WORD_C_W2_B),
-              .icon = LV_SYMBOL_WARNING, .icon_col = WT_WARN },
-        };
-        wt_facts(s_scr, SY(236) + WORD_CARD_H - SY(96), facts, 2);
-    }
+    word_facts(SY(130));
     // The corner, not centred at 300: one action, and it is the way out.
     wt_arrow_action(s_scr, tr(STR_C_OK), true, false, SX(552), WT_ACTION_Y, SX(200),
                     true, cancel_cb, NULL);
@@ -554,13 +433,24 @@ static void stage_build(int stage)
     }
 }
 
-void kiss_word_ui_open(lv_obj_t *parent, void (*done_cb2)(void))
+static void open_word(lv_obj_t *parent, void (*done_cb2)(void), bool setup)
 {
     s_parent = parent ? parent : lv_screen_active();
     s_done = done_cb2;
     s_pending = -1;
+    s_setup = setup;
     memset(&s_first, 0, sizeof s_first);
     stage_show(ST_WRITE);
+}
+
+void kiss_word_ui_open(lv_obj_t *parent, void (*done_cb2)(void))
+{
+    open_word(parent, done_cb2, false);
+}
+
+void kiss_word_ui_open_setup(lv_obj_t *parent, void (*done_cb2)(void))
+{
+    open_word(parent, done_cb2, true);
 }
 
 bool kiss_word_ui_active(void) { return s_scr != NULL || s_pending >= 0; }

@@ -1160,7 +1160,6 @@ static int oc_content_coverage(void)
 static const char *OC_VOID_BACKLOG[] = {
     // one thing, said loudly, with the room to mean it
     "sim_amnesic_qrbad",
-    "sim_duress_pick",
     "sim_gword_failed",
     "sim_kef_badver",
     "sim_kef_pick",
@@ -1170,6 +1169,8 @@ static const char *OC_VOID_BACKLOG[] = {
     // the moment both were listed.
     "sim_sd_missing",
     "sim_sign_failed",
+    // the YubiKey did not answer: which way it failed, and try again
+    "sim_yk_fail",
     "sim_storage_cleanup",
     "sim_storage_fail",
     "sim_storage_sd_ok",

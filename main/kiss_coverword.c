@@ -1,6 +1,7 @@
 // See kiss_coverword.h for why this is not in main.c any more.
 #include "kiss_coverword.h"
 #include "kiss_board.h"   // SX/SY: the floors are drawn on the wide canvas
+#include "kiss_gword.h"   // GW_MAX_STROKES: the most a word can keep
 
 // Recognise a "K": a left vertical spine, and anything reaching to the right.
 // Deliberately LENIENT -- this is cover, not the lock. A plain tap or a flat
@@ -146,4 +147,138 @@ bool cw_quick_tap(int x, int y, uint32_t now_ms)
     cw_qt_armed = true;
     cw_qt_t = now_ms;
     return false;
+}
+
+// ---- the owner's word against KISS ----------------------------------------
+
+// The run of points whose stroke is the a-th to the b-th (0 based, by order
+// of appearance), copied into out. Returns the count.
+static int cw_strokes(const int *xs, const int *ys, const uint8_t *sid, int n,
+                      int a, int b, int *ox, int *oy, uint8_t *osid)
+{
+    int k = -1, m = 0;
+    for (int i = 0; i < n && m < CW_MAX_PTS; i++) {
+        if (i == 0 || sid[i] != sid[i - 1]) k++;
+        if (k < a) continue;
+        if (k > b) break;
+        ox[m] = xs[i]; oy[m] = ys[i]; osid[m] = sid[i]; m++;
+    }
+    return m;
+}
+
+static int cw_count_strokes(const uint8_t *sid, int n)
+{
+    int s = 0;
+    for (int i = 0; i < n; i++)
+        if (i == 0 || sid[i] != sid[i - 1]) s++;
+    return s;
+}
+
+static int t_x[CW_MAX_PTS], t_y[CW_MAX_PTS];
+static uint8_t t_sid[CW_MAX_PTS];
+
+bool cw_match_tail(const int *xs, const int *ys, const uint8_t *sid, int n)
+{
+    if (!xs || !ys || !sid || n <= 0) return false;
+    if (n > CW_MAX_PTS) n = CW_MAX_PTS;
+    int s = cw_count_strokes(sid, n);
+    for (int a = 0; a + 4 <= s; a++) {     // KISS takes four strokes at least
+        int m = cw_strokes(xs, ys, sid, n, a, s - 1, t_x, t_y, t_sid);
+        if (cw_match(t_x, t_y, t_sid, m, s - a))
+            return true;
+    }
+    return false;
+}
+
+bool cw_could_start_kiss(const int *xs, const int *ys, const uint8_t *sid,
+                         int n)
+{
+    if (!xs || !ys || !sid || n < 8) return false;
+    if (n > CW_MAX_PTS) n = CW_MAX_PTS;
+    int minx = xs[0], maxx = xs[0];
+    for (int i = 1; i < n; i++) {
+        if (xs[i] < minx) minx = xs[i];
+        if (xs[i] > maxx) maxx = xs[i];
+    }
+    int w = maxx - minx;
+    // Letters by the same column test cw_match uses: ink in a column of the
+    // drawing's width, joined along each stroke.
+    enum { KB = 40 };
+    bool occ[KB];
+    for (int b = 0; b < KB; b++) occ[b] = false;
+    for (int i = 0; i < n; i++) {
+        int b1 = (xs[i] - minx) * KB / (w + 1);
+        occ[b1] = true;
+        if (i > 0 && sid[i] == sid[i - 1]) {
+            int b0 = (xs[i - 1] - minx) * KB / (w + 1);
+            for (int b = b0 < b1 ? b0 : b1; b <= (b0 < b1 ? b1 : b0); b++)
+                occ[b] = true;
+        }
+    }
+    int clusters = 0, k_hi = 0;
+    bool in = false;
+    for (int b = 0; b < KB; b++) {
+        if (occ[b]) {
+            if (!in) { clusters++; in = true; }
+            if (clusters == 1) k_hi = b;
+        } else {
+            in = false;
+        }
+    }
+    if (clusters > 3) return false;
+    int kcut = minx + (k_hi + 1) * (w + 1) / KB;
+    int m = 0;
+    for (int i = 0; i < n && m < CW_MAX_PTS; i++)
+        if (xs[i] <= kcut) { t_x[m] = xs[i]; t_y[m] = ys[i]; m++; }
+    return cw_is_k(t_x, t_y, m);
+}
+
+// The width KISS is drawn at on the cover, on the wide canvas.
+#define CW_COVER_W SX(420)
+
+int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n)
+{
+    static int sx[CW_MAX_PTS], sy[CW_MAX_PTS];
+    if (!xs || !ys || !sid || n <= 0) return CW_WORD_OK;
+    if (n > CW_MAX_PTS) n = CW_MAX_PTS;
+    int s = cw_count_strokes(sid, n);
+    if (s > GW_MAX_STROKES)
+        return CW_WORD_TOO_LONG;
+
+    // The first stroke, as the cover's tap test sees it.
+    int x0 = xs[0], x1 = xs[0], y0 = ys[0], y1 = ys[0];
+    for (int i = 1; i < n && sid[i] == sid[0]; i++) {
+        if (xs[i] < x0) x0 = xs[i];
+        if (xs[i] > x1) x1 = xs[i];
+        if (ys[i] < y0) y0 = ys[i];
+        if (ys[i] > y1) y1 = ys[i];
+    }
+    if (x1 - x0 < CW_TAP_BOX && y1 - y0 < CW_TAP_BOX)
+        return CW_WORD_TAP;
+
+    // At cover size: the KISS reader has size floors, and a word written small
+    // here can be drawn large there.
+    int minx = xs[0], maxx = xs[0], miny = ys[0];
+    for (int i = 1; i < n; i++) {
+        if (xs[i] < minx) minx = xs[i];
+        if (xs[i] > maxx) maxx = xs[i];
+        if (ys[i] < miny) miny = ys[i];
+    }
+    int w = maxx - minx;
+    long num = w < CW_COVER_W && w > 0 ? CW_COVER_W : 1;
+    long den = w < CW_COVER_W && w > 0 ? w : 1;
+    for (int i = 0; i < n; i++) {
+        sx[i] = minx + (int)((xs[i] - minx) * num / den);
+        sy[i] = miny + (int)((ys[i] - miny) * num / den);
+    }
+
+    // Any run of its strokes: a word that holds KISS anywhere would open the
+    // decoy partway through, or KISS would open the real signer.
+    for (int a = 0; a < s; a++)
+        for (int b = a + 3; b < s; b++) {
+            int m = cw_strokes(sx, sy, sid, n, a, b, t_x, t_y, t_sid);
+            if (cw_match(t_x, t_y, t_sid, m, b - a + 1))
+                return CW_WORD_KISS;
+        }
+    return CW_WORD_OK;
 }

@@ -24,26 +24,21 @@ static bool proof_needed(void)
 bool kiss_ykwatch_allow_by_xpub(const char *xpub)
 {
     kiss_duress_key_t rec;
-    if (kiss_duress_key_get(&rec) != 0)
-        return false;
+    if (kiss_duress_key_get(&rec) != 0) {
+        // A record that is there but will not read cannot check a
+        // passphrase, and it still makes the word open the decoy. Only a
+        // flash fault or a flash write makes one, and a flash write could
+        // erase it anyway, so any passphrase backup may remove it rather
+        // than leave the owner with a real signer only a wipe reaches.
+        if (kiss_duress_key_mode() == WDK_OFF)
+            return false;
+        s_proof = true;
+        return true;
+    }
     bool ok = kiss_duress_key_xpub_ok(&rec, xpub);
     kiss_wipe(&rec, sizeof rec);
     if (ok) s_proof = true;
     return ok;
-}
-
-int kiss_ykwatch_set_mode(int mode)
-{
-    if (mode != WDK_ALONE && mode != WDK_WITH_SWIPE)
-        return -1;
-    if (!s_proof)
-        return -1;
-    kiss_duress_key_t rec;
-    if (kiss_duress_key_get(&rec) != 0)
-        return -1;
-    int rc = kiss_duress_key_set(mode, &rec);
-    kiss_wipe(&rec, sizeof rec);
-    return rc;
 }
 
 #ifdef SIMULATOR
@@ -55,9 +50,9 @@ void kiss_ykwatch_sim_set(kiss_yw_state st, int detail)
     if (st == YW_DONE && detail == 1) s_proof = true;
 }
 void kiss_ykwatch_game(bool shown) { (void)shown; }
-void kiss_ykwatch_enrol(const char *xpub, int mode)
+void kiss_ykwatch_enrol(const char *xpub)
 {
-    (void)xpub; (void)mode;
+    (void)xpub;
     if (proof_needed()) { s_detail = YW_E_PROOF; s_state = YW_FAILED; return; }
     s_detail = 0;
     s_state = YW_LOOKING;
@@ -96,7 +91,6 @@ static SemaphoreHandle_t s_lock;
 static volatile int s_cmd;
 static volatile bool s_game;            // the watch is on
 static char s_xpub[128];
-static int s_mode;
 
 static void set(kiss_yw_state st, int detail)
 {
@@ -208,7 +202,7 @@ static void do_enrol(void)
         err = yw_error(rc);
     } else if (kiss_duress_key_make(&rec, cred, cl, hsalt, ans, s_xpub,
                                     kiss_trng_fill) != 0 ||
-               kiss_duress_key_set(s_mode, &rec) != 0) {
+               kiss_duress_key_set(WDK_ON, &rec) != 0) {
         err = YW_E_SAVE;
     }
     kiss_wipe(ans, sizeof ans);
@@ -336,17 +330,15 @@ void kiss_ykwatch_game(bool shown)
         post(CMD_GAME_ON);
 }
 
-void kiss_ykwatch_enrol(const char *xpub, int mode)
+void kiss_ykwatch_enrol(const char *xpub)
 {
-    if (!xpub || strlen(xpub) >= sizeof s_xpub ||
-        (mode != WDK_ALONE && mode != WDK_WITH_SWIPE)) {
+    if (!xpub || strlen(xpub) >= sizeof s_xpub) {
         set(YW_FAILED, YW_E_SAVE);
         return;
     }
     if (!ensure_task()) { set(YW_FAILED, YW_E_USB); return; }
     memset(s_xpub, 0, sizeof s_xpub);
     memcpy(s_xpub, xpub, strlen(xpub));
-    s_mode = mode;
     set(YW_LOOKING, 0);
     post(CMD_ENROL);
 }

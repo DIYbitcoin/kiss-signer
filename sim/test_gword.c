@@ -27,6 +27,16 @@ static int g_xs[MAXP], g_ys[MAXP];
 static uint8_t g_sid[MAXP];
 static int g_n, g_stroke;
 
+// A repeatable stream for the stand-in tests.
+static uint32_t g_seed;
+static void seed_rng(uint8_t *out, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        g_seed = g_seed * 1103515245u + 12345u;
+        out[i] = (uint8_t)(g_seed >> 16);
+    }
+}
+
 static void w_start(void) { g_n = 0; g_stroke = 0; }
 static void w_lift(void)  { g_stroke++; }
 
@@ -253,9 +263,45 @@ int test_gword(void) {
     gchk("it reads back identical",
          gw_stored_get(&b) && memcmp(&a, &b, sizeof a) == 0);
     gchk("an unset template cannot be stored", gw_stored_set(&c) < 0);
-    gchk("clearing puts KISS back",
+    gchk("clearing empties the slot",
          gw_stored_set(NULL) == 0 && !gw_stored_any());
     gchk("a cleared slot fills nothing in", !gw_stored_get(&b));
+
+    // ---- the stand-in on a device with no word of its own ----
+    {
+        gchk("no stand-in without a source of randomness",
+             gw_stored_ensure(NULL) < 0 && !gw_stored_any());
+        gw_template_t first, other;
+        int ok = 1, strokes_ok = 1, distinct = 1, near = 0;
+        for (int seed = 1; seed <= 64; seed++) {
+            g_seed = (uint32_t)seed * 2654435761u;
+            gw_stored_set(NULL);
+            if (gw_stored_ensure(seed_rng) != 0 || !gw_stored_get(&other)) {
+                ok = 0;
+                break;
+            }
+            if (other.strokes < 2 || other.strokes > 5) strokes_ok = 0;
+            if (seed == 1) { first = other; continue; }
+            if (memcmp(&first, &other, sizeof first) == 0) distinct = 0;
+            if (gw_matches(&first, &other)) near++;
+            if (gw_matches(&a, &other)) near++;
+        }
+        gchk("a stand-in is written when no word is stored", ok);
+        gchk("a stand-in has two to five strokes, like a word", strokes_ok);
+        gchk("every stand-in is its own drawing", distinct);
+        printf("      gword: stand-ins near another word: %d of 126\n", near);
+        gchk("a stand-in is not some other word", near <= 2);
+
+        gw_stored_set(NULL);
+        gw_test_fail_next_set();
+        gchk("a stand-in the flash refused is reported, not assumed",
+             gw_stored_ensure(seed_rng) < 0 && !gw_stored_any());
+        gw_stored_set(&a);
+        gchk("an owner's word is never replaced by a stand-in",
+             gw_stored_ensure(seed_rng) == 0 && gw_stored_get(&b) &&
+             memcmp(&a, &b, sizeof a) == 0);
+        gw_stored_set(NULL);
+    }
 
     return gfails;
 }

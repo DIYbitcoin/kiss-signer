@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "kiss_coverword.h"
+#include "kiss_gword.h"
 
 static int kfails;
 
@@ -230,6 +231,59 @@ int test_coverword(void) {
     cw_quick_reset();
     (void)cw_quick_tap(40, 40, 0xFFFFFF00u);
     kchk("across the tick wrap", cw_quick_tap(40, 40, 0x00000100u));
+
+    // ---- the owner's word against KISS --------------------------------------
+    // Each case is drawn here and asked of the same functions the word screen
+    // and the cover call.
+#define REFUSE() cw_word_refusal(k_xs, k_ys, k_sid, k_n)
+#define TAIL()   cw_match_tail(k_xs, k_ys, k_sid, k_n)
+#define START()  cw_could_start_kiss(k_xs, k_ys, k_sid, k_n)
+
+    s_start(); letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
+    kchk("word: KISS itself is refused", REFUSE() == CW_WORD_KISS);
+    kchk("tail: KISS ends with KISS", TAIL());
+
+    s_start(); s_move(40, 300); s_to(90, 140);           // a slip first
+    letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
+    kchk("word: KISS after a first stroke is refused", REFUSE() == CW_WORD_KISS);
+    kchk("tail: a slip then KISS still ends with KISS", TAIL());
+
+    s_start(); letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
+    s_move(560, 140); s_to(560, 290);                    // KISS then a letter
+    kchk("word: KISS followed by more is refused", REFUSE() == CW_WORD_KISS);
+
+    s_start(); letter_k3(140); letter_i(285); letter_s(342);
+    kchk("word: KIS is not refused as KISS", REFUSE() == CW_WORD_OK);
+    kchk("tail: KIS does not end with KISS", !TAIL());
+    kchk("start: KIS could be the start of KISS", START());
+
+    s_start(); letter_k3(140);
+    kchk("start: a K alone could be the start of KISS", START());
+    s_start(); letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
+    kchk("start: KISS itself is past the start", !START());
+
+    // Five upright strokes far apart: not KISS (no K), and five letters.
+    s_start();
+    for (int i = 0; i < 5; i++) { s_move(140 + i * 90, 130); s_to(140 + i * 90, 290); }
+    kchk("word: five uprights are allowed", REFUSE() == CW_WORD_OK);
+    kchk("tail: five uprights do not end with KISS", !TAIL());
+    kchk("start: five letters are past the start of KISS", !START());
+
+    // Two uprights: two letters, and neither reads as a K.
+    s_start(); s_move(140, 130); s_to(140, 290); s_move(260, 130); s_to(260, 290);
+    kchk("start: two uprights do not start KISS", !START());
+
+    // The first stroke a tap: the cover would start the game on it.
+    s_start(); s_move(140, 200); s_to(145, 204);
+    letter_i(285); letter_s(342);
+    kchk("word: a tap first is refused", REFUSE() == CW_WORD_TAP);
+
+    s_start();
+    for (int i = 0; i < GW_MAX_STROKES + 1; i++) { s_move(100 + i * 40, 130); s_to(100 + i * 40, 290); }
+    kchk("word: more strokes than are kept is refused", REFUSE() == CW_WORD_TOO_LONG);
+    s_start();
+    for (int i = 0; i < GW_MAX_STROKES; i++) { s_move(100 + i * 40, 130); s_to(100 + i * 40, 290); }
+    kchk("word: exactly the strokes kept is allowed", REFUSE() != CW_WORD_TOO_LONG);
 
     return kfails;
 }

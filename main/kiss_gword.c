@@ -212,3 +212,39 @@ int gw_stored_set(const gw_template_t *t)
 #endif
 
 bool gw_stored_any(void) { return gw_stored_get(NULL); }
+
+int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n))
+{
+    if (gw_stored_any())
+        return 0;
+    if (!rng)
+        return -1;
+    // A few strokes across a word sized box, each a run of short segments
+    // that turn a little at a time, so it is shaped like writing and not
+    // like noise.
+    static int xs[GW_MAX_PTS], ys[GW_MAX_PTS];
+    static uint8_t sid[GW_MAX_PTS];
+    uint8_t r[160];
+    rng(r, sizeof r);
+    int n = 0, k = 0;
+    const int strokes = 2 + r[k++] % 4;
+    for (int s = 0; s < strokes && n < GW_MAX_PTS; s++) {
+        int x = SX(140) + s * SX(90) + r[k++] % SX(60);
+        int y = SY(140) + r[k++] % SY(120);
+        int dir = r[k++] % 8;
+        const int segs = 5 + r[k++] % 6;
+        static const int DX[8] = { 2, 2, 0, -2, -2, -2, 0, 2 };
+        static const int DY[8] = { 0, 2, 2, 2, 0, -2, -2, -2 };
+        for (int i = 0; i < segs && n < GW_MAX_PTS && k < (int)sizeof r; i++) {
+            xs[n] = x; ys[n] = y; sid[n] = (uint8_t)(s + 1); n++;
+            dir = (dir + 8 + (int)(r[k++] % 3) - 1) % 8;
+            x += DX[dir] * SX(9);
+            y += DY[dir] * SY(9);
+        }
+    }
+    gw_template_t t;
+    int rc = gw_make(xs, ys, sid, n, &t) == 0 ? gw_stored_set(&t) : -1;
+    memset(r, 0, sizeof r);
+    memset(&t, 0, sizeof t);
+    return rc == 0 && gw_stored_any() ? 0 : -1;
+}

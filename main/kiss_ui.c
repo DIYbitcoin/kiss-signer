@@ -15,7 +15,7 @@
 #include "kiss_crypto.h"
 #include "kiss_rehearse.h"
 #include "kiss_scan.h"    // kiss_scan_open_raw: passphrase-from-QR
-#include "kiss_duress_ui.h"  // last setup step: which stroke opens which signer
+#include "kiss_duress_ui.h"  // last setup step: the word that opens this signer
 #include "kiss_seed.h"
 #include "kiss_setup.h"   // optional full post-creation recovery rehearsal
 #include "pass_edit.h"      // insert/delete at the caret, tested in sim/test_passedit.c
@@ -1486,10 +1486,9 @@ void kiss_ui_forget_fp(void)
 // Post-setup, pre-home: recovery words + passphrase rederive this wallet.
 // Exposed words permit offline passphrase guessing, and nothing can recover a
 // lost passphrase. Session is open + seed committed; OK finishes the unlock.
-// The stroke chooser is the LAST thing in setup, and it has to be last: the
-// decoy signer IS this seed with no passphrase, so the choice only means
-// anything once a real passphrase exists to contrast it with. Whatever the
-// owner does there -- set both strokes, or skip -- the wallet then opens.
+// The owner's word is the LAST thing in setup, and it has to be last: it is
+// what opens the passphrase keyboard from the cover, so it only means
+// anything once a passphrase exists. Then the wallet opens.
 static void (*s_after_duress)(void);
 
 static void duress_done_cb(void) {
@@ -1503,31 +1502,22 @@ static void setup_warn_ok_cb(lv_event_t *e) {
   void (*cb)(void) = s_unlocked_cb;
   const bool nopass_setup = kiss_session_decoy();   // see setup_warn_screen
   const bool restored_setup = s_restore_mode;       // wipe_and_close clears it
+  const bool later = s_pass_later;                  // ...and this
   wipe_and_close();                        // also deletes s_warnscr
-  // A wallet with no passphrase IS the decoy: kiss_session_open(NULL) is what
-  // both ways in reach. Offering to configure a "real" stroke here would let
-  // someone believe their funds sit behind it and hand over the spare having
-  // hidden nothing -- the feature failing in exactly the situation it exists
-  // for. So do not offer it; the warning screen above says why.
-  if (nopass_setup) {
+  // A wallet with no passphrase IS the decoy: KISS opens it and there is
+  // nothing for a word to open. AMNESIC keeps nothing in flash, a word
+  // included, so there the login is the plain keyboard every time.
+  if (nopass_setup || kiss_seed_mode() == WSEED_MODE_AMNESIC) {
     if (cb) cb();
     return;
   }
-  // RESTORING ends here too, and this is the "incomplete flow" the owner hit:
-  // loading words they already had walked them straight on into decoy setup,
-  // so getting back into an existing wallet meant sitting through a wizard
-  // about a second one. Someone restoring has a wallet already and a reason to
-  // be in a hurry; the spare is a decision for later, and Settings > Duress is
-  // where it is made -- that page now offers the drawing as well as the swipe.
-  //
-  // A NEW seed keeps the wizard. That is the one moment the two-ways-in idea
-  // has to be taught, because nothing else in the product will bring it up.
-  if (restored_setup) {
-    if (cb) cb();
-    return;
-  }
+  // The word is written on every run that set a passphrase: without it the
+  // cover reaches nothing behind the passphrase. Only a NEW seed is taught
+  // the two signers first; someone restoring or adding a passphrase from
+  // Settings already has a wallet and goes straight to writing the word.
   s_after_duress = cb;
-  kiss_duress_ui_open(lv_screen_active(), duress_done_cb);
+  kiss_duress_ui_open_setup(lv_screen_active(), !restored_setup && !later,
+                            duress_done_cb);
 }
 
 static void setup_warn_words_done(void)

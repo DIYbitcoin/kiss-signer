@@ -72,7 +72,7 @@ static const char *TAG = "kiss";
 #define BLADE_MAX_SPAN SX(150)  // px: hard cap on blade length so a fast swipe / dropped frame can't
                             // stretch the redraw box across the screen (breaks the lag feedback loop)
 #endif
-#define TAP_BOX 22  // px, the same on every board: see the collector
+#define TAP_BOX CW_TAP_BOX  // px, the same on every board: see the collector
 #define GRAVITY 0.5f
 #define TICK_MS 16
 // Physics steps per game_tick. game_tick is an lv_timer, and a timer that
@@ -269,58 +269,45 @@ static int s_strokes;              // number of strokes in the current draw (KIS
 static int s_stroke_n0;            // index where the current stroke began (tap vs draw test)
 static uint32_t s_gest_idle;       // ms since the last gesture activity (abandon timeout)
 static bool s_gest_swallow;        // ignore the touch that just woke the screensaver
-// The decoy opens with NO login screen in between, and detect_cover_word fires as
-// soon as the word is recognizable -- which can be before the finger has
-// finished the last S. Without this the remaining ink lands on the freshly
+// The decoy opens with NO login screen in between, and once the hand rests
+// it opens on a drawing the finger may not quite have finished. Without this the remaining ink lands on the freshly
 // revealed home and taps whatever tile is under it. The passphrase path never
 // had the problem because its keyboard owns the touch.
 static bool s_home_swallow;      // ignore the rest of the gesture that opened the signer
-// KISS matched, but a stroke is configured, so the word alone is not yet an
-// answer: hold briefly in case a modifier is on its way. Without this the word
-// fires on the LIFT OF THE LAST S and the decoy opens before the owner can draw
-// anything after it -- which made the configured stroke literally unreachable.
+// A drawing that reads as a way in is not answered on the lift that made it.
+// The cover waits for the hand to rest, then judges the whole drawing once
+// (unlock_kind): the owner's word opens the passphrase keyboard, KISS opens the
+// decoy. A word is written in strokes with the finger off the glass between
+// them, and a word that happens to begin like KISS (or KISS like a word) must
+// not be answered halfway through; a touch inside the wait starts it again.
 //
-// BOTH doors wait this long, and that is the point. When only the decoy waited,
-// the delay was a tell: the real signer appeared the instant the modifier
-// stroke ended, the decoy appeared a beat later, so anyone who had once watched
-// the owner unlock properly could read which door was taken without seeing the
-// hand that drew it. On the one screen whose entire job is to be unreadable
-// under duress, that is the wrong thing to leak. Equal waits leak nothing.
+// BOTH doors wait this long, on every device, set or not. When only one door
+// waited, the delay was a tell: anyone who had once watched the owner unlock
+// could read which door was taken without seeing the hand that drew it.
 //
-// 500, not 900. The window only has to cover finger-lift to finger-DOWN, since
-// a touch restarts the count and the stroke is then classified normally. It
-// never had to cover drawing the modifier itself, which is what made 900 too
-// generous. Do not cut it much further: too short and the configured stroke
-// starts being missed, which is the bug this whole mechanism exists to fix.
-// How long the bare word gets to collect a modifier stroke, and therefore the
-// whole cost of a successful unlock: everything else that used to be in the
-// way is now either hidden behind it or gone. It cannot be zero -- a window of
-// nothing is a passphrase door nobody can reach -- and it is not a security
-// margin either, so 150ms is the shortest that still catches a mark drawn on
-// purpose. Raise it if the mark starts being missed; nothing else depends on
-// the number.
+// It is the whole cost of an unlock, and it is not a security margin, so it is
+// the shortest that still lets a hand lift between strokes. Set from the
+// owner's own lift gaps on the bench (device test); raise it if a word starts
+// opening the decoy halfway through.
 #define COVER_OPEN_DELAY_MS 150
-static bool s_cover_pending;
-
-// The owner's stroke landed. Points are already cleared, so this is not
-// awaiting anything: it is holding the real signer back to the same beat the
-// decoy opens on. Absolute deadline rather than the idle counter, because a
-// stray touch must not be able to postpone a door the owner already opened.
-static bool s_real_pending;
-static uint32_t s_real_at;
-static uint32_t s_cover_at;        // ...and the spare's, on the same clock
-// Deriving the spare's keys INSIDE the 500ms window instead of after it.
+// A word that could be the first letters of KISS waits longer, so a KISS
+// drawn slowly is not answered on its opening strokes (cw_could_start_kiss).
+#define COVER_OPEN_SLOW_MS 1200
+static bool s_cover_pending;       // the drawing reads as a way in; waiting
+static uint32_t s_cover_at;        // when the hand last lifted
+static uint32_t s_cover_wait;      // how long it has to rest
+// Deriving the decoy's keys INSIDE the wait instead of after it.
 //
-// The window is not dead time that can be deleted: it is how long a modifier
-// stroke has to begin, and it is what makes both doors open on the same beat.
-// It was, though, 500ms of nothing followed by 485ms of PBKDF2, so the panel
-// sat dead for a second and a half after the stroke ended.
+// The wait is not dead time that can be deleted: it is how long the next
+// stroke of a word has to begin, and it is what makes both doors open on the
+// same beat. Followed by ~485ms of PBKDF2 it would leave the panel dead for
+// that much longer after the drawing ended.
 //
-// The derivation cannot just move to the front of the window on this task.
-// game_tick is what polls the touch controller, so 485ms of blocking here is
-// 485ms of a modifier stroke going unsampled -- a mark started 100ms after the
-// lift would arrive as its own last fragment, classify as something else, and
-// silently open the wrong door. It runs on CPU1 instead, and LVGL keeps CPU0.
+// The derivation cannot just block this task. game_tick is what polls the
+// touch controller, so 485ms of blocking here is 485ms of the next stroke
+// going unsampled. It runs on CPU1 instead, and LVGL keeps CPU0. It starts on
+// either reader's match, so a word and KISS cost the same, and is dropped when
+// the judgment says the real signer.
 //
 // One writer: the task owns the prepared session and only while s_prep is
 // PREP_RUN. The UI reads s_prep, and touches key material only at PREP_DONE,
@@ -1383,15 +1370,17 @@ static void saver_hide(void) {
 // it could not be tested here: main.c links into no test binary, so "KIS"
 // opened the decoy for months with every gate green. See sim/test_coverword.c.
 //
-// This adapter is the whole cost of the move -- the collector stores
-// lv_point_t and the module takes plain int arrays, for the same reason
-// kiss_gword.c does: no LVGL type crosses into code the desktop runner has
-// to build.
-static bool detect_cover_word(const lv_point_t *p, int n, int strokes) {
-  if (n > GEST_MAX) n = GEST_MAX;
-  static int kx[GEST_MAX], ky[GEST_MAX];
-  for (int i = 0; i < n; i++) { kx[i] = p[i].x; ky[i] = p[i].y; }
-  return cw_match(kx, ky, s_gid, n, strokes);
+// The collector stores lv_point_t and the readers take plain int arrays, for
+// the same reason kiss_gword.c does: no LVGL type crosses into code the
+// desktop runner has to build. This copies the strokes from `first` (1 based)
+// to the end into the s_m* scratch and returns how many points that is.
+static int cover_points_from(int first) {
+  int n = 0;
+  for (int i = 0; i < s_gn; i++)
+    if (s_gid[i] >= first) {
+      s_mx[n] = s_gpt[i].x; s_my[n] = s_gpt[i].y; s_msid[n] = s_gid[i]; n++;
+    }
+  return n;
 }
 
 // The home tiles. The 3.5in's are a little wider than three fifths, 102 px
@@ -1964,6 +1953,10 @@ static void kiss_start(void) {           // unlocked via login -> reveal the hom
   motes_start();                           // ambient idle drift
   kiss_home_refresh();                   // show/hide the TESTNET badge for this session
   s_home_act_t = lv_tick_get();          // fresh idle clock for this session
+  // The update notice, once, in whichever signer opens first: every device
+  // that had seed words owes it, so it says nothing about what is set.
+  if (kiss_duress_notice_owed())
+    kiss_duress_ui_open_notice(lv_screen_active(), NULL);
 }
 
 static void kiss_lock(void) {            // back to the game cover (tap the KISS logo)
@@ -1976,7 +1969,6 @@ static void kiss_lock(void) {            // back to the game cover (tap the KISS
 #endif
   s_home_on = false;
   s_home_swallow = false;
-  s_real_pending = false;
   if (s_fp_card) { lv_obj_delete(s_fp_card); s_fp_card = NULL; }
   // Everything this session opened goes with it: a borrowed keyboard, ADD A
   // PASSPHRASE, the backup check from Settings, the ways in wizards. Each
@@ -2118,7 +2110,6 @@ static void session_land(void) {
 static void cover_pending_clear(void);   // with the door logic below
 static void card_landed(void) {
   cover_pending_clear();             // no prepared seed session may survive this
-  s_real_pending = false;
   if (kiss_session_open_card() != 0) {
     kiss_cardtask_cancel();          // the card went between READY and here
     return;
@@ -2134,7 +2125,6 @@ static void card_landed(void) {
 // (kiss_seed_open_temp): ask for the passphrase the way an amnesic load does.
 static void seedcard_landed(void) {
   cover_pending_clear();             // no prepared seed session may survive this
-  s_real_pending = false;
   stored_seed_ready();
 }
 
@@ -2175,91 +2165,47 @@ void sim_open_signer(const char *mnemonic, const char *passphrase)
 }
 #endif
 
-// Which signer the draw that just finished opens: 1 = the real one (ask for the
-// passphrase), 0 = the decoy (open it now), -1 = not a KISS at all.
-//
-// The modifier has to be classified SEPARATELY from the word, because it
-// changes the word's shape. An underline is wide and low, and it merges the
-// letters' x-clusters into one blob -- detect_cover_word needs >=3 and would reject
-// the very draw the owner meant. So the word is matched against everything
-// BEFORE the final stroke, and the final stroke goes to the classifier alone.
-//
-// This function recognises shapes; it does not decide anything. The decision is
-// kiss_duress_route, which lives in kiss_duress.c because nothing here is
-// linked into a test binary.
-//
-// It consults kiss_duress_real() again, and the leak the audit found is closed
-// at its source instead of by ignoring the setting. That leak was on the BARE
-// WORD -- a configured device answered it with the decoy, an unconfigured one
-// with a passphrase keyboard, so one gesture separated them. The bare word now
-// answers with the decoy in every configuration, which is what leaves the
-// stroke free to decide. Which stroke was drawn matters here for the first
-// time, so pass the classifier's real answer and never a stand-in.
 // The last answer unlock_kind gave, for the scripted walk to assert on. The
 // walk cannot reliably assert on WHICH SCREEN follows -- that depends on
 // storage mode, card presence and where in the walk it stands -- but the
-// routing decision is the property the audit findings were about, and it is
-// exactly one value.
+// routing decision is the property that matters, and it is exactly one value.
 #ifdef SIMULATOR
 int g_last_unlock_kind = -2;
 #endif
 
-// Match the draw against the owner's own written word.
-//
-// Returns how many STROKES the word consumed, or 0 if the draw does not begin
-// with it. The word's own stroke count is what says where it ends, which is the
-// one measurement that survives a shaky hand: the template stores it, and
-// gw_distance refuses to compare across a different one anyway.
-//
-// Prefix, not equality, for the same reason KISS is: whatever strokes are left
-// over are the mark that picks the door.
-static int written_word_match(const gw_template_t *stored)
-{
-    if (!stored || !stored->set || s_strokes < stored->strokes)
-        return 0;
-    // Points belonging to the first `stored->strokes` strokes. s_gid is 1 based
-    // (the collector increments s_strokes before stamping), so the word is
-    // every point whose id is <= the stored count.
-    int n = 0;
-    for (int i = 0; i < s_gn; i++)
-        if (s_gid[i] <= stored->strokes) { s_mx[n] = s_gpt[i].x; s_my[n] = s_gpt[i].y; s_msid[n] = s_gid[i]; n++; }
-    gw_template_t t;
-    if (gw_make(s_mx, s_my, s_msid, n, &t) != 0)
-        return 0;
-    return gw_matches(stored, &t) ? stored->strokes : 0;
+// Is the end of the drawing the owner's own word? The word is its stored
+// number of strokes, exactly, so it is read off the LAST that many strokes:
+// whatever came before (a slip, an earlier try) cannot spoil it, and a stroke
+// after it can. could_start says whether those strokes could also be the
+// first letters of KISS, which earns the longer wait.
+static bool word_at_end(bool *could_start) {
+  gw_template_t stored, t;
+  bool ok = false;
+  if (gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes >= stored.strokes) {
+    const int n = cover_points_from(s_strokes - stored.strokes + 1);
+    ok = gw_make(s_mx, s_my, s_msid, n, &t) == 0 && gw_matches(&stored, &t);
+    if (ok && could_start) *could_start = cw_could_start_kiss(s_mx, s_my, s_msid, n);
+  }
+  memset(&stored, 0, sizeof stored);
+  memset(&t, 0, sizeof t);
+  return ok;
 }
 
-// The one mark after the owner's own word, read the way a mark after KISS is:
-// against the bounding box of the word's ink, here the first `word_strokes`
-// strokes. WDG_NONE when there is no mark or it is no shape the classifier
-// knows.
-static int word_mark(int word_strokes)
-{
-    int bx0 = 0, by0 = 0, bx1 = -1, by1 = -1, n = 0;
-    for (int i = 0; i < s_gn; i++) {
-        const int x = s_gpt[i].x, y = s_gpt[i].y;
-        if (s_gid[i] <= word_strokes) {
-            if (bx1 < bx0) { bx0 = bx1 = x; by0 = by1 = y; continue; }
-            if (x < bx0) bx0 = x;
-            if (x > bx1) bx1 = x;
-            if (y < by0) by0 = y;
-            if (y > by1) by1 = y;
-        } else {
-            s_mx[n] = x; s_my[n] = y; n++;
-        }
-    }
-    if (bx1 < bx0 || n == 0)
-        return WDG_NONE;
-    return kiss_duress_classify(s_mx, s_my, n, bx0, by0, bx1, by1);
+// Which signer the drawing as it stands opens: WDR_REAL (ask for the
+// passphrase), WDR_DECOY (open it), or WDR_NONE. This reads shapes; the rule
+// is kiss_duress_judge, which lives in kiss_duress.c because nothing here is
+// linked into a test binary. slow: a word that could be KISS's start.
+static int unlock_kind(bool *slow) {
+  bool could = false;
+  const bool word = word_at_end(&could);
+  const bool cover = cw_match_tail(s_mx, s_my, s_msid, cover_points_from(1));
+  const int k = kiss_duress_judge(word, cover);
+  if (slow) *slow = word && !cover && could;
+#ifdef SIMULATOR
+  if (k != WDR_NONE) g_last_unlock_kind = k;   // a non-word is not an answer
+#endif
+  return k;
 }
-
-// A word used to be read as a run of classified free marks, one per stroke;
-// free_marks lived here and did that. 1b24d57 replaced it with shape matching
-// (written_word_match above), which asks whether the draw LOOKS like the one it
-// was taught rather than trying to name each stroke, and nothing has called
-// free_marks since. It stayed as a -Wunused-function warning on every device
-// build. kiss_duress_classify_free, the classifier it used, is still the
-// modifier reader and still under test in sim/test_duress.c.
 
 #ifdef SIMULATOR
 // Build a template from whatever the collector is holding, so the walk can
@@ -2268,89 +2214,26 @@ static int word_mark(int word_strokes)
 // and the enrolment screen has its own capture.
 int sim_capture_word(gw_template_t *out)
 {
-    int n = 0;
-    for (int i = 0; i < s_gn; i++) {
-        s_mx[n] = s_gpt[i].x; s_my[n] = s_gpt[i].y; s_msid[n] = s_gid[i]; n++;
-    }
-    return gw_make(s_mx, s_my, s_msid, n, out);
+    return gw_make(s_mx, s_my, s_msid, cover_points_from(1), out);
 }
 #endif
 
-static int unlock_kind(void) {
-  // An owner who set their own word replaces KISS OUTRIGHT. detect_cover_word is not
-  // consulted below, and that is the feature: a locked device shows Fruit
-  // Island, the branding only exists past the unlock, and a device that does
-  // not answer to the word has the honest cover story of not being a signer.
-  //
-  // Same two doors, same rule as KISS. The word alone opens the spare; the
-  // word plus one more mark asks for the passphrase, and once a swipe is
-  // chosen that mark has to be it. kiss_duress_route still decides, through
-  // route_marked, so the bare word opens the spare whatever is configured.
-  gw_template_t stored;
-  if (gw_stored_get(&stored)) {
-    int used = written_word_match(&stored);
-    int n = used ? s_strokes : 0;
-    // used == 0 covers both a miss and an unreadable stroke, and answers the
-    // same way a wrong draw always has: nothing happens and nothing is said.
-    // n - used > 1 is trailing junk after a correct word, which is not a way
-    // in either -- a door is the word and at most one mark, never a paragraph.
-    int k = WDR_NONE;
-    if (used > 0 && n - used <= 1)
-      k = kiss_duress_route_marked(true, n - used == 1,
-                                   n - used == 1 ? word_mark(used) : WDG_NONE);
-    // DECIDED: a draw that can no longer become the word is cleared HERE, on
-    // the lift, not left to the 3s idle. The word is the FIRST stored.strokes
-    // strokes of the buffer, so once that many have been drawn without
-    // matching, no later stroke can change the answer -- and every attempt
-    // after it appended to the corpse instead of starting fresh. The device
-    // then answered to nothing at all until the owner put their hand down for
-    // a full three seconds, which is not what a person does between two tries.
-    //
-    // Reported from the bench as a signer that would not open to its own
-    // word. The log showed the strokes counting 1..17 across five attempts,
-    // 2.5s apart, and never resetting. The heuristic that catches an abandoned
-    // KISS is switched OFF whenever a word is stored -- it is built on the
-    // letters being drawn left to right, which a custom word is not -- so the
-    // idle was the only clear there was.
-    if (k == WDR_NONE && !s_cover_pending && s_strokes >= stored.strokes) {
-      s_gn = 0; s_strokes = 0;
-    }
-#ifdef SIMULATOR
-    if (k != WDR_NONE) g_last_unlock_kind = k;
-#endif
-    return k;
+// The cover reads a drawing by its END (the word's last strokes, KISS on any
+// tail), so strokes from an earlier try can stay. Past GW_MAX_STROKES, the
+// oldest go while the drawing holds twice that or fills three quarters of the
+// buffer, so the next stroke always has room. Never below GW_MAX_STROKES: no
+// way in is longer, and a word that long must keep every one of its strokes.
+static void cover_drop_oldest(void) {
+  while (s_strokes > GW_MAX_STROKES &&
+         (s_strokes >= 2 * GW_MAX_STROKES || s_gn > GEST_MAX * 3 / 4)) {
+    int k = 0;
+    while (k < s_gn && s_gid[k] == s_gid[0]) k++;
+    memmove(s_gpt, s_gpt + k, (size_t)(s_gn - k) * sizeof s_gpt[0]);
+    memmove(s_gid, s_gid + k, (size_t)(s_gn - k));
+    s_gn -= k;
+    for (int i = 0; i < s_gn; i++) s_gid[i]--;
+    s_strokes--;
   }
-  if (s_strokes >= 5 && s_stroke_n0 >= 12 && s_gn > s_stroke_n0) {
-    int bx0 = s_gpt[0].x, bx1 = bx0, by0 = s_gpt[0].y, by1 = by0;
-    for (int i = 1; i < s_stroke_n0; i++) {          // bbox of the WORD only
-      if (s_gpt[i].x < bx0) bx0 = s_gpt[i].x;
-      if (s_gpt[i].x > bx1) bx1 = s_gpt[i].x;
-      if (s_gpt[i].y < by0) by0 = s_gpt[i].y;
-      if (s_gpt[i].y > by1) by1 = s_gpt[i].y;
-    }
-    if (detect_cover_word(s_gpt, s_stroke_n0, s_strokes - 1)) {
-      int n = 0;
-      for (int i = s_stroke_n0; i < s_gn; i++) {
-        s_mx[n] = s_gpt[i].x; s_my[n] = s_gpt[i].y; n++;
-      }
-      int stroke = kiss_duress_classify(s_mx, s_my, n, bx0, by0, bx1, by1);
-      if (stroke != WDG_NONE) {
-        int k = kiss_duress_route(true, stroke);
-#ifdef SIMULATOR
-        g_last_unlock_kind = k;
-#endif
-        return k;
-      }
-      // an unrecognized final scribble is not a modifier: fall through to the
-      // plain-word test below, which lands on the decoy. A scribble must never
-      // be the thing that surfaces a passphrase prompt.
-    }
-  }
-  int k = kiss_duress_route(detect_cover_word(s_gpt, s_gn, s_strokes), WDG_NONE);
-#ifdef SIMULATOR
-  if (k != WDR_NONE) g_last_unlock_kind = k;   // a non-word is not an answer
-#endif
-  return k;
 }
 
 // Where a finished way in actually lands.
@@ -2362,11 +2245,9 @@ static int unlock_kind(void) {
 // normal one-passphrase login), or a fresh device that needs the whole setup
 // wizard. Neither has a decoy to open, whichever gesture asked.
 //
-// `immediate` decides whether a decoy opens now or after the settling wait.
-// COVER_OPEN_DELAY_MS exists so the bare word can still collect a modifier
-// stroke, and so both doors open on the same beat and cannot be told apart by
-// timing. A shortcut with one door has neither problem: nothing can follow a
-// tap, and there is no second door to compare it to.
+// `immediate` opens the decoy now, for the two tap shortcut: nothing can
+// follow a tap, and there is no second door to compare it to. Everything else
+// waits for the hand to rest (COVER_OPEN_DELAY_MS) and is judged then.
 #ifndef SIMULATOR
 static void prep_task(void *arg) {
   (void)arg;
@@ -2386,7 +2267,7 @@ static void prep_drop(void) {
   s_prep_drop = false;
 }
 
-// The word landed: start the clock, and start deriving what it opens. Nine
+// A way in landed: start the clock, and start deriving the decoy. Nine
 // places used to assign s_cover_pending by hand and every one of them would
 // now have had a key to free as well, so they go through these two instead.
 static void cover_pending_set(void) {
@@ -2419,7 +2300,19 @@ static void cover_pending_clear(void) {
   prep_drop();
 }
 
-static void open_door(int kind, bool immediate) {
+// Once per boot, before the cover reads anything. An update from a build with
+// the swipe erases the old way in (kiss_duress_migrate) and leaves the owner a
+// notice if there were seed words. Then a device with no word of its own gets
+// the stand-in (gw_stored_ensure), so a stored word proves nothing. Not in
+// AMNESIC mode, which writes nothing, and not before there are seed words,
+// since setup may yet choose AMNESIC.
+static void way_in_boot(void) {
+  const bool seed = kiss_seed_mode() != WSEED_MODE_AMNESIC && kiss_seed_exists();
+  (void)kiss_duress_migrate(seed);
+  if (seed) (void)gw_stored_ensure(kiss_trng_fill);
+}
+
+static void open_door(bool immediate, bool slow) {
   int seed_mode = kiss_seed_mode();
   if (seed_mode == WSEED_MODE_SD) {
     // An SD seed with its card removed/corrupt is still a configured seed.
@@ -2443,26 +2336,17 @@ static void open_door(int kind, bool immediate) {
     s_gn = 0; s_strokes = 0;
     return;
   }
-  if (kind == WDR_REAL) {            // a modifier stroke: ask for the passphrase
-    cover_pending_clear();           // the spare's keys are not the ones wanted
-    s_real_pending = true;           // same beat as the decoy: see COVER_OPEN_DELAY_MS
-    s_real_at = lv_tick_get();
-    gesture_swallow();
-    s_gn = 0; s_strokes = 0;
-    return;
-  }
   if (immediate) {
     cover_pending_clear();
     kiss_open_decoy();
     s_gn = 0; s_strokes = 0;
     return;
   }
-  // Bare KISS on a signer that HAS a stroke configured. Do not open anything
-  // yet -- the modifier may still be coming. game_tick's idle branch opens the
-  // decoy once the panel has been quiet for COVER_OPEN_DELAY_MS, and the points
-  // are kept meanwhile so the next stroke can still be classified against the
-  // word. The derivation the open needs starts here too, on its own core, so
-  // the wait is spent rather than added to.
+  // Do not open anything yet: the hand may not be done. game_tick's idle
+  // branch judges the whole drawing once the panel has been quiet for the
+  // wait, and the points are kept meanwhile. The decoy's derivation starts
+  // here, on its own core, so the wait is spent rather than added to.
+  s_cover_wait = slow ? COVER_OPEN_SLOW_MS : COVER_OPEN_DELAY_MS;
   cover_pending_set();
 }
 
@@ -2723,6 +2607,10 @@ static void game_tick(lv_timer_t *t) {
     }
   }
 
+  // The word screen takes its ink from this sample, not from LVGL's slower
+  // pointer reads, so it sees every lift the cover will see.
+  kiss_word_ui_feed(pressed, tx, ty);
+
   // kiss_word_ui_active was MISSING here, and it is the one screen on the
   // device where the owner drags a finger across the panel on purpose. Without
   // it the game's sampler read the same strokes the writing canvas was reading,
@@ -2813,22 +2701,6 @@ static void game_tick(lv_timer_t *t) {
     s_prev_press = pressed;          // (LVGL indev); the game must not also see it
     return;                          // (and are exempt from auto-lock: writing the
   }                                  //  backup words down takes minutes, untouched)
-
-  // The owner's door, held to the decoy's timing. Everything is swallowed until
-  // it opens: the points are gone, so a tap landing in here would otherwise
-  // reach the menu's "tap to play" branch and start a game under the login.
-  if (s_real_pending) {
-    // Neither door waits on the spare's derivation now -- this one never wanted
-    // it, and the other opens over the top of it. Both are the window and
-    // nothing else, which is what made the window worth shortening.
-    if (lv_tick_elaps(s_real_at) >= COVER_OPEN_DELAY_MS) {
-      s_real_pending = false;
-      s_gest_idle = 0;
-      kiss_login_open(kiss_start);
-    }
-    s_prev_press = pressed;
-    return;
-  }
 
   if (s_home_on) {                              // on the home: tap the KISS logo to lock
     // Drawn, but not yet a signer. Every tile behind this reads a session that
@@ -3133,26 +3005,10 @@ static void game_tick(lv_timer_t *t) {
       if (s_saver_on) { saver_hide(); s_gest_swallow = true; s_gn = 0; s_strokes = 0; cover_pending_clear(); }  // wake saver
       else if (!s_gest_swallow) {
         if (!s_prev_press) {                            // a new stroke begins
-          // ...but NOT while the word is already matched and waiting for a
-          // modifier. An underline, a strike, a circle -- every one of them
-          // begins at the LEFT edge of the word it modifies, which is exactly
-          // what this heuristic reads as "starting a fresh K". It threw the
-          // whole draw away and the configured stroke could never land.
-          //
-          // And NOT when the owner has a word of their own. This heuristic is
-          // built on KISS being written left to right; free marks are drawn
-          // wherever there is room, so a second mark to the left of the first
-          // is ordinary rather than a restart. It threw away every custom word
-          // whose marks were not in left-to-right order, which is most of them.
-          // What still catches a genuinely abandoned attempt on those devices
-          // is the same thing that always did: the idle clear.
-          if (s_gn > 0 && !s_cover_pending &&
-              !gw_stored_any()) {                      // drop a stale prior attempt if this stroke
-            int mx = -9999;                             // starts well LEFT of how far right we'd
-            for (int i = 0; i < s_gn; i++)              // reached: KISS is drawn L->R, so only a
-              if (s_gpt[i].x > mx) mx = s_gpt[i].x;     // RESTART (a fresh K) begins far to the left.
-            if (tx < mx - SX(160)) { s_gn = 0; s_strokes = 0; }  // -> no points bleeding between tries
-          }
+          // A drawing is read by its end, so an earlier try is kept rather
+          // than guessed at; only the oldest strokes go, once there are more
+          // than any way in needs (cover_drop_oldest).
+          if (s_gn > 0) cover_drop_oldest();
           s_stroke_n0 = s_gn; s_strokes++;
         }
         // Decimate: store a sample only when it actually MOVED (>=10px) from the
@@ -3162,10 +3018,11 @@ static void game_tick(lv_timer_t *t) {
         // happened" failure. Decimation bounds points by ink length, not time.
         // The 10px is the wide canvas's; a smaller board keeps the same ink
         // fraction, or its letters lose the samples the recogniser counts.
+        // The word screen samples with the same step (GW_STEP_X/Y).
         if (s_gn < GEST_MAX &&
             (s_gn == s_stroke_n0 ||
-             LV_ABS(tx - s_gpt[s_gn - 1].x) >= SX(10) ||
-             LV_ABS(ty - s_gpt[s_gn - 1].y) >= SY(10))) {
+             LV_ABS(tx - s_gpt[s_gn - 1].x) >= GW_STEP_X ||
+             LV_ABS(ty - s_gpt[s_gn - 1].y) >= GW_STEP_Y)) {
           s_gpt[s_gn].x = tx; s_gpt[s_gn].y = ty;
           s_gid[s_gn] = (uint8_t)s_strokes; s_gn++;
         }
@@ -3174,7 +3031,7 @@ static void game_tick(lv_timer_t *t) {
     } else {
       if (s_prev_press) {                                    // a touch just lifted
         if (s_gest_swallow) { s_gest_swallow = false; s_gn = 0; s_strokes = 0;
-                                cover_pending_clear(); s_real_pending = false; }
+                                cover_pending_clear(); }
         else {
           int x0 = 9999, x1 = -9999, y0 = 9999, y1 = -9999;  // bbox of THIS stroke
           for (int i = s_stroke_n0; i < s_gn; i++) {
@@ -3215,14 +3072,18 @@ static void game_tick(lv_timer_t *t) {
             // a first tap that launched Fruit Island would leave ST_MENU before
             // the second one arrived, and the collector is skipped in ST_PLAY.
             if (kiss_testnet() && s_state == ST_MENU && cw_quick_zone(x1, y1)) {
-              if (cw_quick_tap(x1, y1, lv_tick_get())) open_door(WDR_DECOY, true);
+              if (cw_quick_tap(x1, y1, lv_tick_get())) open_door(true, false);
               s_gn = 0; s_strokes = 0;
             } else {
               start_game(); s_gn = 0; s_strokes = 0;          // menu: a tap -> play
             }
           } else {
-            int kind = unlock_kind();
-            if (kind >= 0) open_door(kind, false);
+            // Read on every lift, judged only once the hand rests. A stroke
+            // that spoils a match takes the wait away again: the answer is
+            // always the whole drawing's.
+            bool slow = false;
+            if (unlock_kind(&slow) != WDR_NONE) open_door(false, slow);
+            else if (s_cover_pending) cover_pending_clear();
           }                                                  // else: keep, await more strokes (3s clears)
         }
         s_gest_idle = 0;
@@ -3233,10 +3094,19 @@ static void game_tick(lv_timer_t *t) {
         // used lv_tick_elaps, so a stalled UI task already pushed this one
         // later than that one -- 540ms against 500ms with nothing else
         // running. It also has to survive the derivation now overlapping it.
-        if (s_cover_pending && lv_tick_elaps(s_cover_at) >= COVER_OPEN_DELAY_MS) {
-          s_cover_pending = false;                            // no modifier came: the spare
-          kiss_open_decoy();                                  // ...whose keys are ready
+        if (s_cover_pending && lv_tick_elaps(s_cover_at) >= s_cover_wait) {
+          // The hand rested: judge the whole drawing, once. Again rather than
+          // reusing the lift's answer, because the YubiKey can have come or
+          // gone since.
+          const int k = unlock_kind(NULL);
           s_gn = 0; s_strokes = 0; s_gest_idle = 0;
+          if (k == WDR_DECOY) {
+            s_cover_pending = false;                          // the decoy...
+            kiss_open_decoy();                                // ...whose keys are ready
+          } else {
+            cover_pending_clear();                            // not the decoy's keys
+            if (k == WDR_REAL) kiss_login_open(kiss_start);
+          }
         } else if (s_gest_idle >= 3000) {
           s_gn = 0; s_strokes = 0; cover_pending_clear();     // gave up -> clear (never starts game)
         }
@@ -3572,6 +3442,7 @@ void build_game(void) {  // non-static: the simulator harness calls this too
     lv_image_set_src(s_menu_fruit[i], &img_menu_fruit[i]);
     lv_obj_set_pos(s_menu_fruit[i], menu_fruit_x[i], menu_fruit_y[i]);
   }
+  way_in_boot();  // before the cover reads its first drawing
   menu_intro();  // boot lands on the menu: play the drop-in right away
   kiss_ykwatch_game(true);  // and the cover watches for the owner's YubiKey
 

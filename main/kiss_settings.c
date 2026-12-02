@@ -19,10 +19,8 @@
 #include "platform_sd.h"
 #include "kiss_rngaudit.h"   // the AUDIT chooser's second row opens it
 #include "kiss_duress.h"
-#include "kiss_duress_ui.h"
 #include "kiss_yubikey_ui.h"
 #include "kiss_word_ui.h"
-#include "kiss_gword.h"
 #include "kiss_fw_ui.h"   // SD firmware update: the screens this page opens
 #include "kiss_theme.h"
 #include "kiss_board.h"   // kiss_flip_get/set: the chrome column's 180 control
@@ -1033,26 +1031,6 @@ static void persist_cb(lv_event_t *e)
     settings_reopen();
 }
 
-// The stroke chooser takes over the screen and hands control back here.
-static void duress_open(void)
-{
-    if (s_scr) { lv_obj_delete_async(s_scr); s_scr = NULL; }
-    // No passphrase on this session means this wallet IS the spare: both ways
-    // in reach it, so configuring a stroke would only let someone believe
-    // otherwise. Say that instead of opening the chooser.
-    if (kiss_session_decoy())
-        kiss_duress_ui_open_nopass(s_parent, settings_reopen);
-    else
-        kiss_duress_ui_open(s_parent, settings_reopen);
-}
-
-// Two destinations behind one row, because they are two halves of one question.
-// The stroke decides WHICH signer a draw opens; the word decides what has to be
-// drawn at all. Splitting them into two Settings rows would put the rarer and
-// more consequential of the two -- the one that can make a device unopenable --
-// in the same list as the address type.
-static void waysin_stroke_cb(lv_event_t *e) { (void)e; duress_open(); }
-
 #if KISS_YUBIKEY_PORT
 // The YubiKey screens take over the screen and hand control back here. The
 // row is the same in both signers and whether one is set or not; the first
@@ -1070,6 +1048,16 @@ static void waysin_word_cb(lv_event_t *e)
     (void)e;
     if (s_scr) { lv_obj_delete_async(s_scr); s_scr = NULL; }
     kiss_word_ui_open(s_parent, settings_reopen);
+}
+
+// The add later passphrase run: type it twice, the fingerprint, then the word
+// (kiss_ui.c, setup_warn_ok_cb). Safe from either signer: the word only opens
+// the keyboard, so every passphrase already in use keeps working.
+static void waysin_pass_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_scr) { lv_obj_delete_async(s_scr); s_scr = NULL; }
+    kiss_login_open_add_later(settings_reopen);
 }
 
 static void waysin_back_cb(lv_event_t *e) { (void)e; settings_reopen(); }
@@ -1244,13 +1232,14 @@ static void audit_open_cb(lv_event_t *e)
         wt_arrow_action(s_scr, tr(STR_C_BACK), true, false, SX(592), WT_ACTION_Y, SX(160), true, audit_back_cb, NULL), 10);
 }
 
+// The WAYS IN page. The same in both signers and whatever is set: it says
+// what the word is for, never whether one is stored or which signer is open,
+// because an attacker holding the decoy opens this page too.
 static void duress_cb(lv_event_t *e)
 {
     (void)e;
     if (s_scr) { lv_obj_delete_async(s_scr); s_scr = NULL; }
-    // No subtitle: the chips and the two blocks below teach exactly what
-    // "what opens the spare, and what opens your real keys" was saying.
-    s_scr = wt_screen(s_parent, tr(STR_I_ROW_WAYSIN), NULL);
+    s_scr = wt_screen(s_parent, tr(STR_WI_ROW), NULL);
     wt_chrome_head(s_scr);
     {
         char trail[96];
@@ -1258,70 +1247,32 @@ static void duress_cb(lv_event_t *e)
                  tr(STR_I_TAB_SECURITY));
         wt_trail(s_scr, WT_ICON_SHIELD, trail, false);
     }
-
-    // What is true today, as chips: what opens the spare (KISS, or the
-    // owner's drawing), and what has to follow it.
-    //
-    // The chip names the swipe as YOURS again, because it is: kiss_duress_route
-    // compares the drawn stroke against the stored one. Never render WHICH
-    // stroke here -- this page is reachable from the spare session, so the
-    // shape itself is the one thing on it that a coerced owner must not be able
-    // to hand over by opening Settings.
     {
-        lv_obj_t *row = wt_diagram_row(s_scr);
-        wt_chip(row, gw_stored_any() ? tr(STR_GD_WORD_T) : "KISS",
-                gw_stored_any());
-        wt_diagram_op(row, "+");
-        wt_chip(row, tr(STR_GD_PICK_REAL_T), true);   // ONE SWIPE, the rule
-        lv_obj_align(row, LV_ALIGN_TOP_MID, 0, SY(128));
-    }
-
-    // The rule in words, under the chips that state it as a picture. The chips
-    // alone read as a STATUS -- "drawing set, swipe set" -- so an owner who has
-    // just set a drawing goes looking for where the swipe is chosen.
-    //
-    // Three rows, every value already shipping: what the spare is for, what
-    // the swipe does, and the thing neither of them is. The swipe PICKS a
-    // signer; the passphrase is what OPENS one, and an owner who reads the
-    // chips as a lock has to meet that here.
-    {
-        wt_fact_t facts[3] = {
-            { .cap = tr(STR_D_SPARE),          .val = tr(STR_GD_SET_SUB),
-              .icon = WT_ICON_SECRET },
-            { .cap = tr(STR_GD_PICK_REAL_T),   .val = tr(STR_I_WAYSIN_SHORT),
+        wt_fact_t facts[2] = {
+            { .cap = tr(STR_WI_WORD_T),        .val = tr(STR_WI_WORD_V),
               .icon = LV_SYMBOL_EDIT },
             { .cap = tr(STR_L_PASSPHRASE_CAP), .val = tr(STR_T_PASS_VAL),
               .icon = WT_ICON_LOCK },
         };
-        // 200: the chips end at 155 and the usual 232 left 75px of nothing
-        // between the picture and the words about it.
-        wt_facts(s_scr, SY(200), facts, 3);
+        wt_facts(s_scr, SY(150), facts, 2);
     }
 
-    // BACK leftmost, the two actions right aligned to 752. 140 + 270 + 270 with
-    // 12px gaps is exactly the 704 lane, which is why this row runs tighter
-    // than the 22px the roomier rows get.
+    // BACK rightmost, the two actions from the left.
     lv_obj_t *back = wt_arrow_action(s_scr, tr(STR_C_BACK), true, false, SX(592), WT_ACTION_Y, SX(160), true, waysin_back_cb, NULL);
-    lv_obj_t *set = wt_arrow_action(s_scr, tr(STR_GD_SET_BTN), false, false, WT_ACT_X, WT_ACTION_Y, 0, false, waysin_stroke_cb, NULL);
-    lv_obj_t *word = wt_arrow_action(s_scr, tr(STR_GD_WORD_PILL), false, false, SX(330), WT_ACTION_Y, 0, false, waysin_word_cb, NULL);
+    lv_obj_t *word = wt_arrow_action(s_scr, tr(STR_WI_NEW_WORD), false, false, WT_ACT_X, WT_ACTION_Y, 0, false, waysin_word_cb, NULL);
+    lv_obj_t *pass = wt_arrow_action(s_scr, tr(STR_WI_NEW_PASS), false, false, SX(330), WT_ACTION_Y, 0, false, waysin_pass_cb, NULL);
 #if KISS_NARROW
     // Centred in the gap its two neighbours leave on the 3.5in rather than
-    // pinned at SX(330). Both of them size to their words, so a fixed 198 sat
-    // 25px from one and 32 from the other in English and runs into whichever
-    // side a longer translation grows toward first.
+    // pinned at SX(330): both of them size to their words.
     {
-        const int l = lv_obj_get_style_x(set, LV_PART_MAIN) +
-                      lv_obj_get_style_width(set, LV_PART_MAIN);
+        const int l = lv_obj_get_style_x(word, LV_PART_MAIN) +
+                      lv_obj_get_style_width(word, LV_PART_MAIN);
         const int r = lv_obj_get_style_x(back, LV_PART_MAIN);
-        lv_obj_set_x(word, (l + r - lv_obj_get_style_width(word, LV_PART_MAIN)) / 2);
+        lv_obj_set_x(pass, (l + r - lv_obj_get_style_width(pass, LV_PART_MAIN)) / 2);
     }
 #else
-    (void)back; (void)set; (void)word;
+    (void)back; (void)word; (void)pass;
 #endif
-    // Arrow actions never re-font, so the row shares one size by
-    // construction -- the fault this comment used to guard against (one label
-    // dropping a rung between two at 28) is a shape the kit can no longer
-    // draw.
 }
 
 // ---- theme ----
@@ -1987,31 +1938,25 @@ static void device_screen(void)
 }
 
 // ---- what wants reading ----
-// Derived on every build, never stored. FOUR conditions, and the chip counts
+// Derived on every build, never stored. THREE conditions, and the chip counts
 // every one of them: the paper has never been checked against this device, the
-// recovery words sit in a flash this build does not encrypt, no duress mark
-// has been set, and a newer signed firmware is sitting on the card.
+// recovery words sit in a flash this build does not encrypt, and a newer
+// signed firmware is sitting on the card.
 //
-// The fourth was missing and the gap was reported from the bench: a card
+// The third was missing and the gap was reported from the bench: a card
 // carrying an update lit nothing anywhere, so the only way to find it was to
-// already know it was there. Every other thing this page wants an owner to do
-// announces itself; an update that has been signed, carried to the device and
-// physically inserted announced nothing.
+// already know it was there.
 //
-// Duress used to be excluded, on the argument that a signer with no duress
-// mark is the state every signer ships in and a permanent "1 NEEDS ATTENTION"
-// teaches an owner to ignore the chip. The argument reads well and was wrong
-// on glass: the dot lit anyway, so the page showed TWO dots over a chip saying
-// one, and a number that disagrees with the marks beside it teaches an owner
-// to ignore the chip far faster than a number that is merely unwelcome. A mark
-// and a count are the same claim; they cannot have different rules.
+// The way in is NOT one of them, and must never be again. It was counted while
+// "no word set" meant a plain device; now a stored word means a real signer
+// behind a passphrase, so a dot, a count or a lamp that reads it tells whoever
+// holds the decoy that there is something else.
 //
 // One case still reads oddly and is named rather than hidden: BACKUP holds two
-// of the three conditions behind a single dot, so a device with both and no
-// duress problem says "2 NEED ATTENTION" under one mark. A tab has one dot to
-// give. Counting items and marking tabs is the trade, taken deliberately.
-// A Satochip card session has no seed words here, no passphrase and no ways
-// in to set, so none of the three can be asked of it: no dot, no nag.
+// of the three conditions behind a single dot, so a device with both says
+// "2 NEED ATTENTION" under one mark. A tab has one dot to give.
+// A Satochip card session has no seed words here and no passphrase, so none
+// of them can be asked of it: no dot, no nag.
 static bool backup_unchecked(void)
 {
     return !kiss_session_card() && !kiss_ui_backup_checked();
@@ -2023,7 +1968,6 @@ static bool words_unencrypted(void)
            kiss_seed_mode() == WSEED_MODE_KEEP && !kiss_seed_flash_encrypted();
 }
 
-static bool duress_unset(void) { return !kiss_session_card() && !gw_stored_any(); }
 
 // The fourth condition, and the only one that is not a fact about the signer.
 // The other three are read out of NVS and cost nothing; this one means reading
@@ -2060,8 +2004,7 @@ static bool fw_update_waiting(void)
 
 static int attention_count(void)
 {
-    return (duress_unset()      ? 1 : 0)
-         + (backup_unchecked()  ? 1 : 0)
+    return (backup_unchecked()  ? 1 : 0)
          + (words_unencrypted() ? 1 : 0)
          + (fw_update_waiting() ? 1 : 0);
 }
@@ -2075,7 +2018,6 @@ static int attention_count(void)
 // past a lit dot is worse than one that does not move.
 static int attention_tab(void)
 {
-    if (duress_unset()) return TAB_SECURITY;
     if (backup_unchecked() || words_unencrypted()) return TAB_BACKUP;
     return TAB_DEVICE;
 }
@@ -2244,19 +2186,10 @@ static void tab_signer(void)
 
 static void tab_security(void)
 {
-    // Duress unlock (kiss_duress.h), and it is UNCONDITIONAL. It was hidden in
-    // a decoy session whenever a stroke was configured, so an attacker who knew
-    // where to look could catch a coerced owner handing over the spare: the
-    // row's absence was the confession. Showing it is safe only because the
-    // unlock no longer forks on kiss_duress_real() either -- there is nothing
-    // left for its presence to corroborate.
-    //
-    // It also has to be reachable. A signer whose only wallet has no
-    // passphrase reports as the decoy on every session, so hiding the row
-    // there meant the owner could never reach the setting again; that is
-    // exactly how a test device ended up stuck with a stroke it could not
-    // clear.
-    bool set = !duress_unset();
+    // WAYS IN (kiss_duress.h), and it is UNCONDITIONAL: the same row in both
+    // signers, set or not. A row that came and went with a stored word, or
+    // showed SET, was a coerced owner's confession, and a signer whose only
+    // wallet has no passphrase must still reach it to add one.
     const bool card = kiss_session_card();   // no door to the card's keys here
 
     // WHAT THIS SIGNER HAS SEEN is on DEVICE now. It sat here on the argument
@@ -2267,13 +2200,12 @@ static void tab_security(void)
     // Asked for from the bench, and the tab it moves to had room: DEVICE is
     // where THIS DEVICE and the firmware already live.
     wt_def_t defs[3] = {
-        // Amber NOT SET beside "opens real keys" is the whole lesson; the
-        // lamp breathes until the mark exists, the same beat as the tab dot.
-        { .cap = tr(STR_I_ROW_WAYSIN),
-          .val = tr(card ? STR_CD_NOT_ON_CARD : set ? STR_GD_ON : STR_GD_OFF),
-          .val_col = set || card ? (lv_color_t){0} : WT_WARN,
-          .sub = card ? NULL : tr(STR_I_WAYSIN_SHORT),
-          .lamp = !card, .lamp_col = set ? WT_OK : WT_WARN, .lamp_pulse = !set,
+        // No value, lamp or dot: each of them read whether a word is stored,
+        // and a stored word says a real signer exists. The page behind it is
+        // the same in both signers for the same reason.
+        { .cap = tr(STR_WI_ROW),
+          .val = card ? tr(STR_CD_NOT_ON_CARD) : "",
+          .sub = card ? NULL : tr(STR_WI_ROW_SUB),
           .go = card ? NULL : duress_cb },
         // DECIDED: ONE door onto AUDIT, and it is this one. The row was
         // duplicated onto BACKUP because "how were these made" is a question
@@ -2667,7 +2599,7 @@ void kiss_settings_open(lv_obj_t *parent)
 
     // The dots are what a collapsed group costs, paid back. Every condition
     // the attention chip counts lights the dot on the tab that holds it:
-    // SECURITY while no duress mark is set, BACKUP for either of its two,
+    // BACKUP for either of its two,
     // DEVICE while the card holds a newer signed image. The chip counts
     // conditions and a tab has one dot, so BACKUP holding both is the one
     // state where the number is larger than the marks.
@@ -2689,7 +2621,7 @@ void kiss_settings_open(lv_obj_t *parent)
     // WORDS, which is one job on one tab.
     const wt_tab_t tabs[TAB_N] = {
         { WT_ICON_KEY,        tr(STR_I_TAB_SIGNER),   false,          false },
-        { WT_ICON_SHIELD,     tr(STR_I_TAB_SECURITY), duress_unset(), false },
+        { WT_ICON_SHIELD,     tr(STR_I_TAB_SECURITY), false,          false },
         { LV_SYMBOL_SAVE,     tr(STR_I_TAB_BACKUP),
           backup_unchecked() || words_unencrypted(), false },
         { LV_SYMBOL_SETTINGS, tr(STR_I_TAB_DEVICE),

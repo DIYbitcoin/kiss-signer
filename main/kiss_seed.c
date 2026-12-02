@@ -300,8 +300,11 @@ static int storage_write_keep(const char *words)
 // was never preserved, so every erase silently reset sats/BTC; "prst" rides
 // with it because an owner who turned history off expects the next wallet to
 // inherit that answer.
+// "gwayin" is the way in's version marker (kiss_duress_migrate). It has to
+// outlive the wipe: without it the next boot migrates again and erases the
+// word written after the wipe, during the new setup.
 static const char *const KEEP_KEYS[] = { "testnet", "script", "accent", "lang",
-                                         "denom", "prst", "flip" };
+                                         "denom", "prst", "flip", "gwayin" };
 #define N_KEEP (sizeof KEEP_KEYS / sizeof KEEP_KEYS[0])
 #endif
 

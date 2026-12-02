@@ -168,9 +168,6 @@ static const slot_t SLOTS[] = {
     // string is gone: it was the ADDRESS TYPE subtitle and, doing second duty,
     // the filler in a decoy session's duress slot. It told nobody anything the
     // three rows above already say. Neither box has a string to measure now.
-    // kiss_duress_ui.c ST_DONE: wt_why_body at y=250 under the two-ways
-    // diagram, so the body has WT_CONTENT_BOTTOM - 250 = 148 to live in.
-    { "duress/done",      STR_GD_DONE_B,      SX(700), SY(148), 0 },
     // kiss_recv.c / kiss_info.c — instructions the user has to act on
     // wt_screen() subtitles: one line, 704px wide, between title and content.
 #if KISS_NARROW
@@ -353,23 +350,13 @@ typedef struct {
     const int *val_set;    // ... or a -1 terminated set, measured at its widest
 } row_t;
 
-// The ways in row does not show ONE value, it shows whichever of seven applies:
-// NOT SET, or the name of the stroke that reaches the real wallet. Measuring it
-// against NOT SET alone was the reason a row reading "Duress w... LINE THROUGH"
-// on a real device came back clean here. Which of the seven is longest changes
-// with the language, so the budget takes the widest in the ACTIVE locale.
-static const int DURESS_VALS[] = {
-    STR_GD_OFF,   STR_GD_UNDERLINE, STR_GD_OVERLINE, STR_GD_STRIKE,
-    STR_GD_SLASH, STR_GD_CIRCLE,    STR_GD_CHECK,    -1,
-};
-
 static const row_t ROWS[] = {
     // kiss_settings.c, left column at SG_L_W = 365
     { "set/network",  STR_I_ROW_NETWORK, -1, NULL,    365 - 176 },  // segmented track
     { "set/type",     STR_I_ROW_TYPE,    -1, "m/n...", 365 },
     { "set/storage",  STR_I_ROW_STORAGE, STR_W_AMNESIC_BTN, NULL, 365 },
     // Full width under both columns now: SG_FULL_W, not SG_L_W.
-    { "set/duress",   STR_I_ROW_WAYSIN,  -1, NULL, 752, DURESS_VALS },
+    { "set/duress",   STR_WI_ROW,        -1, NULL, 752 },
     // right column, SG_R_W = 365. None of these carry a value.
     { "set/words",    STR_I_ROW_WORDS,   -1, NULL, 365 },
     { "set/endwords", STR_I_ROW_ENDWORDS, -1, NULL, 365 },
@@ -469,11 +456,8 @@ typedef struct {
     const char *arg;       // the %s a _FMT sub is given, or NULL
 } sub_t;
 static const sub_t SUBROWS[] = {
-    // The duress row's OWN sub. This has now been wrong twice: it measured
-    // STR_GD_SET_SUB (a caption from another screen), then the WAYS IN
-    // subtitle after that string had moved on to being the duress SCREEN's
-    // header. The row draws STR_I_WAYSIN_SHORT and this measures that.
-    { "set/duress",  STR_I_WAYSIN_SHORT, NULL, NULL },
+    // The ways in row's OWN sub: the row draws STR_WI_ROW_SUB.
+    { "set/duress",  STR_WI_ROW_SUB, NULL, NULL },
     // kiss_settings.c:1195-1207 -- both branches prefix a mark and two
     // spaces, and the checked one interpolates the 8 hex digits of a
     // fingerprint. Measured with a real one, because "%s" is two characters

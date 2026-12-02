@@ -31,7 +31,7 @@
 #include "kiss_fw_ui.h"       // its screens, opened directly like the above
 #include "kiss_sign.h"        // kiss_sign_test_armed: HOLD TO SIGN is a colour
 #include "kiss_duress.h"
-#include "kiss_gword.h"      // WDG_* , to reach ST_INTRO's configured state
+#include "kiss_gword.h"      // the owner's word, stored and cleared by the walks
 #include "kiss_setup.h"      // kiss_setup_restoring: which passphrase flow follows
 #include "kiss_cardtask.h"   // the card worker's states, set by hand: no reader here
 void kiss_begin_setup(void);  // main.c: the REPLACE WALLET door into the wizard
@@ -54,6 +54,15 @@ void kiss_begin_setup(void);  // main.c: the REPLACE WALLET door into the wizard
 #define VRES SCREEN_H
 
 void build_game(void);  // from main/main.c
+// The walks start on a device already on this build: its one time update
+// notice was seen long ago. Marking the update done first makes the boot's
+// own kiss_duress_migrate a no-op, as it is on every boot after the first.
+// The notice itself is opened directly, as a leaf, near the end of the walk.
+static void sim_boot_game(void)
+{
+  (void)kiss_duress_migrate(false);
+  build_game();
+}
 
 static uint16_t g_fb[HRES * VRES];
 static int g_tx, g_ty;
@@ -1599,24 +1608,6 @@ static lv_obj_t *find_click_addr(lv_obj_t *o, const char *needle) {
   return NULL;
 }
 
-// The printed reference word on the stroke rehearsal. Its PARENT card is the
-// box kiss_duress_classify measures the stroke against, so the walk reads the
-// same rectangle the firmware does rather than repeating its coordinates -- a
-// card that moves would otherwise turn every rehearsal stroke into a strike, or
-// into nothing, with the screen still looking right in the frame.
-static lv_obj_t *find_word_label(lv_obj_t *o) {
-  if (!o || lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return NULL;
-  if (lv_obj_check_type(o, &lv_label_class)) {
-    const char *t = lv_label_get_text(o);
-    return (t && strcmp(t, "KISS") == 0) ? o : NULL;
-  }
-  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
-    lv_obj_t *r = find_word_label(lv_obj_get_child(o, i));
-    if (r) return r;
-  }
-  return NULL;
-}
-
 // The 8-hex-char fingerprint string, the one value that identifies a wallet.
 // Both the fingerprint screen and the setup warning show it in a value card;
 // the walk reads it off one to prove the other names the same wallet. No
@@ -2667,29 +2658,22 @@ static void draw_own_letters(void)
   release(); pump(8);
 }
 
-// Thirteen strokes: one past GW_MAX_STROKES, which is the number that used to
-// enrol twice, confirm, save, and then never open the device again. Same
-// coordinates work on the enrolment canvas (y 110..350) and on the game screen,
-// which is the whole point -- the owner draws the same thing in both places.
-// Twelve strokes and then a thirteenth SHAPED UNLIKE THEM.
-//
-// The shape matters and the first version of this test proved it: thirteen
-// identical verticals passed with the folding bug still in, because folding the
-// last one into the twelfth barely moves a row of verticals once it is
-// normalised -- distance 26 against a threshold of 26. sim/test_gword.c found
-// the same floor. The failure needs a tail the body does not predict, which is
-// what a crossbar, an underline or a flourish is, and what most people's
-// handwriting ends in.
-//
-// Everything stays inside y 110..350: that is the enrolment canvas, and a
-// stroke outside it is simply not captured there, which would make this test
-// pass for the wrong reason.
-static void draw_thirteen_strokes(void)
+// Twelve strokes, GW_MAX_STROKES, and thirteen: one past it, which the word
+// screen refuses. Same coordinates work on the enrolment canvas (y 110..350)
+// and on the game screen, which is the whole point -- the owner draws the same
+// thing in both places. Everything stays inside y 110..350: a stroke outside
+// the enrolment canvas is simply not captured there.
+static void draw_twelve_strokes(void)
 {
   for (int s = 0; s < 12; s++) {
     for (int i = 0; i <= 3; i++) { touch(120 + s * 40, 150 + i * 43); pump(3); }
     release(); pump(8);
   }
+}
+
+static void draw_thirteen_strokes(void)
+{
+  draw_twelve_strokes();
   for (int i = 0; i <= 11; i++) { touch(120 + i * 40, 330); pump(3); }
   release(); pump(8);
 }
@@ -2726,28 +2710,47 @@ static void draw_cover(void)
   pump(40);
 }
 
-// The word, then one wide flat stroke under it: the shape sim/test_duress.c
-// pins as WDG_UNDERLINE, drawn through the real touch layer so the whole path
-// runs -- detect_cover_word, kiss_duress_classify, unlock_kind -- and not only the
-// classifier the unit test reaches on its own.
-static void draw_cover_underlined(void)
+// The owner's word in every walk route to the passphrase keyboard: the three
+// strokes draw_own_letters writes on the word screen, drawn on the cover by
+// the same function. Stored here from the same coordinates the touches use, so
+// a route does not depend on which walk enrolled it; the enrolment screens
+// have walks of their own that write it through the real canvas.
+static void owner_word_store(void)
 {
-  draw_cover_word();
-  pump(2);
-  for (int i = 0; i <= 20; i++) { touch(150 + i * 20, 315); pump(1); }
-  release();
-  pump(40);
+  int xs[40], ys[40], n = 0;
+  uint8_t sid[40];
+  for (int i = 0; i <= 10; i++) { xs[n] = SX(240); ys[n] = SY(150 + i * 15); sid[n++] = 1; }
+  for (int i = 0; i <= 10; i++) { xs[n] = SX(300 + i * 22); ys[n] = SY(320); sid[n++] = 2; }
+  for (int i = 0; i <= 10; i++) { xs[n] = SX(560); ys[n] = SY(150 + i * 15); sid[n++] = 3; }
+  gw_template_t t;
+  if (gw_make(xs, ys, sid, n, &t) != 0 || gw_stored_set(&t) != 0) {
+    printf("FAIL: walk: could not store the owner's word\n");
+    g_walk_fails++;
+  }
 }
 
-// The word, then one diagonal across all of it: WDG_SLASH, the wrong swipe
-// for a device whose chosen one is the underline.
-static void draw_cover_slashed(void)
+// The word step that ends every setup with a passphrase: write the owner's
+// word twice and slide to save. There is no CANCEL in this run.
+static void write_word_setup(const char *tag)
 {
-  draw_cover_word();
-  pump(2);
-  for (int i = 0; i <= 20; i++) { touch(150 + i * 20, 125 + i * 9); pump(1); }
-  release();
-  pump(40);
+  pump(20);
+  must_show(tag, tr(STR_WI_WORD_T));
+  draw_own_letters();
+  tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> once more
+  draw_own_letters();
+  tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> the stop screen
+  slide_fire(STR_WI_HOLD);           // SLIDE TO SAVE
+  must_show(tag, tr(STR_WI_DONE_T));
+  tap_str(STR_C_OK, 3, 140);         // OK -> the signer opens
+}
+
+// The cover waits for the hand to rest before it answers (COVER_OPEN_DELAY_MS,
+// longer for a word that could start KISS): 90 frames is 1.4s, past both.
+static void draw_owner_word(void)
+{
+  owner_word_store();
+  draw_own_letters();
+  pump(90);
 }
 
 // The two tap way in, drawn where a finger draws it: the same corner twice,
@@ -3059,7 +3062,7 @@ static int cold_corner(int mode)
   // What this mode's input is supposed to produce.
   const bool want_signer = (mode != 4 && mode != 5 && mode != 6);
   const bool want_round = (mode == 4);
-  build_game();
+  sim_boot_game();
   pump(130);                            // the settled menu a cold device shows
   if (sim_game_playing()) {
     printf("FAIL: a cold boot landed in Fruit Island\n");
@@ -3173,7 +3176,7 @@ static void shared_read_to_end(void)
 }
 static int shared_walk(void)
 {
-  build_game();
+  sim_boot_game();
   pump(130);
   sim_open_signer("abandon abandon abandon abandon abandon abandon abandon "
                   "abandon abandon abandon abandon about", NULL);
@@ -3336,7 +3339,7 @@ int main(void) {
     }
     int err = 0x5A00 + (int)raw;
     kiss_settings_sim_set_load_result((kiss_settings_load_status_t)raw, err);
-    build_game();
+    sim_boot_game();
     pump(20);
     char cause[32];
     snprintf(cause, sizeof cause, "code 0x%X", err);
@@ -3370,7 +3373,7 @@ int main(void) {
   // own so the canonical walk and every gate reading it are untouched.
   if (getenv("SIM_SHARED")) return shared_walk();
 
-  build_game();
+  sim_boot_game();
   pump(20);                                      // ~320ms: logo letters mid-drop
   save("/tmp/sim_menu_intro.ppm");
   pump(110);                                     // letters land, fruit hop in (~2.1s): settled
@@ -3410,7 +3413,7 @@ int main(void) {
   // draw the word "KISS" -> the SPARE signer appears (K spine+arms, I, S, S)
   //
   // The bare word opens the spare and nothing else, on every device, configured
-  // or not: that is kiss_duress_route, and the routing block a hundred lines
+  // or not: that is kiss_duress_judge, and the routing block a hundred lines
   // below asserts it directly. This frame used to be saved as sim_login.ppm
   // with a comment claiming a passphrase keyboard. It has been a wallet home
   // ever since the routing fork was closed, so the fifteen taps that followed
@@ -3440,7 +3443,7 @@ int main(void) {
   // The passphrase keyboard takes the word AND the modifier stroke. Nothing
   // else reaches it, so everything below has to come in that way.
   lock_to_menu();
-  draw_cover_underlined();
+  draw_owner_word();
   pump(10);
   save("/tmp/sim_login.ppm");                       // the passphrase keyboard
 
@@ -3531,183 +3534,127 @@ int main(void) {
   save("/tmp/sim_home_idle2.ppm");                  // motes should have moved further up
 
 
-  // ---- unlock routing: one answer, whatever is configured ----
+  // ---- unlock routing: KISS opens the decoy, the owner's word the keyboard ----
   //
-  // The property both duress findings came down to. The device used to fork on
-  // kiss_duress_real(): a configured device opened the decoy on a bare word,
-  // an unconfigured one showed a passphrase keyboard. Drawing the word ONCE
-  // told an attacker holding the device which kind it was. The byte in flash
-  // was never the leak; the behaviour was.
-  //
-  // kiss_duress_route is unit tested in sim/test_duress.c, but that proves
-  // the rule in isolation. This drives the whole path through the real touch
-  // layer, because unlock_kind lives in main.c and no test binary links it --
-  // which is exactly how the fork survived long enough to become a finding.
+  // kiss_duress_judge is unit tested in sim/test_duress.c and the readers in
+  // sim/test_coverword.c, but that proves the rule in isolation. This drives
+  // the whole path through the real touch layer, because unlock_kind lives in
+  // main.c and no test binary links it.
   //
   // HERE, and not at the end of the walk, because kiss_lock() returns early
-  // unless s_wallet_on. By the tail a login screen sits on top with the wallet
-  // already closed, so the menu never comes forward, the touches land on the
-  // keyboard and not one point of ink reaches the collector. This is the last
-  // point where the home is genuinely open. The block restores the session it
-  // borrows, so every frame after it is unaffected.
+  // unless the home is up. This is the last point where the home is genuinely
+  // open. The block restores the session it borrows, so every frame after it
+  // is unaffected.
   {
     extern int g_last_unlock_kind;
-    const int cfgs[] = { WDG_UNDERLINE, WDG_NONE };
-    for (unsigned c = 0; c < 2; c++) {
-      kiss_duress_set(cfgs[c]);
-      const char *tag = cfgs[c] == WDG_NONE ? "routing/no-stroke"
-                                            : "routing/stroke-set";
+    // Finish the login a REAL route left up, so every case starts from the
+    // open home: lock_to_menu is a no-op while the keyboard is up.
+    #define WALK_FINISH_LOGIN() do { type_pass9(); \
+        touch(725, 430); pump(3); release(); pump(25); \
+        tap_str(STR_L_TAP_TO_OPEN, 3, 12); pump(120); } while (0)
+    #define WALK_ROUTE(tag, want) do { \
+        if (g_last_unlock_kind != (want)) { \
+          printf("FAIL: %s: routed %d, expected %d\n", (tag), \
+                 g_last_unlock_kind, (want)); \
+          g_walk_fails++; } } while (0)
 
-      lock_to_menu();
-      g_last_unlock_kind = -2;
-      draw_cover();
-      if (g_last_unlock_kind != WDR_DECOY) {
-        printf("FAIL: %s: word alone routed %d, expected WDR_DECOY (%d)\n",
-               tag, g_last_unlock_kind, WDR_DECOY);
-        g_walk_fails++;
-      }
-      must_not_show(tag, tr(STR_L_TYPE_PROMPT));
+    owner_word_store();
 
-      lock_to_menu();
-      g_last_unlock_kind = -2;
-      draw_cover_underlined();
-      if (g_last_unlock_kind != WDR_REAL) {
-        printf("FAIL: %s: word + stroke routed %d, expected WDR_REAL (%d)\n",
-               tag, g_last_unlock_kind, WDR_REAL);
-        g_walk_fails++;
-      }
+    lock_to_menu();
+    g_last_unlock_kind = -2;
+    draw_cover();
+    WALK_ROUTE("routing/kiss", WDR_DECOY);
+    must_not_show("routing/kiss", tr(STR_L_TYPE_PROMPT));
 
-      // The REAL route left the passphrase keyboard up, and lock_to_menu is a
-      // no-op while it is (kiss_lock returns early unless s_wallet_on). So
-      // finish the same login the walk used to get here -- 'a', OK, TAP TO OPEN
-      // -- and every pass, including the last, ends on the open home.
-      type_pass9();
-      touch(725, 430); pump(3); release(); pump(25);
-      tap_str(STR_L_TAP_TO_OPEN, 3, 12);
-      pump(120);
+    lock_to_menu();
+    g_last_unlock_kind = -2;
+    draw_owner_word();
+    WALK_ROUTE("routing/word", WDR_REAL);
+    must_show("routing/word", tr(STR_L_TYPE_PROMPT));
+    WALK_FINISH_LOGIN();
+
+    // A slip first, then the word: the word is read off the END of the
+    // drawing, so the slip cannot spoil it, and it was the second try that
+    // mattered on the bench.
+    lock_to_menu();
+    mark_line(); mark_slash();
+    pump(40);
+    g_last_unlock_kind = -2;
+    draw_owner_word();
+    WALK_ROUTE("routing/slip-then-word", WDR_REAL);
+    WALK_FINISH_LOGIN();
+
+    // ...and the same for KISS.
+    lock_to_menu();
+    mark_line(); mark_slash();
+    pump(40);
+    g_last_unlock_kind = -2;
+    draw_cover();
+    WALK_ROUTE("routing/slip-then-kiss", WDR_DECOY);
+
+    // A stroke after the word, inside the wait, takes the answer away: the
+    // drawing is judged whole, once the hand rests.
+    lock_to_menu();
+    g_last_unlock_kind = -2;
+    owner_word_store();
+    draw_own_letters();
+    mark_line();
+    pump(90);
+    must_not_show("routing/word-then-stroke", tr(STR_L_TYPE_PROMPT));
+
+    // Something that is neither opens nothing at all.
+    pump(200);                          // the collector's 3s idle clear
+    lock_to_menu();
+    g_last_unlock_kind = -2;
+    mark_line(); mark_slash();
+    pump(90);
+    if (g_last_unlock_kind != -2) {
+      printf("FAIL: routing/neither: a wrong draw routed %d\n", g_last_unlock_kind);
+      g_walk_fails++;
     }
-    kiss_duress_set(WDG_NONE);
+    must_not_show("routing/neither", tr(STR_L_TYPE_PROMPT));
+    pump(200);
 
-    // ---- a written word replaces KISS outright ----
-    //
-    // The whole point of the feature, driven through the real touch layer:
-    // main.c slices the draw by stroke, rebuilds a template from the first
-    // strokes and compares it to the stored one. None of this is reachable
-    // from a unit test, because unlock_kind lives in main.c and no test binary
-    // links it -- the same gap that let the routing fork survive.
+    // With a YubiKey set, the word needs the owner's key as well: without it
+    // the word opens the decoy, the same as KISS.
     {
-      // Teach it the word by the same route the enrolment screen uses: build a
-      // template from a real draw rather than hand-filling the struct, so the
-      // walk exercises gw_make on the panel's own decimated ink.
-      extern int sim_capture_word(gw_template_t *out);
-      lock_to_menu();
-      draw_cover_word();                 // the letters KISS, as any word would be
-      pump(4);
-      gw_template_t t;
-      if (sim_capture_word(&t) != 0 || gw_stored_set(&t) != 0) {
-        printf("FAIL: written word: could not teach the device a word\n");
+      kiss_duress_key_t rec;
+      uint8_t cred[32], hsalt[32], ans[32];
+      memset(cred, 7, sizeof cred); memset(hsalt, 8, sizeof hsalt);
+      memset(ans, 9, sizeof ans);
+      if (kiss_duress_key_make(&rec, cred, sizeof cred, hsalt, ans,
+                               "xpub-walk", kiss_trng_fill) != 0 ||
+          kiss_duress_key_set(WDK_ON, &rec) != 0) {
+        printf("FAIL: routing/yubikey: could not store a record\n");
         g_walk_fails++;
       }
-      pump(200);                        // let the collector's idle clear run
-
+      kiss_duress_key_seen(false);
       lock_to_menu();
       g_last_unlock_kind = -2;
-      draw_cover();                      // the same word, no mark after it
-      if (g_last_unlock_kind != WDR_DECOY) {
-        printf("FAIL: written word: the word alone routed %d, expected WDR_DECOY (%d)\n",
-               g_last_unlock_kind, WDR_DECOY);
-        g_walk_fails++;
-      }
-      must_not_show("written/word-alone", tr(STR_L_TYPE_PROMPT));
+      draw_owner_word();
+      WALK_ROUTE("routing/word-no-key", WDR_DECOY);
+      must_not_show("routing/word-no-key", tr(STR_L_TYPE_PROMPT));
 
+      kiss_duress_key_seen(true);
       lock_to_menu();
-      g_last_unlock_kind = -2;
-      draw_cover_underlined();           // the word plus one mark
-      if (g_last_unlock_kind != WDR_REAL) {
-        printf("FAIL: written word: word plus a mark routed %d, expected WDR_REAL (%d)\n",
-               g_last_unlock_kind, WDR_REAL);
-        g_walk_fails++;
-      }
-      type_pass9();
-      touch(725, 430); pump(3); release(); pump(25);
-      tap_str(STR_L_TAP_TO_OPEN, 3, 12);
-      pump(120);
-
-      // With a swipe chosen, the drawing obeys it exactly as KISS does: the
-      // wrong shape opens the spare, the chosen one asks for the passphrase.
-      kiss_duress_set(WDG_UNDERLINE);
-      lock_to_menu();
-      g_last_unlock_kind = -2;
-      draw_cover_slashed();
-      if (g_last_unlock_kind != WDR_DECOY) {
-        printf("FAIL: written word: the wrong swipe routed %d, expected WDR_DECOY (%d)\n",
-               g_last_unlock_kind, WDR_DECOY);
-        g_walk_fails++;
-      }
-      must_not_show("written/wrong-swipe", tr(STR_L_TYPE_PROMPT));
-      lock_to_menu();
-      g_last_unlock_kind = -2;
-      draw_cover_underlined();
-      if (g_last_unlock_kind != WDR_REAL) {
-        printf("FAIL: written word: the chosen swipe routed %d, expected WDR_REAL (%d)\n",
-               g_last_unlock_kind, WDR_REAL);
-        g_walk_fails++;
-      }
-      type_pass9();
-      touch(725, 430); pump(3); release(); pump(25);
-      tap_str(STR_L_TAP_TO_OPEN, 3, 12);
-      pump(120);
-      kiss_duress_set(WDG_NONE);
-      // One frame more, so the rest of the walk keeps its phase against the
-      // input poll, which comes round every three frames. Without it every
-      // later press photographed mid fade (sim_recv_held, the sign row held
-      // and pressed) lands on another shade of the wash and the contrast gate
-      // counts each shade as a new pairing.
-      pump(1);
-
-      // A FAILED attempt must not poison the next one. Every case above is
-      // preceded by lock_to_menu() and a long pump, so the walk had only ever
-      // asked this feature one clean question at a time -- and on the bench
-      // the second attempt was the one that mattered. main.c keeps the ink
-      // until the panel has been quiet for 3s, and matches the word against
-      // the FIRST stored.strokes strokes of whatever it is holding, so a
-      // completed wrong draw left every later try measuring somebody else's
-      // ink. The heuristic that catches an abandoned KISS is off whenever a
-      // word is stored. Six junk strokes, 640ms, then the word.
-      lock_to_menu();
-      mark_line(); mark_slash(); mark_line(); mark_slash(); mark_line(); mark_slash();
-      pump(40);
       g_last_unlock_kind = -2;
       draw_cover();
-      if (g_last_unlock_kind != WDR_DECOY) {
-        printf("FAIL: written word: a retry after a failed draw routed %d, "
-               "expected WDR_DECOY (%d)\n", g_last_unlock_kind, WDR_DECOY);
-        g_walk_fails++;
-      }
+      WALK_ROUTE("routing/kiss-with-key", WDR_DECOY);
 
-      // And the sentence the feature exists to make true: with a word stored,
-      // a DIFFERENT draw opens nothing at all. Two plain strokes here, nothing
-      // like the stored shape and nowhere near its stroke count.
       lock_to_menu();
       g_last_unlock_kind = -2;
-      mark_line(); mark_slash();
-      pump(40);
-      if (g_last_unlock_kind != -2) {
-        printf("FAIL: written word: a wrong draw routed %d\n", g_last_unlock_kind);
-        g_walk_fails++;
-      }
-      must_not_show("written/wrong-word", tr(STR_L_TYPE_PROMPT));
-
-      // Put it back, and hand the walk the session it expects.
-      gw_stored_set(NULL);
-      pump(200);
-      draw_cover_underlined();
-      type_pass9();
-      touch(725, 430); pump(3); release(); pump(25);
-      tap_str(STR_L_TAP_TO_OPEN, 3, 12);
-      pump(120);
-      printf("ok: a written word replaces KISS, and a wrong draw opens nothing\n");
+      draw_owner_word();
+      WALK_ROUTE("routing/word-with-key", WDR_REAL);
+      WALK_FINISH_LOGIN();
+      kiss_duress_key_seen(false);
+      (void)kiss_duress_key_set(WDK_OFF, NULL);
     }
+    // One frame more, so the rest of the walk keeps its phase against the
+    // input poll, which comes round every three frames. Without it every
+    // later press photographed mid fade lands on another shade of the wash
+    // and the contrast gate counts each shade as a new pairing.
+    pump(1);
+    printf("ok: KISS opens the decoy, the owner's word the keyboard\n");
 
     // ---- two taps, and only where the coins are not real --------------------
     //
@@ -3754,7 +3701,7 @@ int main(void) {
       touch(682, 57); pump(3); release(); pump(120);
 
       // Hand the walk back the session the rest of it expects.
-      draw_cover_underlined();
+      draw_owner_word();
       type_pass9();
       touch(725, 430); pump(3); release(); pump(25);
       tap_str(STR_L_TAP_TO_OPEN, 3, 12);
@@ -3762,9 +3709,6 @@ int main(void) {
       printf("ok: two taps open a testnet signer and nothing on mainnet\n");
     }
 
-    // Identical expectations for both configurations is the whole test: if
-    // either arm ever needs a different one, the fork is back.
-    printf("ok: unlock routing identical with and without a stroke configured\n");
 
     // ---- the RECOVER screen vs the lock, with a live session under it ----
     //
@@ -3848,7 +3792,7 @@ int main(void) {
     {
       lock_to_menu();
       pump(200);
-      draw_cover_underlined();
+      draw_owner_word();
       type_pass9();                                   // the wallet's passphrase
       touch(725, 430); pump(3); release(); pump(25);  // OK -> fingerprint
       pump(8200);                                     // 131s; nobody confirms
@@ -3862,58 +3806,44 @@ int main(void) {
              "fingerprint screen\n");
     }
 
-    // ---- a word with MORE strokes than the budget, end to end ----
+    // ---- the stroke budget, end to end ----
     //
-    // sim/test_gword.c pins this at the template layer; this is the version
-    // that drives both halves through their own real code, which is the only
-    // way the drift was ever going to show. Enrolment folded every stroke past
-    // its twelfth INTO the twelfth and unlock kept the boundary, so the owner
-    // wrote their word twice, confirmed it, held to save, and owned a signer
-    // that had stopped answering to them. Both collectors take their limits
-    // from kiss_gword.h now and the excess is dropped rather than folded.
+    // The cover reads the word as its last stored.strokes strokes, all of
+    // them, so a word longer than the template holds could be written twice
+    // and saved and then never open anything. The word screen refuses it
+    // instead, and a word of exactly the budget enrols and opens.
     //
-    // Twelve strokes are stored and thirteen are drawn, so main.c reads the
-    // extra one as the mark that picks the wallet -- hence WDR_REAL and the
-    // login below. What was broken is that it routed NOWHERE.
-    //
-    // Inside this block on purpose, for the reason its own header gives: this
-    // is the last point in the walk where the home is genuinely open, and
-    // lock_to_menu is a no-op anywhere after it.
+    // Inside this block on purpose: this is the last point in the walk where
+    // the home is genuinely open, and lock_to_menu is a no-op after it.
     {
-      gw_stored_set(NULL);                            // no BACK TO KISS action
       pump(20);
       kiss_word_ui_open(lv_screen_active(), NULL);
       pump(20);
       draw_thirteen_strokes();
+      tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> refused, stays here
+      must_show("gword/too-long", tr(STR_WI_REF_LONG));
+      save("/tmp/sim_gword_toolong.ppm");
+      draw_twelve_strokes();
       tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> once more
-      draw_thirteen_strokes();
+      draw_twelve_strokes();
       tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> the stop screen
-      slide_fire(STR_GD_WORD_HOLD);      // SLIDE TO CHANGE -> saved
-      save("/tmp/sim_gword_manystroke.ppm");          // YOUR LETTERS ARE SET
+      slide_fire(STR_WI_HOLD);           // SLIDE TO SAVE -> saved
+      save("/tmp/sim_gword_manystroke.ppm");          // YOUR WORD IS SET
       tap_str(STR_C_OK, 3, 8);   // OK -> back to the home
-      if (!gw_stored_any()) {
-        printf("FAIL: a thirteen stroke word did not enrol\n");
-        g_walk_fails++;
-      }
 
       lock_to_menu();
       g_last_unlock_kind = -2;
-      draw_thirteen_strokes();
-      pump(40);
+      draw_twelve_strokes();
+      pump(90);
       if (g_last_unlock_kind != WDR_REAL) {
-        printf("FAIL: a thirteen stroke word enrolled and then routed %d, "
+        printf("FAIL: a twelve stroke word enrolled and then routed %d, "
                "expected WDR_REAL (%d)\n", g_last_unlock_kind, WDR_REAL);
         g_walk_fails++;
       }
-
-      // Finish the login it just asked for, so the walk gets its home back.
-      type_pass9();
-      touch(725, 430); pump(3); release(); pump(25);
-      tap_str(STR_L_TAP_TO_OPEN, 3, 12);
-      pump(120);
-      gw_stored_set(NULL);
+      WALK_FINISH_LOGIN();
+      owner_word_store();
       pump(200);
-      printf("ok: a word past the stroke budget enrols and still opens it\n");
+      printf("ok: a word past the stroke budget is refused, one at it opens\n");
     }
 
     // Identical expectations for both configurations is the whole test: if
@@ -5857,13 +5787,13 @@ int main(void) {
   // the page with the most tabs.
   for (int i = 0; i <= 8; i++) { touch(500 - i * 14, 250); pump(3); }
   release(); pump(50);
-  must_show("settings/swipe to security", tr(STR_I_ROW_WAYSIN));
+  must_show("settings/swipe to security", tr(STR_WI_ROW));
   save("/tmp/sim_settings_swipe.ppm");
   for (int i = 0; i <= 8; i++) { touch(300 + i * 14, 250); pump(3); }
   release(); pump(50);
   must_show("settings/swipe back to signer", tr(STR_G_TESTNET_NOTE));
   set_tab(SET_SECURITY);
-  save("/tmp/sim_settings_security.ppm");           // duress unset: amber row + dot
+  save("/tmp/sim_settings_security.ppm");           // WAYS IN: no value, lamp or dot
   set_tab(SET_BACKUP);
   save("/tmp/sim_settings_backup.ppm");             // paper unchecked, storage on plain flash
   set_tab(SET_DEVICE);
@@ -5907,13 +5837,12 @@ int main(void) {
   // with no stop is a control with no opinion attached. Tapped from NO UNDO,
   // which is as far from BACKUP as the strip goes.
   touch_at(SX(150), WT_ACTION_Y + SY(26)); pump(3); release(); pump(50);
-  save("/tmp/sim_settings_attn.ppm");               // -> SECURITY, the leftmost mark
-  // The LEFTMOST lit dot, not BACKUP. The chip used to jump to BACKUP always,
-  // on the strength of a comment saying both counted conditions lived there --
-  // which stopped being true when duress joined the count, and a chip that
-  // jumps past a lit dot is worse than one that does not move.
+  save("/tmp/sim_settings_attn.ppm");               // -> BACKUP, the leftmost mark
+  // The LEFTMOST lit dot. SECURITY never carries one now: the way in is not
+  // counted, because a mark that read whether a word is stored would tell
+  // whoever holds the decoy that a real signer exists.
   must_show("the attention chip lands on the leftmost flagged group",
-            tr(STR_I_ROW_WAYSIN));
+            tr(STR_I_ROW_WORDS));
   // And tapped AGAIN, already on the group it points at: nothing arrives, the
   // cautions are simply pointed at where they stand. Captured raw rather than
   // saved, because the frame that proves it is mid pulse and a settled one is
@@ -6771,7 +6700,7 @@ int main(void) {
   // Back in, the way an owner comes back: the cover word, the passphrase.
   touch(6, 470); pump(2); release(); pump(6);
   pump(200);
-  draw_cover_underlined();
+  draw_owner_word();
   // The ordinary login, with the QR that was just being made: scanned, and
   // left. The two minute wipe takes the envelope; the caption must go with
   // it, or whoever comes back types the QR's password where a passphrase is
@@ -6843,7 +6772,7 @@ int main(void) {
   }
   touch(6, 470); pump(2); release(); pump(6);
   pump(200);
-  draw_cover_underlined();
+  draw_owner_word();
   type_pass9();
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
   tap_str(STR_L_TAP_TO_OPEN, 3, 12);                // TAP TO OPEN -> home
@@ -6883,7 +6812,7 @@ int main(void) {
   }
   touch(6, 470); pump(2); release(); pump(6);
   pump(200);
-  draw_cover_underlined();
+  draw_owner_word();
   type_pass9();
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
   tap_str(STR_L_TAP_TO_OPEN, 3, 12);                // TAP TO OPEN -> home
@@ -6927,7 +6856,7 @@ int main(void) {
   }
   touch(6, 470); pump(2); release(); pump(6);
   pump(200);
-  draw_cover_underlined();
+  draw_owner_word();
   type_pass9();
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
   tap_str(STR_L_TAP_TO_OPEN, 3, 12);                // TAP TO OPEN -> home
@@ -6970,7 +6899,7 @@ int main(void) {
   }
   touch(6, 470); pump(2); release(); pump(6);
   pump(200);
-  draw_cover_underlined();
+  draw_owner_word();
   type_pass9();
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
   tap_str(STR_L_TAP_TO_OPEN, 3, 12);                // TAP TO OPEN -> home
@@ -7611,11 +7540,15 @@ int main(void) {
   touch(46, 278); pump(3); release(); pump(3);      // retype the wiped 'a'
   touch(725, 430); pump(3); release(); pump(25);    // exact match -> verified warning
   must_show_exact("setup/restore-backup-verified", tr(STR_L_BACKUP_VERIFIED));
-  tap_str(STR_C_I_UNDERSTAND, 3, 30);               // restored setup ends at home
+  tap_str(STR_C_I_UNDERSTAND, 3, 30);               // restored: straight to the word
+  // Restoring skips the teaching: the owner has a wallet already. But a
+  // passphrase was set, so the word is written, or nothing on the cover
+  // would reach it.
   if (kiss_duress_ui_active()) {
-    printf("FAIL: setup/restore opened the duress wizard after acceptance\n");
+    printf("FAIL: setup/restore opened the teaching screens\n");
     g_walk_fails++;
   }
+  write_word_setup("setup/restore-word");
   must_show("setup/restore-home", tr(STR_H_TILE_SIGN));
 
   // The rest of this step owns the new-seed screens. Reset like the real erase
@@ -8133,94 +8066,35 @@ int main(void) {
   // right corner now, which is where I UNDERSTAND is, so the same dead tap
   // became a live one and skipped the screen this frame exists to photograph.
   save("/tmp/sim_setup_verified.ppm");              // green full-backup state, at last
-  tap_str(STR_C_I_UNDERSTAND, 3, 30);    // I UNDERSTAND -> the stroke chooser
+  tap_str(STR_C_I_UNDERSTAND, 3, 30);    // I UNDERSTAND -> the two signers
 
   // The LAST step of setup: the two-signer idea and its rule
-  // (kiss_duress_ui.c). Plain KISS opens the spare and always will; one
-  // extra swipe -- any swipe -- asks for the passphrase that opens the real
-  // signer. Nothing is configured here any more; the wizard teaches.
+  // (kiss_duress_ui.c). KISS opens the decoy; the owner's own word opens the
+  // real signer. Taught on a new seed only, and nothing here can be skipped.
   save("/tmp/sim_duress_intro.ppm");                // two ways in
-  tap_str(STR_GD_SET_UP_SPARE, 3, 40);    // -> fund the spare
+  tap_str(STR_GD_SET_UP_SPARE, 3, 40);    // -> fund the decoy
   save("/tmp/sim_duress_fund.ppm");                 // why the decoy needs coins in it
   tap_str(STR_GD_SET_UP_REAL, 3, 40);    // -> confirm the model
-  // The last screen before anything is stored. Both signers are the same seed
-  // words and the passphrase is the only thing between them; an owner who has
-  // not understood that funds the wrong one.
+  // Both signers are the same seed words and the passphrase is the only
+  // thing between them; an owner who has not understood that funds the
+  // wrong one.
   save("/tmp/sim_duress_ack.ppm");
   must_show("duress/ack", tr(STR_L_WARN_T));
-  tap_str(STR_C_I_UNDERSTAND, 3, 40);    // -> pick your swipe
-  // The picker is BACK, and it decides something now: kiss_duress_route
-  // compares the drawn stroke with the stored one, so a wrong swipe opens the
-  // spare. It was deleted when the stored value routed nothing.
-  save("/tmp/sim_duress_pick.ppm");                 // six shapes, two rows
-  must_show("duress/pick", tr(STR_GD_PICK_REAL_T));
-  tap_str(STR_GD_UNDERLINE, 3, 40);      // -> rehearse it
-  save("/tmp/sim_duress_draw.ppm");                 // the printed word, waiting
-  must_show("duress/draw", tr(STR_GD_DRAW_T));
-
-  // Rehearse the underline TWICE, because one clean stroke stores nothing.
-  // Coordinates are read off the printed word rather than guessed: classify
-  // measures the stroke against that box, so a card that moves must move the
-  // rehearsal with it. Below by0 + 0.75H is what makes it an underline rather
-  // than a strike (kiss_duress.c).
-  {
-    lv_obj_t *lbl = find_word_label(lv_screen_active());
-    if (!lbl) { printf("FAIL: duress/draw: no printed word to draw on\n"); g_walk_fails++; }
-    lv_area_t b = { SX(250), SY(150), SX(550), SY(246) };
-    if (lbl) lv_obj_get_coords(lv_obj_get_parent(lbl), &b);
-    const int uy = b.y2 - 4;                 // just under the word: underline
-    for (int rep = 0; rep < 2; rep++) {
-      for (int x = b.x1 + SX(10); x <= b.x2 - SX(10); x += SX(40)) {
-        touch_at(x, uy); pump(3);            // 3 frames/point: the indev reads ~30ms
-        // Mid-stroke, finger still down. The only frame that can show the ink
-        // AT ALL -- every other save here happens after a release, by which
-        // point rehearse_reset has hidden it. It is also the only frame that
-        // can show the ink in the WRONG PLACE: the line was parented to the
-        // canvas at y=110 while being fed absolute touch points, so every
-        // stroke drew 110px below the finger and no gate could see it.
-        // A window one step wide, so exactly one point of the stroke lands
-        // in it whatever the step is. It was 80 to 120 on every board, which
-        // held one point at the 4.3in's step of 40, the 7in's 51 and the
-        // 3.5in's 24, and none at the 5in's 64 (16, 80, 144), so the frame
-        // was never written there and the taps gate stopped.
-        if (rep == 0 && x > b.x1 + 80 && x <= b.x1 + 80 + SX(40))
-          save("/tmp/sim_duress_draw_ink.ppm");
-      }
-      release(); pump(8);                    // 8 after a lift, or the next press folds in
-      if (rep == 0) {
-        // One clean stroke in: the screen says why there is a second. Nothing
-        // is stored yet, and this is the only frame that shows that state.
-        save("/tmp/sim_duress_draw_again.ppm");
-        must_show("duress/draw-again", tr(STR_GD_DRAW_AGAIN_S));
-        if (kiss_duress_real() != WDG_NONE) {
-          printf("FAIL: duress/draw: one stroke stored a swipe\n");
-          g_walk_fails++;
-        }
-      }
-    }
-  }
-  save("/tmp/sim_duress_done.ppm");                 // drawing -> spare, +swipe -> real
-  must_show("duress/rule", tr(STR_GD_DONE_T));
-  // The drawing has to be OFFERED here, not merely reachable. Its only caller
-  // in the shipped firmware was a Settings pill, so an owner setting up a spare
-  // was never told the four letters in the diagram above can be replaced.
-  must_show("duress/drawing offered", tr(STR_GD_WORD_PILL));
-  // Landing on the rule screen only proves the rehearsal let us leave. What
-  // matters is that the stroke it rehearsed is the stroke the unlock will now
-  // compare against -- the exact link whose absence made the old picker
-  // theatre, and a screenshot cannot see it.
-  if (kiss_duress_real() != WDG_UNDERLINE) {
-    printf("FAIL: duress/pick: rehearsed UNDERLINE, stored %d\n",
-           kiss_duress_real());
+  tap_str(STR_C_I_UNDERSTAND, 3, 40);    // -> write your word
+  pump(20);
+  save("/tmp/sim_word_setup.ppm");                  // YOUR WORD, no CANCEL
+  // A first writing that reads as KISS is refused: the cover could never
+  // tell it from the decoy's word.
+  draw_cover_word();
+  pump(8);
+  tap_str(STR_GD_WORD_DONE, 3, 8);
+  must_show("word/refuses KISS", tr(STR_WI_REF_KISS));
+  save("/tmp/sim_word_refuse_kiss.ppm");
+  if (gw_stored_any()) {
+    printf("FAIL: word/a refused KISS stored something\n");
     g_walk_fails++;
   }
-  if (kiss_duress_route(true, WDG_UNDERLINE) != WDR_REAL ||
-      kiss_duress_route(true, WDG_CIRCLE)    != WDR_DECOY ||
-      kiss_duress_route(true, WDG_NONE)      != WDR_DECOY) {
-    printf("FAIL: duress/pick: the stored swipe does not route\n");
-    g_walk_fails++;
-  }
-  tap_str(STR_C_DONE, 3, 140);   // DONE -> home settles
+  write_word_setup("setup/new-word");
   save("/tmp/sim_setup_home.ppm");
 
   // step 8: idle auto-lock — KISS_AUTOLOCK_MS untouched on the home must
@@ -8374,43 +8248,20 @@ int main(void) {
   save("/tmp/sim_decoy_home.ppm");                  // decoy home, reached with no login
 
   // Settings in a DECOY session shows exactly the page every other session
-  // shows, DURESS ROW INCLUDED. This comment used to claim the opposite, and
-  // the code stopped agreeing with it a long time before the frame did: a row
-  // that appears for only one of the two signers is the tell, so its ABSENCE
-  // was the confession an attacker could read. Nothing forks on
-  // kiss_duress_real() any more, so there is nothing left for its presence to
-  // corroborate either. The frame is what proves the two pages match.
+  // shows, WAYS IN ROW INCLUDED: a row that appears for only one of the two
+  // signers is the tell. The frame is what proves the two pages match.
   touch(670, 240); pump(3); release(); pump(20);    // SETTINGS tile
   set_tab(SET_SECURITY);
   save("/tmp/sim_decoy_settings.ppm");              // the same SECURITY group
-  must_show("decoy/duress row present", tr(STR_I_ROW_WAYSIN));
+  must_show("decoy/duress row present", tr(STR_WI_ROW));
   tap_str(STR_C_BACK, 3, 20);    // BACK
   touch(44, 44); pump(3); release(); pump(20);     // KISS logo -> lock, back to the game
 
-  // KISS **plus the configured stroke** must reach the PASSPHRASE login, not the
-  // spare. This is the case that shipped broken and that nothing here covered:
-  // detect_cover_word fired on the LIFT OF THE LAST S, so the decoy opened before the
-  // modifier could be drawn and the owner's stroke was unreachable. The chooser
-  // screens never caught it because they capture strokes themselves rather than
-  // going through the game's recognizer.
-  for (int i = 0; i <= 9; i++) { touch(140, 120 + i * 20); pump(1); } release(); pump(2);
-  for (int i = 0; i <= 6; i++) { touch(140 + i * 15, 210 - i * 13); pump(1); } release(); pump(2);
-  for (int i = 0; i <= 6; i++) { touch(140 + i * 15, 210 + i * 15); pump(1); } release(); pump(2);
-  for (int i = 0; i <= 8; i++) { touch(285, 130 + i * 21); pump(1); } release(); pump(2);
-  touch(420, 140); pump(1); touch(360, 152); pump(1); touch(345, 188); pump(1); touch(400, 212); pump(1);
-  touch(422, 250); pump(1); touch(362, 286); pump(1); touch(342, 272); pump(1); release(); pump(2);
-  touch(540, 140); pump(1); touch(480, 152); pump(1); touch(465, 188); pump(1); touch(520, 212); pump(1);
-  touch(542, 250); pump(1); touch(482, 286); pump(1); touch(462, 272); pump(1); release(); pump(3);
-  // the UNDERLINE the wizard configured, under the word, well inside the
-  // COVER_OPEN_DELAY_MS the word waits out before settling for the spare
-  for (int i = 0; i <= 30; i++) { touch(152 + i * 13, 336); pump(1); }
-  // 45 frames, not 20. The owner's door no longer opens on the lift of the
-  // modifier stroke: main.c holds it for COVER_OPEN_DELAY_MS so it cannot be
-  // told apart from the decoy by how fast the screen arrives. 20 frames is
-  // 320ms, which is inside that wait, so this shot used to catch the menu and
-  // every step after it shifted by one. That surfaces as dozens of overlap
-  // findings on later screens rather than as a failure here, so keep the slack.
-  release(); pump(45);
+  // The owner's own word must reach the PASSPHRASE login, not the decoy. The
+  // door waits out the pause after the lift (COVER_OPEN_DELAY_MS), so the
+  // pump after the draw leaves room for it.
+  draw_owner_word();
+  pump(45);
   save("/tmp/sim_real_login.ppm");                  // passphrase keyboard, NOT a wallet home
   type_pass9();                                     // the wallet's passphrase
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
@@ -8498,23 +8349,14 @@ int main(void) {
   s_sim_trng = true;
 
   set_tab(SET_SECURITY);
-  def_row(3, 0);                                    // Duress -> the two ways in
-  save("/tmp/sim_settings_duress.ppm");             // chips + the rule, in words
-  // The chip states the RULE, not a chosen mark. Twenty locales still said
-  // "YOUR STROKE" here long after the picker was deleted, which is exactly
-  // what an owner reads as "a swipe I must have set somewhere".
-  must_show("waysin/rule", tr(STR_GD_PICK_REAL_T));
-  // The path no walk stop had ever taken: this action is the only route from
-  // Settings into the duress wizard, and on a session with no passphrase it is
-  // the only route to CREATE PASSPHRASE. It survived being mislabelled for
-  // exactly that reason.
-  tap_str(STR_GD_SET_BTN, 3, 20);      // HOW IT WORKS -> the wizard
-  save("/tmp/sim_waysin_how.ppm");                  // the rule, at length
-  must_show("waysin/how", tr(STR_GD_PICK_REAL_T));  // the same rule, same words
-  tap_str(STR_GD_SKIP, 3, 20);         // NOT NOW -> Settings
-  set_tab(SET_SECURITY);
-  def_row(3, 0);                                    // Duress -> the two ways in
-  tap_str(STR_GD_WORD_PILL, 3, 8);     // open custom letters
+  def_row(3, 0);                                    // WAYS IN -> its page
+  save("/tmp/sim_settings_duress.ppm");             // YOUR WORD, PASSPHRASE, two actions
+  // The page says what the word does and nothing about which signer is which:
+  // it is the same page in the decoy, and the decoy never explains itself.
+  must_show("waysin/word", tr(STR_WI_WORD_T));
+  must_show("waysin/new word", tr(STR_WI_NEW_WORD));
+  must_show("waysin/new pass", tr(STR_WI_NEW_PASS));
+  tap_str(STR_WI_NEW_WORD, 3, 8);      // WRITE A NEW WORD
   save("/tmp/sim_gword_write.ppm");                 // blank field, no printed word
   draw_own_letters();
   // The ink itself, mid-enrolment and before DONE clears it. The strokes now
@@ -8528,18 +8370,25 @@ int main(void) {
   draw_own_letters();
   tap_str(STR_GD_WORD_DONE, 3, 8);     // DONE -> the stop screen
   save("/tmp/sim_gword_confirm.ppm");               // KISS WILL STOP WORKING
-  slide_fire(STR_GD_WORD_HOLD);        // SLIDE TO CHANGE (422..752)
-  save("/tmp/sim_gword_done.ppm");                  // the two ways in, redrawn
+  slide_fire(STR_WI_HOLD);             // SLIDE TO SAVE
+  save("/tmp/sim_gword_done.ppm");                  // YOUR WORD IS SET
+  must_show("waysin/done", tr(STR_WI_DONE_T));
   tap_str(STR_C_OK, 3, 8);     // OK (552..752) -> Settings
   set_tab(SET_SECURITY);
-  def_row(3, 0);                                    // Duress again
-  save("/tmp/sim_settings_duress_set.ppm");         // the chip now reads LETTERS
-  // Put KISS back before anything else in this walk draws it. gw_stored_set
-  // is what BACK TO KISS calls, and leaving the owner's letters in place here
-  // would make every later gesture in the walk stop working -- silently, on a
-  // screen that still looks right.
-  tap_str(STR_GD_WORD_PILL, 3, 8);     // open custom letters
-  tap_str(STR_GD_WORD_BACK_T, 3, 8);     // BACK TO KISS (210..470)
+  def_row(3, 0);                                    // WAYS IN again
+  save("/tmp/sim_settings_duress_set.ppm");         // the same page: nothing reads the word
+  must_show("waysin/same page", tr(STR_WI_NEW_WORD));
+  // NEW PASSPHRASE: the only route from Settings to the passphrase entry on
+  // this page. Opened and left at once; the login screens are walked above.
+  tap_str(STR_WI_NEW_PASS, 3, 20);
+  save("/tmp/sim_waysin_newpass.ppm");              // the passphrase intro
+  must_show("waysin/new pass opens", tr(STR_L_PP_TYPE_IT));
+  tap_str(STR_L_PP_TYPE_IT, 3, 10);                 // intro -> the keyboard
+  touch(200, 430); pump(3); release(); pump(20);    // CANCEL -> back to Settings
+  if (!kiss_settings_active()) {
+    printf("FAIL: waysin/new pass: CANCEL did not return to Settings\n");
+    g_walk_fails++;
+  }
   // The NO UNDO tab: one card, its reason at length, and one button. This tap
   // was a coordinate in the old right column and it has been wrong twice --
   // once at 356, which landed on the full width duress row and walked every
@@ -8863,14 +8712,18 @@ int main(void) {
   tap_str(STR_C_TRY_AGAIN, 3, 12);                   // hot-plug retry -> login
   save("/tmp/sim_sd_reinserted_login.ppm");
 
-  // The one duress screen the walk above cannot reach. ST_NOPASS only appears
-  // when WAYS IN is opened on a wallet with no passphrase, and every wallet
-  // this walk builds has one, so the screen was rebuilt in this tree with no
-  // gate looking at it. Opened directly here, as the last stop: it is a leaf
-  // with nothing after it, so it needs no way back and disturbs no state.
-  kiss_duress_ui_open_nopass(lv_screen_active(), NULL);
+  // The one time notice after an update from a build with the swipe. It only
+  // appears on the first boot of this build, which no walk passes through, so
+  // it is opened directly here: a leaf with OK and nothing after it.
+  kiss_duress_ui_open_notice(lv_screen_active(), NULL);
   pump(40);
-  save("/tmp/sim_duress_nopass.ppm");               // NOTHING TO HIDE BEHIND
+  save("/tmp/sim_waysin_notice.ppm");               // THE WAY IN CHANGED
+  must_show("waysin/notice", tr(STR_WI_NOTE_T));
+  tap_str(STR_C_OK, 3, 20);
+  if (kiss_duress_ui_active()) {
+    printf("FAIL: waysin/notice: OK did not close the notice\n");
+    g_walk_fails++;
+  }
 
   // The commit that could not finish. A KEEP wallet was replacing another and
   // the replacement may have taken it, so the staged words in RAM are the last
@@ -8961,13 +8814,10 @@ int main(void) {
     tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> once more
     draw_own_letters();
     tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> the stop screen
-    slide_fire(STR_GD_WORD_HOLD);      // SLIDE TO CHANGE
-    save("/tmp/sim_gword_done_nopass.ppm");         // PASSPHRASE -> NOT SET, no SPARE
+    slide_fire(STR_WI_HOLD);           // SLIDE TO SAVE
+    save("/tmp/sim_gword_done_nopass.ppm");         // the same done screen as the real signer
+    must_show("decoy/word done", tr(STR_WI_DONE_T));
     tap_str(STR_C_OK, 3, 8);   // OK
-    // Put KISS back and drop the session, for the reason the walk restores it
-    // after the passphrase run: letters left stored here would silently break
-    // every gesture drawn after this point.
-    (void)gw_stored_set(NULL);
     kiss_session_close();
   }
 
@@ -8980,6 +8830,7 @@ int main(void) {
   // Needs the seam: real NVS cannot be told to refuse a write, and a screen the
   // walk cannot reach is a screen no locale was ever measured in.
   {
+    (void)gw_stored_set(NULL);         // so a word left behind is this run's
     gw_test_fail_next_set();
     kiss_word_ui_open(lv_screen_active(), NULL);
     pump(20);
@@ -8987,7 +8838,7 @@ int main(void) {
     tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> once more
     draw_own_letters();
     tap_str(STR_GD_WORD_DONE, 3, 8);   // DONE -> the stop screen
-    slide_fire(STR_GD_WORD_HOLD);      // SLIDE -> the write fails
+    slide_fire(STR_WI_HOLD);           // SLIDE -> the write fails
     save("/tmp/sim_gword_failed.ppm");              // THAT WAS NOT IT, nothing saved
     tap_str(STR_C_OK, 3, 8);   // OK
     if (gw_stored_any()) {
@@ -8998,18 +8849,6 @@ int main(void) {
   }
 
 
-  // ST_INTRO again, and NOT the one the setup walk photographed. Reached from
-  // Settings on a wallet that already has a stroke, this screen grows a THIRD
-  // action -- TURN THIS OFF, the only way back to plain behaviour -- and the
-  // setup walk can never show it, because during setup there is nothing to
-  // turn off yet. That is the whole reason the row overlapped by 8px for as
-  // long as it did: no stop had ever contained all three actions at once.
-  //
-  // A leaf, like the nopass stop above it: opened directly, nothing after it.
-  (void)kiss_duress_set(WDG_UNDERLINE);
-  kiss_duress_ui_open(lv_screen_active(), NULL);
-  pump(40);
-  save("/tmp/sim_duress_intro_set.ppm");            // three actions, one TALL row
 
 #if KISS_YUBIKEY_PORT
   // The YUBIKEY screens, leaves opened directly like the stops above: the
@@ -9026,10 +8865,7 @@ int main(void) {
     must_show("yk/plug", tr(STR_YK_PLUG_S));
     kiss_ykwatch_sim_set(YW_DONE, 0);               // a key, none set yet
     pump(40);
-    save("/tmp/sim_yk_mode.ppm");
-    must_show("yk/mode", tr(STR_YK_MODE_ALONE));
-    tap_str(STR_YK_MODE_ALONE, 3, 40);
-    save("/tmp/sim_yk_tap.ppm");                    // tap it, twice
+    save("/tmp/sim_yk_tap.ppm");                    // none set: straight to tap it, twice
     must_show("yk/tap", tr(STR_YK_TAP_T));
     kiss_ykwatch_sim_set(YW_DONE, 1);
     pump(40);
@@ -9048,7 +8884,7 @@ int main(void) {
     (void)kiss_session_xpub(xpub, sizeof xpub);
     if (kiss_duress_key_make(&rec, cred, sizeof cred, hsalt, ans, xpub,
                              kiss_trng_fill) != 0 ||
-        kiss_duress_key_set(WDK_ALONE, &rec) != 0) {
+        kiss_duress_key_set(WDK_ON, &rec) != 0) {
       printf("FAIL: yk: could not store a test record\n");
       g_walk_fails++;
     }

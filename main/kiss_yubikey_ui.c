@@ -7,14 +7,12 @@
 #include "i18n.h"
 #include "kiss_crypto.h"
 #include "kiss_duress.h"
-#include "kiss_duress_ui.h"
 #include "kiss_theme.h"
 #include "kiss_ui.h"
 #include "kiss_wipe.h"
 #include "kiss_ykwatch.h"
 
-enum { YS_PLUG, YS_MODE, YS_TAP, YS_SET, YS_YOURS, YS_NOT_YOURS, YS_FAIL,
-       YS_OFFING };
+enum { YS_PLUG, YS_TAP, YS_SET, YS_YOURS, YS_NOT_YOURS, YS_FAIL, YS_OFFING };
 
 static lv_obj_t *s_scr, *s_parent;
 static void (*s_done)(void);
@@ -24,6 +22,7 @@ static int s_fail;               // YW_E_* on YS_FAIL
 static int s_step = -1;          // the screen whose step the poll is waiting on
 
 static void build(int st);
+static void enrol(void);
 
 // The same deferral kiss_duress_ui.c uses, for the same reason: a screen
 // built inside the tap that asked for it receives that tap's release.
@@ -76,18 +75,6 @@ bool kiss_yubikey_ui_active(void) { return s_scr != NULL || s_pending >= 0; }
 static void exit_cb(lv_event_t *e) { (void)e; finish(); }
 static void again_cb(lv_event_t *e) { (void)e; show(YS_PLUG); }
 
-// The decoy has nothing a YubiKey could guard, and saying so is what an
-// owner with no passphrase sees too: the WAYS IN screen for exactly that.
-static void to_nopass(void)
-{
-    void (*done)(void) = s_done;
-    s_done = NULL;
-    s_pending = -1;
-    kiss_ykwatch_cancel();
-    close_all();
-    kiss_duress_ui_open_nopass(s_parent, done);
-}
-
 // ---- the passphrase backup ----
 
 static int backup_check(const char *pass, size_t len)
@@ -135,10 +122,14 @@ static void poll_cb(lv_timer_t *t)
     if (s_step == YS_OFFING) { finish(); return; }
     if (s_step == YS_TAP) { show(d == 1 ? YS_SET : YS_FAIL); return; }
     if (d == 1) { show(YS_YOURS); return; }
-    // Not the owner's key, or none is set. In the decoy both read as the
-    // decoy's own screen; in the real signer, no key set means set one up.
-    if (kiss_session_decoy()) { to_nopass(); return; }
-    show(kiss_duress_key_mode() == WDK_OFF ? YS_MODE : YS_NOT_YOURS);
+    // Not the owner's key, or none is set. In the decoy both read the same,
+    // so the screen does not say which; in the real signer, none set means
+    // set this one up.
+    if (!kiss_session_decoy() && kiss_duress_key_mode() == WDK_OFF) {
+        enrol();
+        return;
+    }
+    show(YS_NOT_YOURS);
 }
 
 static void poll_start(void)
@@ -147,7 +138,7 @@ static void poll_start(void)
     s_poll = lv_timer_create(poll_cb, 150, NULL);
 }
 
-static void enrol(int mode)
+static void enrol(void)
 {
     char xpub[128];
     if (kiss_session_xpub(xpub, sizeof xpub) != 0) {
@@ -155,17 +146,12 @@ static void enrol(int mode)
         show(YS_FAIL);
         return;
     }
-    kiss_ykwatch_enrol(xpub, mode);
+    kiss_ykwatch_enrol(xpub);
     kiss_wipe(xpub, sizeof xpub);
     show(YS_TAP);
 }
 
-static void mode_cb(lv_event_t *e)
-{
-    enrol((int)(intptr_t)lv_event_get_user_data(e));
-}
-
-static void replace_cb(lv_event_t *e) { (void)e; show(YS_MODE); }
+static void replace_cb(lv_event_t *e) { (void)e; enrol(); }
 
 static void off_cb(lv_event_t *e)
 {
@@ -192,6 +178,52 @@ static lv_obj_t *not_now(void)
                            WT_ACTION_Y, SX(140), true, exit_cb, NULL);
 }
 
+// The rule, drawn: the owner's word and this key together reach the
+// passphrase. The same on every screen and in both signers, so it says what
+// the key is for and nothing about which signer is open.
+static void rule_diagram(int y)
+{
+    lv_obj_t *col = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(col);
+    lv_obj_set_pos(col, SX(48), y);
+    lv_obj_set_width(col, SX(704));
+    lv_obj_set_height(col, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(col, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *row = wt_diagram_row(col);
+    wt_chip(row, tr(STR_WI_WORD_T), false);
+    wt_diagram_op(row, "+");
+    wt_chip(row, tr(STR_YK_ROW), false);
+    wt_diagram_op(row, LV_SYMBOL_RIGHT);
+    wt_chip(row, tr(STR_D_PASSPHRASE), true);
+}
+
+// Where the key lives and what to do without it, on every screen of the way
+// in: the two things an owner needs from here on.
+static const wt_fact_t *key_facts_rows(void)
+{
+    static wt_fact_t f[2];
+    f[0] = (wt_fact_t){ .cap = tr(STR_YK_F_KEEP_C), .val = tr(STR_YK_F_KEEP_V),
+                        .icon = WT_ICON_KEY };
+    f[1] = (wt_fact_t){ .cap = tr(STR_YK_F_LOST_C), .val = tr(STR_YK_F_LOST_V),
+                        .icon = WT_ICON_LOCK };
+    return f;
+}
+
+static void key_facts(int y) { wt_facts(s_scr, y, key_facts_rows(), 2); }
+
+// The facts against the bottom of the content, for a screen whose body runs
+// down to them. Returns where they start.
+static int key_facts_low(void)
+{
+    int y = WT_CONTENT_BOTTOM - WT_FACT_BAND_GAP -
+            wt_facts_height(key_facts_rows(), 2);
+    key_facts(y);
+    return y;
+}
+
 static void build(int st)
 {
     poll_stop();
@@ -202,29 +234,19 @@ static void build(int st)
         // The same screen every time, set or not, real signer or decoy.
         s_scr = wt_screen(s_parent, tr(STR_YK_ROW), tr(STR_YK_PLUG_S));
         wt_chrome_head(s_scr);
+        rule_diagram(SY(130));
+        key_facts(SY(200));
         wt_arrow_action(s_scr, tr(STR_YK_BACKUP_BTN), false, false, WT_ACT_X,
                         WT_ACTION_Y, SX(380), false, backup_cb, NULL);
         not_now();
         kiss_ykwatch_check();
         poll_start();
         break;
-    case YS_MODE: {
-        s_scr = wt_screen(s_parent, tr(STR_YK_MODE_T), tr(STR_YK_MODE_S));
-        wt_chrome_head(s_scr);
-        lv_obj_t *a = wt_word_action(s_scr, WT_ICON_ARR_R, tr(STR_YK_MODE_ALONE),
-                                     false, WT_INK, false, mode_cb,
-                                     (void *)(intptr_t)WDK_ALONE);
-        lv_obj_set_pos(a, SX(48), SY(150));
-        lv_obj_t *b = wt_word_action(s_scr, WT_ICON_ARR_R, tr(STR_YK_MODE_BOTH),
-                                     false, WT_INK, false, mode_cb,
-                                     (void *)(intptr_t)WDK_WITH_SWIPE);
-        lv_obj_set_pos(b, SX(48), SY(230));
-        not_now();
-        break;
-    }
     case YS_TAP:
         s_scr = wt_screen(s_parent, tr(STR_YK_TAP_T), tr(STR_YK_TAP_S));
         wt_chrome_head(s_scr);
+        rule_diagram(SY(130));
+        key_facts(SY(200));
         wt_arrow_action(s_scr, tr(STR_C_CANCEL), true, false, WT_BACK_X,
                         WT_ACTION_Y, SX(140), true, exit_cb, NULL);
         poll_start();
@@ -232,14 +254,16 @@ static void build(int st)
     case YS_SET:
         s_scr = wt_screen(s_parent, tr(STR_YK_SET_T), NULL);
         wt_chrome_head(s_scr);
-        wt_body_para(s_scr, tr(STR_YK_SET_B), SY(120));
+        wt_body_para_to(s_scr, tr(STR_YK_SET2_B), SY(100),
+                        key_facts_low() - SY(10));
         wt_arrow_action(s_scr, tr(STR_C_DONE), false, true, WT_BACK_X,
                         WT_ACTION_Y, SX(140), true, exit_cb, NULL);
         break;
     case YS_YOURS: {
-        s_scr = wt_screen(s_parent, tr(STR_YK_YOURS_T), NULL);
+        s_scr = wt_screen(s_parent, tr(STR_YK_YOURS_T), tr(STR_YK_YOURS_B));
         wt_chrome_head(s_scr);
-        wt_body_para(s_scr, tr(STR_YK_YOURS_B), SY(120));
+        rule_diagram(SY(130));
+        key_facts(SY(200));
         // A new key is bound to the real signer's keys, which only the real
         // signer has open: no REPLACE in the decoy.
         if (!kiss_session_decoy())
@@ -258,7 +282,8 @@ static void build(int st)
     case YS_NOT_YOURS:
         s_scr = wt_screen(s_parent, tr(STR_YK_ROW), NULL);
         wt_chrome_head(s_scr);
-        wt_body_para(s_scr, tr(STR_YK_NOT_YOURS_B), SY(120));
+        wt_body_para_to(s_scr, tr(STR_YK_NOT_YOURS_B), SY(100),
+                        key_facts_low() - SY(10));
         wt_arrow_action(s_scr, tr(STR_YK_BACKUP_BTN), false, false, WT_ACT_X,
                         WT_ACTION_Y, SX(380), false, backup_cb, NULL);
         not_now();

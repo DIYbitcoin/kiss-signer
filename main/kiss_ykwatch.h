@@ -7,8 +7,8 @@
 //     (kiss_duress_key_mode), notice the owner's YubiKey being plugged in,
 //     ask it the stored salt (it blinks until touched), and tell kiss_duress
 //     whether it matched. Unplugged, that is cleared at once. The owner plugs
-//     in and touches before drawing, so the answer is known before the
-//     drawing ends and both doors still open on the same beat.
+//     in and taps before writing their word, so the answer is known before
+//     the word ends and both doors still open on the same beat.
 //
 //   * From the ways in screens: set a YubiKey up, check that the plugged in
 //     one is the owner's, and remove it. The UI starts a step and polls
@@ -49,21 +49,19 @@ typedef enum {
 void kiss_ykwatch_game(bool shown);
 
 // Set up the YubiKey that gets plugged in: it makes a credential (one
-// touch) and answers a fresh salt (a second touch), and the record is saved
-// with mode. Nothing is stored on the key. xpub is the real signer's master
-// xpub (kiss_session_xpub). Needs proof when one is set.
-void kiss_ykwatch_enrol(const char *xpub, int mode);
+// touch) and answers a fresh salt (a second touch), and the record is saved.
+// Nothing is stored on the key. xpub is the real signer's master xpub
+// (kiss_session_xpub). Needs proof when one is set.
+void kiss_ykwatch_enrol(const char *xpub);
 
 // Is the YubiKey that gets plugged in the owner's? YW_DONE with detail 1
 // when it is (and proof is then held), 0 when it is not.
 void kiss_ykwatch_check(void);
 
 // The passphrase backup as proof: the master xpub its passphrase derives.
-// true when it is the real signer's, and proof is then held.
+// true when it is the real signer's, and proof is then held. A record that
+// will not read takes any passphrase backup, so it can always be removed.
 bool kiss_ykwatch_allow_by_xpub(const char *xpub);
-
-// Change the mode (WDK_ALONE or WDK_WITH_SWIPE). Needs proof. 0 when saved.
-int kiss_ykwatch_set_mode(int mode);
 
 // Turn it off: the record goes. The key never held anything of ours, so
 // there is nothing to take off it. Needs proof.
