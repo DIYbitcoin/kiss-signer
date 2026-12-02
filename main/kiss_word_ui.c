@@ -18,6 +18,7 @@
 
 #include "kiss_coverword.h"
 #include "kiss_gword.h"
+#include "kiss_seed.h"
 #include "kiss_wipe.h"
 #include "kiss_theme.h"
 #include "i18n.h"
@@ -233,6 +234,9 @@ static void cancel_cb(lv_event_t *e) { (void)e; finish(); }
 // accepted; only reading the slot says what is in it.
 static bool store_word(const gw_template_t *t)
 {
+    // AMNESIC keeps nothing in flash, and its cover never reads a word.
+    if (kiss_seed_mode() == WSEED_MODE_AMNESIC)
+        return false;
     if (gw_stored_set(t) != 0)
         return false;
     gw_template_t back;
@@ -246,17 +250,22 @@ static void say(const char *msg)
     lv_obj_clear_flag(s_hint, LV_OBJ_FLAG_HIDDEN);
 }
 
-// Why a first writing cannot be a word, said in one line, or 0 when it can.
+// Why a writing cannot be a word, said in one line, or 0 when it can. Both
+// writings are asked: the second is what proves the owner can draw it, so it
+// has to pass what the cover will hold it to as well. A writing that filled
+// every point slot has strokes the template never saw, and the cover would
+// count them, so it is refused as too long.
 // The cover has to tell the word from KISS and from a tap that starts the
 // game, so anything it could mistake for either is refused here, by the same
 // readers the cover runs.
 static uint16_t refusal(void)
 {
-    if (s_strokes_seen > DSTROKES) return STR_WI_REF_LONG;
+    if (s_strokes_seen > DSTROKES || s_dn >= DPTS) return STR_WI_REF_LONG;
     switch (cw_word_refusal(s_dx, s_dy, s_did, s_dn)) {
     case CW_WORD_KISS:     return STR_WI_REF_KISS;
     case CW_WORD_TOO_LONG: return STR_WI_REF_LONG;
     case CW_WORD_TAP:      return STR_WI_REF_TAP;
+    case CW_WORD_KISS_START: return STR_WI_REF_START;
     default:               return 0;
     }
 }
@@ -265,7 +274,7 @@ static void done_cb(lv_event_t *e)
 {
     (void)e;
     gw_template_t t;
-    const uint16_t why = s_stage == ST_WRITE ? refusal() : 0;
+    const uint16_t why = refusal();
     if (why) {
         draw_reset();
         say(tr(why));
@@ -277,6 +286,11 @@ static void done_cb(lv_event_t *e)
         // rejected here was rejected for being small.
         draw_reset();
         say(tr(STR_GD_WORD_SMALL));
+        return;
+    }
+    if (gw_is_kiss_start(&t)) {
+        draw_reset();
+        say(tr(STR_WI_REF_START));
         return;
     }
     if (s_stage == ST_WRITE) {

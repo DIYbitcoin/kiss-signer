@@ -1298,12 +1298,22 @@ static void save_seq(void);
 // explanation. It is the same fault the comment above records at 20 frames.
 #define FW_SETTLE 60
 
+static unsigned long g_pumped;      // frames so far, for pump_phase
 static void pump(int frames) {
+  g_pumped += (unsigned long)(frames > 0 ? frames : 0);
   for (int i = 0; i < frames; i++) {
     lv_tick_inc(16);
     lv_timer_handler();
     if (g_seq_on) save_seq();
   }
+}
+
+// A stretch of walk added between stops shifts every later press against the
+// input poll, which comes round every three frames, and the walk after it
+// photographs a different moment (see the note after the routing block).
+// Ending such a stretch here pads it to a whole number of polls.
+static void pump_phase(unsigned long since) {
+  pump((int)((3 - (g_pumped - since) % 3) % 3));
 }
 
 // SIM_LANG=<code> (en, de, es-MX, ...) renders the whole walk in that language
@@ -2623,7 +2633,7 @@ __attribute__((unused)) static void mark_check(void) {
   for (int i = 1; i <= 6; i++) { touch(340 + i * 15, 280 - i * 25); pump(1); }
   release(); pump(2);
 }
-__attribute__((unused)) static void mark_circle(void) {
+static void mark_circle(void) {
   static const int cx[] = {300,420,420,300,180,180,298};
   static const int cy[] = {140,200,300,360,300,200,143};
   for (unsigned i = 0; i < sizeof cx / sizeof cx[0]; i++) {
@@ -2728,6 +2738,32 @@ static void owner_word_store(void)
   }
 }
 
+// The K and the I of KISS, as draw_cover_word draws them, and no more.
+static void draw_k_then_word_shape(void)
+{
+  for (int i = 0; i <= 9; i++) { touch(140, 120 + i * 20); pump(1); }
+  release(); pump(2);
+  for (int i = 0; i <= 6; i++) { touch(140 + i * 15, 210 - i * 13); pump(1); }
+  release(); pump(2);
+  for (int i = 0; i <= 6; i++) { touch(140 + i * 15, 210 + i * 15); pump(1); }
+  release(); pump(2);
+  for (int i = 0; i <= 8; i++) { touch(285, 130 + i * 21); pump(1); }
+  release(); pump(2);
+}
+
+// The two S's of KISS, as draw_cover_word draws them.
+static void draw_kiss_last_two(void)
+{
+  touch(420, 140); pump(1); touch(360, 152); pump(1);
+  touch(345, 188); pump(1); touch(400, 212); pump(1);
+  touch(422, 250); pump(1); touch(362, 286); pump(1);
+  touch(342, 272); pump(1); release(); pump(2);
+  touch(540, 140); pump(1); touch(480, 152); pump(1);
+  touch(465, 188); pump(1); touch(520, 212); pump(1);
+  touch(542, 250); pump(1); touch(482, 286); pump(1);
+  touch(462, 272); pump(1); release();
+}
+
 // The word step that ends every setup with a passphrase: write the owner's
 // word twice and slide to save. There is no CANCEL in this run.
 static void write_word_setup(const char *tag)
@@ -2743,8 +2779,8 @@ static void write_word_setup(const char *tag)
   tap_str(STR_C_OK, 3, 140);         // OK -> the signer opens
 }
 
-// The cover waits for the hand to rest before it answers (COVER_OPEN_DELAY_MS,
-// longer for a word that could start KISS): 90 frames is 1.4s, past both.
+// The cover waits for the hand to rest before it answers (COVER_OPEN_DELAY_MS):
+// 90 frames is 1.4s, well past it.
 static void draw_owner_word(void)
 {
   owner_word_store();
@@ -3572,15 +3608,23 @@ int main(void) {
     must_show("routing/word", tr(STR_L_TYPE_PROMPT));
     WALK_FINISH_LOGIN();
 
-    // A slip first, then the word: the word is read off the END of the
-    // drawing, so the slip cannot spoil it, and it was the second try that
-    // mattered on the bench.
+    // A slip first, then the word: the word is the WHOLE drawing, so the slip
+    // spoils it and nothing opens. After the 3 s rest that clears the drawing
+    // the word alone opens the keyboard.
     lock_to_menu();
-    mark_line(); mark_slash();
+    mark_circle();
     pump(40);
     g_last_unlock_kind = -2;
     draw_owner_word();
-    WALK_ROUTE("routing/slip-then-word", WDR_REAL);
+    WALK_ROUTE("routing/slip-then-word", -2);
+    must_not_show("routing/slip-then-word", tr(STR_L_TYPE_PROMPT));
+    {
+      const unsigned long f0 = g_pumped;
+      pump(200);                        // the collector's 3s idle clear
+      draw_owner_word();
+      pump_phase(f0);
+    }
+    WALK_ROUTE("routing/slip, rest, word", WDR_REAL);
     WALK_FINISH_LOGIN();
 
     // ...and the same for KISS.
@@ -3590,6 +3634,25 @@ int main(void) {
     g_last_unlock_kind = -2;
     draw_cover();
     WALK_ROUTE("routing/slip-then-kiss", WDR_DECOY);
+
+    // KISS drawn slowly, with a long pause after its I: nothing opens in the
+    // pause (a word shaped like part of KISS is refused when written), and
+    // the two S's that finish it open the decoy, as on the case above, so
+    // the walk goes on from the same screen it always has.
+    {
+      const unsigned long f0 = g_pumped;
+      lock_to_menu();
+      g_last_unlock_kind = -2;
+      owner_word_store();
+      draw_k_then_word_shape();
+      pump(100);
+      WALK_ROUTE("routing/kiss-start-holds-the-word", -2);
+      must_not_show("routing/kiss-start-holds-the-word", tr(STR_L_TYPE_PROMPT));
+      draw_kiss_last_two();
+      pump(40);
+      WALK_ROUTE("routing/slow-kiss", WDR_DECOY);
+      pump_phase(f0);
+    }
 
     // A stroke after the word, inside the wait, takes the answer away: the
     // drawing is judged whole, once the hand rests.
@@ -8717,7 +8780,7 @@ int main(void) {
 
   // Move the live RAM wallet to SD, lock, then remove the card. KISS must land
   // on INSERT WALLET SD CARD -- never on first-boot setup. A failed retry stays
-  // there; reinserting the card advances to the ordinary passphrase screen.
+  // there; reinserting the card carries on to what KISS opens: the decoy.
   kiss_seed_move_to(WSEED_MODE_SD);
   s_sim_sd_present = 0;
   touch(44, 44); pump(3); release(); pump(20);      // explicit lock -> game
@@ -8728,8 +8791,11 @@ int main(void) {
   tap_str(STR_C_TRY_AGAIN, 3, 8);                    // TRY AGAIN, still absent
   save("/tmp/sim_sd_missing_retry.ppm");            // still the missing-card gate
   s_sim_sd_present = 1;
-  tap_str(STR_C_TRY_AGAIN, 3, 12);                   // hot-plug retry -> login
-  save("/tmp/sim_sd_reinserted_login.ppm");
+  tap_str(STR_C_TRY_AGAIN, 3, 12);                   // hot-plug retry -> decoy
+  pump(120);                                        // let the decoy home land
+  save("/tmp/sim_sd_reinserted_decoy.ppm");
+  must_not_show("sd/reinserted: KISS never reaches the passphrase",
+                tr(STR_L_TYPE_PROMPT));
 
   // The one time notice after an update from a build with the swipe. It only
   // appears on the first boot of this build, which no walk passes through, so

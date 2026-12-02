@@ -290,9 +290,6 @@ static bool s_home_swallow;      // ignore the rest of the gesture that opened t
 // owner's own lift gaps on the bench (device test); raise it if a word starts
 // opening the decoy halfway through.
 #define COVER_OPEN_DELAY_MS 150
-// A word that could be the first letters of KISS waits longer, so a KISS
-// drawn slowly is not answered on its opening strokes (cw_could_start_kiss).
-#define COVER_OPEN_SLOW_MS 1200
 static bool s_cover_pending;       // the drawing reads as a way in; waiting
 static uint32_t s_cover_at;        // when the hand last lifted
 static uint32_t s_cover_wait;      // how long it has to rest
@@ -2057,8 +2054,9 @@ static void kiss_open_decoy(void) {
   } else {
     rc = kiss_session_open(NULL);
   }
-  if (rc != 0) {                        // no seed, or derivation failed
-    kiss_login_open(kiss_start);      // fall back to the ordinary way in
+  if (rc != 0) {                        // derivation failed
+    // Back to the game, never the passphrase keyboard: KISS must not open
+    // it, whatever went wrong behind the decoy. The next drawing tries again.
     return;
   }
   // Set it either way. A failed derivation used to leave whatever the last
@@ -2095,7 +2093,8 @@ static void session_land(void) {
     lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN);
     s_state = ST_MENU;
     lv_obj_clear_flag(s_menu_panel, LV_OBJ_FLAG_HIDDEN);
-    kiss_login_open(kiss_start);      // the same hand-off stored_seed_ready makes
+    // Back to the game, not the passphrase keyboard: this was the decoy, and
+    // KISS must never end on the keyboard. The next drawing tries again.
     return;
   }
   uint8_t fp[4] = {0};
@@ -2173,18 +2172,21 @@ void sim_open_signer(const char *mnemonic, const char *passphrase)
 int g_last_unlock_kind = -2;
 #endif
 
-// Is the end of the drawing the owner's own word? The word is its stored
-// number of strokes, exactly, so it is read off the LAST that many strokes:
-// whatever came before (a slip, an earlier try) cannot spoil it, and a stroke
-// after it can. could_start says whether those strokes could also be the
-// first letters of KISS, which earns the longer wait.
-static bool word_at_end(bool *could_start) {
+// Is the whole drawing the owner's own word, stroke count and shape? The
+// whole of it: read off the last strokes only, a KISS still being drawn could
+// end, at a pause, on a part of it shaped like the word (the S of KIS, the
+// upright of a K), and the passphrase keyboard would open in front of whoever
+// made the owner draw KISS. The word screen refuses a word shaped like the
+// opening strokes of KISS (gw_is_kiss_start), and a drawing that could still
+// be KISS's start is never taken for the word here either. A slip before the
+// word costs the 3 s rest that clears the drawing.
+static bool word_at_end(void) {
   gw_template_t stored, t;
   bool ok = false;
-  if (gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes >= stored.strokes) {
-    const int n = cover_points_from(s_strokes - stored.strokes + 1);
+  if (gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes == stored.strokes &&
+      !cw_could_start_kiss(s_mx, s_my, s_msid, cover_points_from(1))) {
+    const int n = cover_points_from(1);
     ok = gw_make(s_mx, s_my, s_msid, n, &t) == 0 && gw_matches(&stored, &t);
-    if (ok && could_start) *could_start = cw_could_start_kiss(s_mx, s_my, s_msid, n);
   }
   memset(&stored, 0, sizeof stored);
   memset(&t, 0, sizeof t);
@@ -2194,13 +2196,11 @@ static bool word_at_end(bool *could_start) {
 // Which signer the drawing as it stands opens: WDR_REAL (ask for the
 // passphrase), WDR_DECOY (open it), or WDR_NONE. This reads shapes; the rule
 // is kiss_duress_judge, which lives in kiss_duress.c because nothing here is
-// linked into a test binary. slow: a word that could be KISS's start.
-static int unlock_kind(bool *slow) {
-  bool could = false;
-  const bool word = word_at_end(&could);
+// linked into a test binary.
+static int unlock_kind(void) {
+  const bool word = word_at_end();
   const bool cover = cw_match_tail(s_mx, s_my, s_msid, cover_points_from(1));
   const int k = kiss_duress_judge(word, cover);
-  if (slow) *slow = word && !cover && could;
 #ifdef SIMULATOR
   if (k != WDR_NONE) g_last_unlock_kind = k;   // a non-word is not an answer
 #endif
@@ -2273,7 +2273,13 @@ static void prep_drop(void) {
 static void cover_pending_set(void) {
   s_cover_pending = true;
   s_cover_at = lv_tick_get();
-  if (s_prep != PREP_IDLE) return;         // already deriving the same thing
+  if (s_prep != PREP_IDLE) {
+    // Already deriving the same thing. A drop asked for by an earlier clear
+    // is taken back: this match wants that derivation, and landing the drop
+    // would leave the decoy's home waiting on keys that were thrown away.
+    s_prep_drop = false;
+    return;
+  }
   s_prep_drop = false;
   s_prep = PREP_RUN;
 #ifdef SIMULATOR
@@ -2312,19 +2318,51 @@ static void way_in_boot(void) {
   if (seed) (void)gw_stored_ensure(kiss_trng_fill);
 }
 
-static void open_door(bool immediate, bool slow) {
+// The SD retry screen's two exits. Which one was decided by the drawing, on
+// the cover, before the card was asked for: the retry only fetches the card,
+// it never changes the answer. KISS with the card out still ends in the
+// decoy, so the card being out tells nobody anything.
+static void sd_ready_decoy(void) { kiss_open_decoy(); }
+
+// The verdict on a judged drawing, once the hand has rested. An SD seed whose
+// card is out or unreadable is asked for first, with the verdict carried
+// through the retry screen.
+static void door_verdict(int k) {
+  if (k == WDR_NONE) return;
+  if (kiss_seed_mode() == WSEED_MODE_SD) {
+    int sd_rc = kiss_setup_sd_status();
+    if (sd_rc != WSEED_OK) {
+      kiss_setup_open_sd_missing(lv_screen_active(), sd_rc,
+                                 k == WDR_DECOY ? sd_ready_decoy : stored_seed_ready);
+      gesture_swallow();
+      return;                        // the retry screen owns the hand-off now
+    }
+  }
+  if (k == WDR_DECOY) kiss_open_decoy();
+  else kiss_login_open(kiss_start);
+}
+
+static void open_door(bool immediate) {
   int seed_mode = kiss_seed_mode();
   if (seed_mode == WSEED_MODE_SD) {
     // An SD seed with its card removed/corrupt is still a configured seed.
     // Check it BEFORE generic seed existence; never mistake removable storage
-    // for a factory-fresh device and silently offer to create over it.
+    // for a factory-fresh device and silently offer to create over it. The
+    // drawing is still judged as on any other device (door_verdict asks for
+    // the card then); only the decoy's derivation cannot start without it.
     int sd_rc = kiss_setup_sd_status();
     if (sd_rc != WSEED_OK) {
-      kiss_setup_open_sd_missing(lv_screen_active(), sd_rc, stored_seed_ready);
-      gesture_swallow();
-      cover_pending_clear();
-      s_gn = 0; s_strokes = 0;
-      return;                        // the retry screen owns the hand-off now
+      if (immediate) {
+        cover_pending_clear();
+        door_verdict(WDR_DECOY);
+        s_gn = 0; s_strokes = 0;
+        return;
+      }
+      prep_drop();
+      s_cover_wait = COVER_OPEN_DELAY_MS;
+      s_cover_pending = true;
+      s_cover_at = lv_tick_get();
+      return;
     }
   }
   if (!kiss_seed_exists()) {
@@ -2346,7 +2384,7 @@ static void open_door(bool immediate, bool slow) {
   // branch judges the whole drawing once the panel has been quiet for the
   // wait, and the points are kept meanwhile. The decoy's derivation starts
   // here, on its own core, so the wait is spent rather than added to.
-  s_cover_wait = slow ? COVER_OPEN_SLOW_MS : COVER_OPEN_DELAY_MS;
+  s_cover_wait = COVER_OPEN_DELAY_MS;
   cover_pending_set();
 }
 
@@ -3072,7 +3110,7 @@ static void game_tick(lv_timer_t *t) {
             // a first tap that launched Fruit Island would leave ST_MENU before
             // the second one arrived, and the collector is skipped in ST_PLAY.
             if (kiss_testnet() && s_state == ST_MENU && cw_quick_zone(x1, y1)) {
-              if (cw_quick_tap(x1, y1, lv_tick_get())) open_door(true, false);
+              if (cw_quick_tap(x1, y1, lv_tick_get())) open_door(true);
               s_gn = 0; s_strokes = 0;
             } else {
               start_game(); s_gn = 0; s_strokes = 0;          // menu: a tap -> play
@@ -3081,8 +3119,7 @@ static void game_tick(lv_timer_t *t) {
             // Read on every lift, judged only once the hand rests. A stroke
             // that spoils a match takes the wait away again: the answer is
             // always the whole drawing's.
-            bool slow = false;
-            if (unlock_kind(&slow) != WDR_NONE) open_door(false, slow);
+            if (unlock_kind() != WDR_NONE) open_door(false);
             else if (s_cover_pending) cover_pending_clear();
           }                                                  // else: keep, await more strokes (3s clears)
         }
@@ -3098,14 +3135,14 @@ static void game_tick(lv_timer_t *t) {
           // The hand rested: judge the whole drawing, once. Again rather than
           // reusing the lift's answer, because the YubiKey can have come or
           // gone since.
-          const int k = unlock_kind(NULL);
+          const int k = unlock_kind();
           s_gn = 0; s_strokes = 0; s_gest_idle = 0;
           if (k == WDR_DECOY) {
             s_cover_pending = false;                          // the decoy...
-            kiss_open_decoy();                                // ...whose keys are ready
+            door_verdict(k);                                  // ...whose keys are ready
           } else {
             cover_pending_clear();                            // not the decoy's keys
-            if (k == WDR_REAL) kiss_login_open(kiss_start);
+            door_verdict(k);
           }
         } else if (s_gest_idle >= 3000) {
           s_gn = 0; s_strokes = 0; cover_pending_clear();     // gave up -> clear (never starts game)

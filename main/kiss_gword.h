@@ -76,12 +76,22 @@ int gw_distance(const gw_template_t *a, const gw_template_t *b);
 // The same question with the threshold already applied.
 bool gw_matches(const gw_template_t *a, const gw_template_t *b);
 
+// Does this word look like the opening strokes of KISS, as KISS is drawn on
+// the cover (the K in one, two or three strokes)? The cover takes the word off
+// the whole drawing, so a word like that would be drawn by anyone made to draw
+// KISS who pauses after those strokes, and the passphrase keyboard would open
+// in front of them. The word screen refuses it.
+bool gw_is_kiss_start(const gw_template_t *t);
+
 // ---- storage --------------------------------------------------------------
 // NVS on device, RAM on host. The stored word opens the real signer; KISS
 // opens the decoy whatever is stored here.
 
 // Copy the stored word out. Returns true when there is one.
 bool gw_stored_get(gw_template_t *out);
+// 1 a word is stored (copied to out when given), 0 none is, -1 the slot could
+// not be read. Only 0 is "no word": a fault may hide the owner's.
+int gw_stored_state(gw_template_t *out);
 
 // True when a word is stored, without copying it.
 bool gw_stored_any(void);
@@ -110,4 +120,5 @@ int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n));
 // Host only: make the NEXT gw_stored_set fail, so the screen that says nothing
 // was saved can actually be rendered by the walk and measured in 21 locales.
 void gw_test_fail_next_set(void);
+void gw_test_fail_next_read(void);
 #endif

@@ -140,29 +140,103 @@ bool gw_matches(const gw_template_t *a, const gw_template_t *b)
     return gw_distance(a, b) <= GW_MATCH_MAX;
 }
 
+// ---- the opening strokes of KISS --------------------------------------------
+
+// KISS as the cover draws it (sim/sim_main.c draw_cover_word, docs/live.js),
+// corner points per stroke; one row per way of writing the K.
+typedef struct { int n; int x[8]; int y[8]; } gw_seg_t;
+static const gw_seg_t KS_I  = { 2, {285, 285}, {130, 298} };
+static const gw_seg_t KS_S1 = { 7, {420, 360, 345, 400, 422, 362, 342},
+                                   {140, 152, 188, 212, 250, 286, 272} };
+static const gw_seg_t KS_K3[3] = {
+    { 2, {140, 140}, {120, 300} },
+    { 2, {140, 230}, {210, 132} },
+    { 2, {140, 230}, {210, 300} },
+};
+static const gw_seg_t KS_K2[2] = {
+    { 2, {140, 140}, {120, 300} },
+    { 3, {230, 140, 230}, {132, 210, 300} },
+};
+static const gw_seg_t KS_K1[1] = {
+    { 5, {140, 140, 140, 230, 230}, {120, 300, 210, 132, 300} },
+};
+
+// Corner to corner in short steps, the way a finger is sampled.
+static int ks_add(const gw_seg_t *g, uint8_t id, int *xs, int *ys,
+                  uint8_t *sid, int n)
+{
+    for (int c = 0; c + 1 < g->n; c++) {
+        const int dx = g->x[c + 1] - g->x[c], dy = g->y[c + 1] - g->y[c];
+        const int len = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy)
+                      ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
+        const int steps = len / 12 + 1;
+        for (int i = (c ? 1 : 0); i <= steps && n < GW_MAX_PTS; i++) {
+            xs[n] = g->x[c] + dx * i / steps;
+            ys[n] = g->y[c] + dy * i / steps;
+            sid[n++] = id;
+        }
+    }
+    return n;
+}
+
+bool gw_is_kiss_start(const gw_template_t *t)
+{
+    static int xs[GW_MAX_PTS], ys[GW_MAX_PTS];
+    static uint8_t sid[GW_MAX_PTS];
+    const gw_seg_t *ks[3] = { KS_K1, KS_K2, KS_K3 };
+    if (!t || !t->set) return false;
+    for (int v = 0; v < 3; v++) {
+        const int kn = v + 1;
+        // The K's strokes, then I, then the first S: every prefix of them.
+        for (int p = 1; p <= kn + 2; p++) {
+            if (t->strokes != p) continue;
+            int n = 0;
+            for (int s = 0; s < p; s++) {
+                const gw_seg_t *g = s < kn ? &ks[v][s] : s == kn ? &KS_I : &KS_S1;
+                n = ks_add(g, (uint8_t)(s + 1), xs, ys, sid, n);
+            }
+            gw_template_t k;
+            if (gw_make(xs, ys, sid, n, &k) == 0 && gw_matches(t, &k))
+                return true;
+        }
+    }
+    return false;
+}
+
 // ---- storage --------------------------------------------------------------
 
 #ifdef ESP_PLATFORM
 #include "nvs.h"
 
-// Alongside the duress gesture in the same namespace, and deliberately NOT in
+// Alongside the YubiKey record in the same namespace, and deliberately NOT in
 // kiss_seed.c's KEEP_KEYS: erasing the wallet must take every way into it,
 // or the next owner of a wiped device inherits a door to a seed that is gone.
-#define K_GWORD "gwtpl"
+// Not "gwtpl", where older builds kept a word that meant the decoy: the
+// update erases that key (kiss_duress_migrate), and a new word never shares
+// a slot an old meaning could survive in.
+#define K_GWORD "gwown"
 
-bool gw_stored_get(gw_template_t *out)
+int gw_stored_state(gw_template_t *out)
 {
     nvs_handle_t h;
-    if (nvs_open("kiss", NVS_READONLY, &h) != ESP_OK)
-        return false;
+    esp_err_t e = nvs_open("kiss", NVS_READONLY, &h);
+    if (e == ESP_ERR_NVS_NOT_FOUND) return 0;
+    if (e != ESP_OK) return -1;
     gw_template_t t;
     size_t len = sizeof t;
-    bool ok = nvs_get_blob(h, K_GWORD, &t, &len) == ESP_OK &&
-              len == sizeof t && t.set;
+    e = nvs_get_blob(h, K_GWORD, &t, &len);
     nvs_close(h);
-    if (ok && out) *out = t;
-    return ok;
+    if (e == ESP_ERR_NVS_NOT_FOUND) return 0;
+    if (e != ESP_OK || len != sizeof t || !t.set) {
+        memset(&t, 0, sizeof t);
+        return -1;
+    }
+    if (out) *out = t;
+    memset(&t, 0, sizeof t);
+    return 1;
 }
+
+bool gw_stored_get(gw_template_t *out) { return gw_stored_state(out) == 1; }
 
 int gw_stored_set(const gw_template_t *t)
 {
@@ -193,12 +267,19 @@ static bool s_fail_next_set;
 
 void gw_test_fail_next_set(void) { s_fail_next_set = true; }
 
-bool gw_stored_get(gw_template_t *out)
+static bool s_fail_next_read;
+
+void gw_test_fail_next_read(void) { s_fail_next_read = true; }
+
+int gw_stored_state(gw_template_t *out)
 {
-    if (!s_stored.set) return false;
+    if (s_fail_next_read) { s_fail_next_read = false; return -1; }
+    if (!s_stored.set) return 0;
     if (out) *out = s_stored;
-    return true;
+    return 1;
 }
+
+bool gw_stored_get(gw_template_t *out) { return gw_stored_state(out) == 1; }
 
 int gw_stored_set(const gw_template_t *t)
 {
@@ -215,8 +296,11 @@ bool gw_stored_any(void) { return gw_stored_get(NULL); }
 
 int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n))
 {
-    if (gw_stored_any())
-        return 0;
+    // Only over a slot known to be empty: a read that failed may be hiding
+    // the owner's word, and the stand-in would write over it.
+    const int st = gw_stored_state(NULL);
+    if (st != 0)
+        return st > 0 ? 0 : -1;
     if (!rng)
         return -1;
     // A few strokes across a word sized box, each a run of short segments

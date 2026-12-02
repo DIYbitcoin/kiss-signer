@@ -253,12 +253,15 @@ int test_coverword(void) {
     kchk("word: KISS followed by more is refused", REFUSE() == CW_WORD_KISS);
 
     s_start(); letter_k3(140); letter_i(285); letter_s(342);
-    kchk("word: KIS is not refused as KISS", REFUSE() == CW_WORD_OK);
+    kchk("word: KIS is refused as the start of KISS", REFUSE() == CW_WORD_KISS_START);
     kchk("tail: KIS does not end with KISS", !TAIL());
     kchk("start: KIS could be the start of KISS", START());
 
     s_start(); letter_k3(140);
     kchk("start: a K alone could be the start of KISS", START());
+    kchk("word: a K alone is refused as the start of KISS", REFUSE() == CW_WORD_KISS_START);
+    s_start(); letter_k3(140); letter_i(285);
+    kchk("word: KI is refused as the start of KISS", REFUSE() == CW_WORD_KISS_START);
     s_start(); letter_k3(140); letter_i(285); letter_s(342); letter_s(462);
     kchk("start: KISS itself is past the start", !START());
 
@@ -272,6 +275,7 @@ int test_coverword(void) {
     // Two uprights: two letters, and neither reads as a K.
     s_start(); s_move(140, 130); s_to(140, 290); s_move(260, 130); s_to(260, 290);
     kchk("start: two uprights do not start KISS", !START());
+    kchk("word: two uprights are allowed", REFUSE() == CW_WORD_OK);
 
     // The first stroke a tap: the cover would start the game on it.
     s_start(); s_move(140, 200); s_to(145, 204);

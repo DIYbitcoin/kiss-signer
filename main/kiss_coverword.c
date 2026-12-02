@@ -280,5 +280,10 @@ int cw_word_refusal(const int *xs, const int *ys, const uint8_t *sid, int n)
             if (cw_match(t_x, t_y, t_sid, m, b - a + 1))
                 return CW_WORD_KISS;
         }
+    // The whole word as the first letters of KISS: someone drawing KISS who
+    // pauses after those letters would have drawn the word, and the cover
+    // would ask for the passphrase in front of them.
+    if (cw_could_start_kiss(sx, sy, sid, n))
+        return CW_WORD_KISS_START;
     return CW_WORD_OK;
 }

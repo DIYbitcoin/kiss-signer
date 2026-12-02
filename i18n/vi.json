@@ -60,6 +60,7 @@
   "WI_REF_KISS": "that reads as KISS. write something else.",
   "WI_REF_LONG": "too many strokes. 12 at most.",
   "WI_REF_TAP": "start with a line, not a dot.",
+  "WI_REF_START": "that starts like KISS. write something else.",
   "WI_SAVE_T": "SAVE THIS WORD",
   "WI_C1_H": "IT REPLACES",
   "WI_C1_B": "any word set before",

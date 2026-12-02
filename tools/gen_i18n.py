@@ -201,6 +201,7 @@ UNTRANSLATED_OK = {
     "WI_NEW_WORD",
     "WI_NEW_PASS",
     "WI_REF_KISS",
+    "WI_REF_START",
     "WI_REF_LONG",
     "WI_REF_TAP",
     "WI_SAVE_T",

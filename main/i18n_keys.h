@@ -63,6 +63,7 @@ enum {
     STR_WI_REF_KISS,
     STR_WI_REF_LONG,
     STR_WI_REF_TAP,
+    STR_WI_REF_START,
     STR_WI_SAVE_T,
     STR_WI_C1_H,
     STR_WI_C1_B,

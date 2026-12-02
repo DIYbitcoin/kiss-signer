@@ -37,9 +37,10 @@
 bool cw_match_tail(const int *xs, const int *ys, const uint8_t *sid, int n);
 
 // Could this drawing be the opening strokes of KISS? Its leftmost letter reads
-// as a K and it has no more than three letters. A word like that is still
-// allowed; the cover just waits longer before opening the real signer for it
-// (main.c), so an owner drawing KISS slowly is never cut off at the K.
+// as a K and it has no more than three letters. The word screen refuses a
+// word like that, and the cover never takes the owner's word while the whole
+// drawing reads so (main.c): KISS drawn slowly, with pauses, must never reach
+// the passphrase keyboard on its opening letters.
 bool cw_could_start_kiss(const int *xs, const int *ys, const uint8_t *sid,
                          int n);
 
@@ -49,6 +50,7 @@ enum {
     CW_WORD_KISS,       // some run of its strokes reads as KISS
     CW_WORD_TOO_LONG,   // more strokes than the device keeps
     CW_WORD_TAP,        // its first stroke is a tap, which starts the game
+    CW_WORD_KISS_START, // it could be the first letters of KISS
 };
 // The word is checked at the size it would be drawn on the cover (scaled up
 // when it was written small), so what passes here reads the same there.

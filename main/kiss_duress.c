@@ -222,6 +222,9 @@ int kiss_duress_key_set(int mode, const kiss_duress_key_t *rec)
 // passphrase keyboard, so it goes too and the owner writes a new one.
 #define K_OLD_SWIPE "greal"
 #define K_OLD_MARKS "gword"
+// The drawn word's old slot. New words live under another key (kiss_gword.c),
+// so this migration can run again after any fault without touching them.
+#define K_OLD_DRAWN "gwtpl"
 #define K_WAYIN_VER "gwayin"
 #define WAYIN_VER   2
 // Set by the migration on a device that had seed words, cleared once the
@@ -239,14 +242,20 @@ bool kiss_duress_migrate(bool tell_owner)
         return false;
     }
     // Everything old goes first and the marker last, so a power cut in
-    // between runs the whole migration again on the next boot.
-    (void)nvs_erase_key(h, K_OLD_SWIPE);
-    (void)nvs_erase_key(h, K_OLD_MARKS);
-    bool ok = nvs_commit(h) == ESP_OK;
-    nvs_close(h);
-    ok = ok && gw_stored_set(NULL) == 0;
-    if (!ok || nvs_open("kiss", NVS_READWRITE, &h) != ESP_OK)
+    // between runs the whole migration again on the next boot. None of these
+    // keys is read by this build, so a migration that fails leaves nothing
+    // that opens anything, and one that runs twice erases nothing new.
+    static const char *const OLD[] = { K_OLD_SWIPE, K_OLD_MARKS, K_OLD_DRAWN };
+    bool ok = true;
+    for (size_t i = 0; i < sizeof OLD / sizeof OLD[0]; i++) {
+        esp_err_t e = nvs_erase_key(h, OLD[i]);
+        if (e != ESP_OK && e != ESP_ERR_NVS_NOT_FOUND) ok = false;
+    }
+    ok = ok && nvs_commit(h) == ESP_OK;
+    if (!ok) {
+        nvs_close(h);
         return false;
+    }
     if (tell_owner)
         ok = nvs_set_u8(h, K_WAYIN_NOTE, 1) == ESP_OK;
     ok = ok && nvs_set_u8(h, K_WAYIN_VER, WAYIN_VER) == ESP_OK &&
@@ -328,8 +337,8 @@ int kiss_duress_key_set(int mode, const kiss_duress_key_t *rec)
 static bool s_migrated, s_note;
 bool kiss_duress_migrate(bool tell_owner)
 {
+    // The old keys have no host model; the new word is never touched here.
     if (s_migrated) return false;
-    if (gw_stored_set(NULL) != 0) return false;
     s_migrated = true;
     s_note = tell_owner;
     return true;
