@@ -20,6 +20,7 @@ than being listed in a second place that would drift.
 """
 
 import os
+import subprocess
 import re
 import sys
 
@@ -49,23 +50,44 @@ OWN_PROCESS = re.compile(r"own process", re.I)
 
 # A frame saved inside "#if KISS_<board flag>" exists only on the boards that
 # set the flag (the YubiKey screens need the powered port), so a walk on any
-# other board never writes it. Missing, it is skipped; present, it is checked.
-BOARD_IF = re.compile(r"^\s*#\s*if\s+KISS_[A-Z0-9_]+\s*$")
+# other board never writes it. The flag's value on the board under test
+# (KISS_BOARD, as sim/sim_tmp.sh reads it) decides: required where it is set,
+# skipped where it is 0.
+BOARD_IF = re.compile(r"^\s*#\s*if\s+(KISS_[A-Z0-9_]+)\s*$")
+
+
+def board_flags():
+    """{name: value} of main/kiss_board.h's macros for the board under test."""
+    board = os.environ.get("KISS_BOARD") or "guition"
+    cflags = [] if board == "guition" else ["-DKISS_BOARD_%s=1" % board.upper()]
+    out = subprocess.run(
+        ["cc", "-E", "-dM", "-x", "c", "-DSIMULATOR", "-I", os.path.join(ROOT, "main")]
+        + cflags + ["-"], input='#include "kiss_board.h"\n',
+        capture_output=True, text=True, check=True).stdout
+    flags = {}
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0] == "#define":
+            flags[parts[1]] = parts[2].strip()
+    return flags
 
 
 def parse_board_saves(lines):
-    """[(frame, deliberate_noop, board_only)] in the order the walk saves them."""
+    """[(frame, deliberate_noop, flag)] in the order the walk saves them; flag
+    is the innermost board flag the save sits under, or None."""
     out = []
-    depth = []  # one bool per open #if: is it a board flag block
+    depth = []  # one entry per open #if: its board flag, or None
     for line in lines:
         t = line.strip()
         if t.startswith("#if"):
-            depth.append(bool(BOARD_IF.match(line)))
+            m = BOARD_IF.match(line)
+            depth.append(m.group(1) if m else None)
         elif t.startswith("#endif") and depth:
             depth.pop()
         m = re.search(r'save\("/tmp/(sim_[a-z0-9_]+)\.ppm"\)', line)
         if m and not OWN_PROCESS.search(line):
-            out.append((m.group(1), bool(DELIBERATE.search(line)), any(depth)))
+            flag = next((f for f in reversed(depth) if f), None)
+            out.append((m.group(1), bool(DELIBERATE.search(line)), flag))
     return out
 
 
@@ -137,10 +159,10 @@ def selftest():
         '#endif',
         '  save("/tmp/sim_six.ppm");',
     ])
-    for name, want in [("a save under a board flag is board only",
-                        ("sim_five", False, True) in board),
-                       ("a save after its #endif is not",
-                        ("sim_six", False, False) in board)]:
+    for name, want in [("a save under a board flag carries the flag",
+                        ("sim_five", False, "KISS_SOME_PORT") in board),
+                       ("a save after its #endif does not",
+                        ("sim_six", False, None) in board)]:
         print("  %-52s %s" % (name, "ok" if want else "FAILED"))
         bad += not want
 
@@ -156,8 +178,9 @@ def main():
         sys.stderr.write("no save() calls found in %s\n" % SIM)
         return 1
 
-    paths = [(n, ok, os.path.join(SRC, n + ".ppm")) for n, ok, board in seq
-             if not board or os.path.exists(os.path.join(SRC, n + ".ppm"))]
+    flags = board_flags() if any(f for _, _, f in seq) else {}
+    paths = [(n, ok, os.path.join(SRC, n + ".ppm")) for n, ok, f in seq
+             if not f or flags.get(f, "0") != "0"]
 
     missing = [n for n, _, p in paths if not os.path.exists(p)]
     if missing:
