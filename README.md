@@ -211,15 +211,16 @@ Do these steps in order.
    exact passphrase again. This proves your two papers bring back the same
    keys, so do it before you put any bitcoin on them.
 8. Write **YOUR WORD**: anything you can draw the same way twice with your
-   finger, like your initials or a short word. From then on KISS opens decoy
+   finger, like your initials or a short word, as long as it does not start
+   like KISS. From then on KISS opens decoy
    keys with no passphrase, and your word asks for your passphrase and opens
    your real keys. If someone forces you to open the signer, draw KISS and
    show them the decoy. Put a little bitcoin in the decoy so it looks real.
    Forgot your word? Draw KISS and write a new one in **SETTINGS > SECURITY >
    WAYS IN**.
 
-Every day: draw your word, type your passphrase. Your backup is the two pieces
-of paper.
+Every day: draw your word, type your passphrase. A stroke went wrong? Wait
+three seconds and write it again. Your backup is the two pieces of paper.
 
 **What goes where**
 

@@ -83,8 +83,11 @@ The owner's real wallet is behind **a word the owner writes** with a finger
 at setup, and only that word ever draws the passphrase keyboard. The word is
 matched by its shape and its exact number of strokes. KISS opens the decoy
 whatever word is set, and a drawing that could read as both opens the decoy.
-Setup refuses a word that reads as KISS, or holds KISS in any run of its
-strokes, so neither can open the other halfway through.
+Setup refuses a word that reads as KISS, holds KISS in any run of its
+strokes, or could be the first letters of KISS, so neither can open the other
+halfway through. A drawing is judged whole: a stroke that went wrong spoils
+it, and the owner waits three seconds for the cover to forget it and writes
+the word again.
 
 The reasoning: a passphrase field on screen is itself a tell. It proves there is
 something being left out of it, and you can never demonstrate that the
