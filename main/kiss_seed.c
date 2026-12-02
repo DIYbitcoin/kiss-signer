@@ -1206,6 +1206,9 @@ int kiss_seed_commit(void)
         // authenticated atomic card replacement verified; mode/key are unchanged.
         if (prior_mode == WSEED_MODE_SD) {
             clear_staged();
+            // A different wallet: its YubiKey record names the old one, as
+            // on the KEEP replacement below, where the erase takes it.
+            kiss_duress_forget();
             return sidecar_cleanup ? WSEED_ERR_CLEANUP : WSEED_OK;
         }
         rc = storage_publish_sd();
@@ -1300,6 +1303,7 @@ int kiss_seed_commit(void)
         kiss_duress_forget();
     }
     if (prior_mode == WSEED_MODE_SD) {
+        kiss_duress_forget();          // a different wallet, as just above
         int card_cleanup = storage_delete_sd();
         int key_cleanup = sd_seed_forget_device_key();
         if (card_cleanup != WSEED_OK || key_cleanup != 0)
