@@ -102,9 +102,11 @@ anyone in the decoy can do from SETTINGS > SECURITY > WAYS IN, opens nothing
 new, and an owner who forgets their word draws KISS and writes another. That
 page is the same in both signers and never says which one it is in.
 
-After the finger lifts the device waits a moment before it opens anything, the
-same on every device, so how fast a screen arrives does not say whether a word
-is set. The decoy's keys start deriving as soon as either drawing is seen, so
+On a signer with seed words, a drawing it recognises waits a short quiet
+moment after the finger lifts before anything opens, the same whether or not a
+word is set, so how fast a screen arrives does not say whether there is one.
+(The two tap shortcut on testnet opens at once, and an SD card being checked
+can add its own delay.) The decoy's keys start deriving as soon as either drawing is seen, so
 the decoy opens on the same beat whichever one it was.
 
 **A YubiKey, optional.** With one set, the word opens the passphrase keyboard
