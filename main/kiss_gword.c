@@ -248,25 +248,30 @@ int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n))
     uint8_t r[160];
     gw_template_t t;
     int rc = -1;
-    rng(r, sizeof r);
-    int n = 0, k = 0;
-    const int strokes = 2 + r[k++] % 4;
-    for (int s = 0; s < strokes && n < GW_MAX_PTS; s++) {
-        int x = SX(140) + s * SX(90) + r[k++] % SX(60);
-        int y = SY(140) + r[k++] % SY(120);
-        int dir = r[k++] % 8;
-        const int segs = 5 + r[k++] % 6;
-        static const int DX[8] = { 2, 2, 0, -2, -2, -2, 0, 2 };
-        static const int DY[8] = { 0, 2, 2, 2, 0, -2, -2, -2 };
-        for (int i = 0; i < segs && n < GW_MAX_PTS && k < (int)sizeof r; i++) {
-            xs[n] = x; ys[n] = y; sid[n] = (uint8_t)(s + 1); n++;
-            dir = (dir + 8 + (int)(r[k++] % 3) - 1) % 8;
-            x += DX[dir] * SX(9);
-            y += DY[dir] * SY(9);
+    // A short draw can miss gw_make's minimum span, so draw again in RAM
+    // until one is kept; the flash still sees one write at most, and a flash
+    // that refused it is reported, not retried.
+    for (int tries = 0; tries < 8 && rc != 0; tries++) {
+        rng(r, sizeof r);
+        int n = 0, k = 0;
+        const int strokes = 2 + r[k++] % 4;
+        for (int s = 0; s < strokes && n < GW_MAX_PTS; s++) {
+            int x = SX(140) + s * SX(90) + r[k++] % SX(60);
+            int y = SY(140) + r[k++] % SY(120);
+            int dir = r[k++] % 8;
+            const int segs = 5 + r[k++] % 6;
+            static const int DX[8] = { 2, 2, 0, -2, -2, -2, 0, 2 };
+            static const int DY[8] = { 0, 2, 2, 2, 0, -2, -2, -2 };
+            for (int i = 0; i < segs && n < GW_MAX_PTS && k < (int)sizeof r; i++) {
+                xs[n] = x; ys[n] = y; sid[n] = (uint8_t)(s + 1); n++;
+                dir = (dir + 8 + (int)(r[k++] % 3) - 1) % 8;
+                x += DX[dir] * SX(9);
+                y += DY[dir] * SY(9);
+            }
         }
+        rc = gw_make(xs, ys, sid, n, &t);
     }
-    // One write at most: a flash that refused it is reported, not retried.
-    if (gw_make(xs, ys, sid, n, &t) == 0)
+    if (rc == 0)
         rc = gw_stored_set(&t);
     memset(r, 0, sizeof r);
     memset(&t, 0, sizeof t);

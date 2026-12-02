@@ -37,6 +37,22 @@ static void seed_rng(uint8_t *out, size_t n)
     }
 }
 
+// First a draw too narrow to keep (two straight strokes running toward each
+// other, 113 px wide on the wide canvas against GW_MIN_SPAN's 120), then the
+// ordinary seeded draws.
+static int g_short_calls;
+static void short_then_seed_rng(uint8_t *out, size_t n)
+{
+    if (g_short_calls++ > 0) { seed_rng(out, n); return; }
+    static const uint8_t SHORT[] = {
+        0,                              // two strokes
+        59, 0, 0, 0, 1, 1, 1, 1, 1,     // right, five points, straight
+        0, 0, 4, 0, 1, 1, 1, 1, 1,      // left, five points, straight
+    };
+    memset(out, 0, n);
+    memcpy(out, SHORT, sizeof SHORT < n ? sizeof SHORT : n);
+}
+
 static void w_start(void) { g_n = 0; g_stroke = 0; }
 static void w_lift(void)  { g_stroke++; }
 
@@ -291,6 +307,12 @@ int test_gword(void) {
         gchk("every stand-in is its own drawing", distinct);
         printf("      gword: stand-ins near another word: %d of 126\n", near);
         gchk("a stand-in is not some other word", near <= 2);
+
+        gw_stored_set(NULL);
+        g_short_calls = 0;
+        gchk("a stand-in too small to keep is drawn again, not skipped",
+             gw_stored_ensure(short_then_seed_rng) == 0 && gw_stored_any() &&
+             g_short_calls >= 2);
 
         gw_stored_set(NULL);
         gw_test_fail_next_set();
