@@ -2183,7 +2183,10 @@ int g_last_unlock_kind = -2;
 static bool word_at_end(void) {
   gw_template_t stored, t;
   bool ok = false;
-  if (gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes == stored.strokes &&
+  // A full buffer has dropped the rest of the drawing, so only a prefix of
+  // it could be judged: never the word, as the word screen refuses one too.
+  if (s_gn < GEST_MAX &&
+      gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes == stored.strokes &&
       !cw_could_start_kiss(s_mx, s_my, s_msid, cover_points_from(1))) {
     const int n = cover_points_from(1);
     ok = gw_make(s_mx, s_my, s_msid, n, &t) == 0 && gw_matches(&stored, &t);
