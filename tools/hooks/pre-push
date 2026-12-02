@@ -9,8 +9,16 @@ cd "$(git rev-parse --show-toplevel)"
 refs=$(cat)
 printf '%s\n' "$refs" | python3 tools/hooks/publication_guard.py push "${1:?missing remote}"
 pushing_main=0
-while read -r _local_ref _local_sha remote_ref _remote_sha; do
+checked=""
+while read -r _local_ref local_sha remote_ref _remote_sha; do
     [ "$remote_ref" = "refs/heads/main" ] && pushing_main=1
+    # The quick CI steps on the commit itself, about two seconds. A deletion
+    # has no commit to read, and one commit pushed to two refs is read once.
+    case "$local_sha" in ""|*[!0]*) ;; *) continue ;; esac
+    [ -n "$local_sha" ] || continue
+    case " $checked " in *" $local_sha "*) continue ;; esac
+    checked="$checked $local_sha"
+    if [ -f tools/quickcheck.sh ]; then sh tools/quickcheck.sh "$local_sha"; fi
 done <<EOF
 $refs
 EOF
