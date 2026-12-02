@@ -16,6 +16,7 @@
 #include "kiss_duress_ui.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "kiss_duress.h"
@@ -246,7 +247,12 @@ static void stage_build(int stage)
         // what is set.
         s_scr = wt_screen(s_parent, tr(STR_WI_NOTE_T), NULL);
         wt_chrome_head(s_scr);
-        wt_body_para(s_scr, tr(STR_WI_NOTE_B), SY(130));
+        wt_body_para_to(s_scr, tr(STR_WI_NOTE_B), SY(110), SY(292));
+        char where[96];
+        snprintf(where, sizeof where, "%s / %s / %s", tr(STR_G_T),
+                 tr(STR_I_TAB_SECURITY), tr(STR_WI_ROW));
+        wt_value_card(s_scr, tr(STR_WI_WORD_T), where, SX(48), SY(298),
+                      SX(704), false);
         wt_arrow_action(s_scr, tr(STR_C_OK), true, false, SX(552), WT_ACTION_Y,
                         SX(200), true, notice_ok_cb, NULL);
         break;

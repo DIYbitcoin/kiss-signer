@@ -996,7 +996,6 @@ static const char *OC_SLACK_BACKLOG[] = {
     "keeps nothing",
     "not real bitcoin",
     "only this signer",
-    "opens real keys",
     "scans for payments",
     "show this QR to it",
     NULL,

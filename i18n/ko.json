@@ -67,7 +67,7 @@
   "WI_HOLD": "SLIDE TO SAVE",
   "WI_DONE_T": "YOUR WORD IS SET",
   "WI_NOTE_T": "THE WAY IN CHANGED",
-  "WI_NOTE_B": "the swipe after KISS is gone. KISS opens the keys with no passphrase.\n\nto type your passphrase from the game, write your own word in SETTINGS, SECURITY, WAYS IN.",
+  "WI_NOTE_B": "KISS now opens the keys with no passphrase. your own word opens the passphrase.\n\nwrite your word in:",
   "YK_SET2_B": "plug it in and tap it, then write your word. without it, your word opens the decoy. your coins stay where they are.",
   "G_ERASED_B": "시드 단어가 이 기기에서 지워졌습니다.\n여기서는 그 키로 서명할 수 없습니다.\n\n종이 + 패스프레이즈는 그대로 됩니다.",
   "G_ERASED_NEXT": "지웠습니다. 다시 설정하거나 넘겨주세요.",

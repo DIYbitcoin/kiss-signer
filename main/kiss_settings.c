@@ -1261,18 +1261,15 @@ static void duress_cb(lv_event_t *e)
     lv_obj_t *back = wt_arrow_action(s_scr, tr(STR_C_BACK), true, false, SX(592), WT_ACTION_Y, SX(160), true, waysin_back_cb, NULL);
     lv_obj_t *word = wt_arrow_action(s_scr, tr(STR_WI_NEW_WORD), false, false, WT_ACT_X, WT_ACTION_Y, 0, false, waysin_word_cb, NULL);
     lv_obj_t *pass = wt_arrow_action(s_scr, tr(STR_WI_NEW_PASS), false, false, SX(330), WT_ACTION_Y, 0, false, waysin_pass_cb, NULL);
-#if KISS_NARROW
-    // Centred in the gap its two neighbours leave on the 3.5in rather than
-    // pinned at SX(330): both of them size to their words.
+    // Centred in the gap its two neighbours leave rather than pinned at
+    // SX(330): both of them size to their words, and on the 800 wide
+    // screens WRITE A NEW WORD reaches past SX(330).
     {
         const int l = lv_obj_get_style_x(word, LV_PART_MAIN) +
                       lv_obj_get_style_width(word, LV_PART_MAIN);
         const int r = lv_obj_get_style_x(back, LV_PART_MAIN);
         lv_obj_set_x(pass, (l + r - lv_obj_get_style_width(pass, LV_PART_MAIN)) / 2);
     }
-#else
-    (void)back; (void)word; (void)pass;
-#endif
 }
 
 // ---- theme ----

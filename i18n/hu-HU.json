@@ -67,7 +67,7 @@
   "WI_HOLD": "SLIDE TO SAVE",
   "WI_DONE_T": "YOUR WORD IS SET",
   "WI_NOTE_T": "THE WAY IN CHANGED",
-  "WI_NOTE_B": "the swipe after KISS is gone. KISS opens the keys with no passphrase.\n\nto type your passphrase from the game, write your own word in SETTINGS, SECURITY, WAYS IN.",
+  "WI_NOTE_B": "KISS now opens the keys with no passphrase. your own word opens the passphrase.\n\nwrite your word in:",
   "YK_SET2_B": "plug it in and tap it, then write your word. without it, your word opens the decoy. your coins stay where they are.",
   "G_ERASED_B": "a seed szavak eltűntek erről az eszközről.\nitt már semmi nem tud aláírni azokkal a kulcsokkal.\n\na papírod + a jelmondat továbbra is működik.",
   "G_ERASED_NEXT": "Törölve. Állítsd be újra, vagy add tovább.",
