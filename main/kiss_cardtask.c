@@ -41,6 +41,12 @@ bool kiss_cardtask_sign(uint8_t *out, size_t cap)
     s_state = CT_SIGNED;
     return true;
 }
+void kiss_cardtask_result(kiss_ct_state *st, int *detail, size_t *len)
+{
+    *st = s_state;
+    *detail = s_detail;
+    *len = s_signed_len;
+}
 static char s_sim_buf[256];
 void kiss_cardtask_cancel(void)
 {
@@ -423,6 +429,21 @@ void kiss_cardtask_pin(const char *pin, size_t len)
         kiss_wipe(s_pin, sizeof s_pin);
         s_pin_len = 0;
     }
+}
+
+void kiss_cardtask_result(kiss_ct_state *st, int *detail, size_t *len)
+{
+    if (!s_lock) {
+        *st = s_state;
+        *detail = s_detail;
+        *len = s_signed_len;
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    *st = s_state;
+    *detail = s_detail;
+    *len = s_signed_len;
+    xSemaphoreGive(s_lock);
 }
 
 // Only for a card the owner has confirmed: kiss_cardwallet_active() is

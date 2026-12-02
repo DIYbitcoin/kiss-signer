@@ -93,6 +93,8 @@ int kiss_cardtask_forget_card(void);
 kiss_ct_state kiss_cardtask_state(void);
 int kiss_cardtask_detail(void);
 size_t kiss_cardtask_signed_len(void);
+// State, detail and signed length read together, as the worker wrote them.
+void kiss_cardtask_result(kiss_ct_state *st, int *detail, size_t *len);
 
 // True while the worker is in the middle of something the UI must not
 // interrupt (the autolock waits for it).

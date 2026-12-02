@@ -2358,15 +2358,19 @@ static void sign_succeeded(size_t sw)
 // it until the card answers, because the LVGL loop is running meanwhile.
 static void card_sign_poll_cb(lv_timer_t *t)
 {
-    kiss_ct_state st = kiss_cardtask_state();
+    // One snapshot: state, result and length read apart could pair a
+    // finished sign with a removal's zero result.
+    kiss_ct_state st;
+    int rc;
+    size_t len;
+    kiss_cardtask_result(&st, &rc, &len);
     if (st == CT_SIGNING)
         return;
     lv_timer_delete(t);
     s_csign_tmr = NULL;
     s_card_signing = false;
-    int rc = kiss_cardtask_detail();
-    if (st == CT_SIGNED && rc == 0) {
-        sign_succeeded(kiss_cardtask_signed_len());
+    if (st == CT_SIGNED && rc == 0 && len > 0) {
+        sign_succeeded(len);
         return;
     }
     // -9 is the card or the reader going away (kiss_psbt.c); the rest is a
