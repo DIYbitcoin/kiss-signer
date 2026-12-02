@@ -2321,8 +2321,12 @@ static void sign_succeeded(size_t sw)
         mark_paid_recipients();
     }
     // Every input at once, which is what actually happened: one libwally call
-    // signed all of them and there was never a per coin moment to show.
-    if (s_graph) wt_bundle_signed_reveal(s_graph, REVEAL_TRAVEL_MS);
+    // signed all of them and there was never a per coin moment to show. Not
+    // on a shared send, where some inputs are other signers' and stay
+    // unsigned, nor on a share only pass, which signs none: the reveal would
+    // draw them all as signed.
+    if (s_graph && s_sum.n_foreign_in == 0 && !s_sum.share_only)
+        wt_bundle_signed_reveal(s_graph, REVEAL_TRAVEL_MS);
     if (s_graph_cap) {
         // "ALL 1 COINS SIGNED" is what the count format says about a one coin
         // spend, and it is wrong in English before it is wrong anywhere else.
