@@ -6,8 +6,8 @@
 
 <img src="docs/media/kiss-reveal.gif" alt="Drawing the word KISS on the game menu, which opens the signer" width="560">
 
-**Draw KISS on the menu to enter.** After setup, KISS followed by your own
-swipe opens your real keys, and KISS alone opens a decoy.
+**Draw KISS on the menu to enter.** After setup, KISS opens a decoy, and a
+word you write yourself opens your real keys.
 
 <table>
 <tr>
@@ -38,9 +38,8 @@ swipe opens your real keys, and KISS alone opens a decoy.
 
 ## What it is
 
-- **Your own way in.** Draw KISS, or replace it with your own drawing. After
-  setup, the drawing alone opens a decoy; add your own swipe and it asks for
-  your passphrase.
+- **Your own way in.** After setup, KISS opens a decoy, and a word you write
+  with your finger at setup asks for your passphrase.
 - **BIP39 seed plus passphrase.** 12 or 24 words. The passphrase is typed or
   scanned every session and never stored.
 - **Single-sig:** native SegWit (BIP84, the default), nested SegWit (BIP49) and
@@ -211,15 +210,16 @@ Do these steps in order.
 7. Tap **VERIFY FULL BACKUP** and type every seed word from your paper and the
    exact passphrase again. This proves your two papers bring back the same
    keys, so do it before you put any bitcoin on them.
-8. Set **YOUR SWIPE** when setup offers a decoy: a short stroke you pick, like
-   an underline or a circle, drawn right after KISS. KISS alone now opens
-   decoy keys with no passphrase; KISS plus your swipe asks for your passphrase
-   and opens your real keys. If someone forces you to open the signer, draw
-   just KISS and show them the decoy. Put a little bitcoin in the decoy so it
-   looks real.
+8. Write **YOUR WORD**: anything you can draw the same way twice with your
+   finger, like your initials or a short word. From then on KISS opens decoy
+   keys with no passphrase, and your word asks for your passphrase and opens
+   your real keys. If someone forces you to open the signer, draw KISS and
+   show them the decoy. Put a little bitcoin in the decoy so it looks real.
+   Forgot your word? Draw KISS and write a new one in **SETTINGS > SECURITY >
+   WAYS IN**.
 
-Every day: draw KISS, draw your swipe, type your passphrase. Your backup is the
-two pieces of paper.
+Every day: draw your word, type your passphrase. Your backup is the two pieces
+of paper.
 
 **What goes where**
 
@@ -294,8 +294,9 @@ link your addresses, tiny change, and change your coordinator cannot see.
 **🕵️ Duress**
 - Drawing KISS alone opens decoy keys, with no passphrase. Keep a little in them
   to hand over.
-- Your real keys sit behind your own extra swipe and your passphrase. You can
-  also replace KISS with your own drawing.
+- Your real keys sit behind a word you write yourself and your passphrase.
+- Optional: a YubiKey. With it set, your word opens your real keys only while
+  your YubiKey is plugged in; without it, the decoy.
 
 **💾 Where your seed words live**
 - **Flash, the default:** on the device, unencrypted in this beta. With a

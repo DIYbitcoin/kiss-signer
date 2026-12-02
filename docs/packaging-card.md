@@ -35,7 +35,7 @@ Four things, in this order, and nothing else.
 > ### Keep this card
 >
 > The game will never offer to tell you. Once you are in,
-> SETTINGS > WAYS IN says it again.
+> SETTINGS > SECURITY > WAYS IN shows your way in.
 
 ## The rules it is written under
 
@@ -46,9 +46,9 @@ first and the screens second must not have to unlearn anything.
   is holding a box they have just unwrapped.
 - **A sentence is under fourteen words.**
 - **No metaphor.** The device does not "wake", "sleep" or "hide" anything.
-- **The names in full.** It is a **signer**, never a wallet. The gesture is a
-  **drawing**, which is what the device calls it on every screen that mentions
-  it — `YOUR DRAWING IS SET`, `only your own drawing`.
+- **The names in full.** It is a **signer**, never a wallet. KISS is a
+  **drawing**; what the owner writes at setup is **your word**, which is what
+  every screen that sets it calls it: `YOUR WORD`, `YOUR WORD IS SET`.
 - **No hyphens.**
 
 ## What it deliberately does not say
@@ -60,8 +60,8 @@ first and the screens second must not have to unlearn anything.
 - **Not "write your seed words down".** The setup flow says that, on the screen
   where the words are on the display, which is the only moment it can be acted
   on.
-- **Not a warning about losing the drawing.** The device covers that itself:
-  `IF YOU FORGET / no reset, seed words only`, on the screen that sets it.
+- **Not a warning about forgetting the word.** The device covers that itself:
+  `IF YOU FORGET / write a new one in settings`, on the screen that sets it.
 
 ## The fourth line is a promise the device keeps
 
@@ -73,8 +73,10 @@ there are no keys wears a signer's name on exactly the two modes that need the
 cover most.
 
 The second half is the part that keeps the card from being a single point of
-failure: once an owner is inside, `SETTINGS > WAYS IN` shows what opens the
-decoy and what opens the real keys, and the drawing can be changed there.
+failure: once an owner is inside, `SETTINGS > SECURITY > WAYS IN` shows the
+owner's word and passphrase, and a new word can be written there. The page is
+the same in the decoy and the real signer, so it never says which is which;
+that is taught once, during setup.
 
 ## Printing
 

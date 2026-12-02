@@ -17,7 +17,9 @@ KISS is an airgapped single sig signer. It defends against:
   re-derives every output, the fee and all change on its own screen, so a
   swapped recipient or an inflated fee is visible before signing.
 - **A compromised computer or phone.** Nothing but a QR image or an SD file
-  crosses the gap. No USB data path is used in normal operation.
+  crosses the gap. No USB data path is used in normal operation, except to a
+  YubiKey the owner set up as part of the way in (below), which is asked one
+  question and answers yes or no.
 - **Network attackers.** There is no network. The release build fails to link
   if any radio or networking symbol appears, and the ESP32-C6 radio
   coprocessor is held in reset from the first instruction of every boot.
@@ -77,8 +79,12 @@ recovery words with an empty passphrase. It is a real, working, funded signer.
 It pairs with a coordinator and it signs, because a wallet that cannot do those
 things is not a story anyone would believe. It asks for **no passphrase at all**.
 
-The owner's real wallet is behind KISS plus **one extra configured stroke**, and
-only that path ever draws the passphrase keyboard.
+The owner's real wallet is behind **a word the owner writes** with a finger
+at setup, and only that word ever draws the passphrase keyboard. The word is
+matched by its shape and its exact number of strokes. KISS opens the decoy
+whatever word is set, and a drawing that could read as both opens the decoy.
+Setup refuses a word that reads as KISS, or holds KISS in any run of its
+strokes, so neither can open the other halfway through.
 
 The reasoning: a passphrase field on screen is itself a tell. It proves there is
 something being left out of it, and you can never demonstrate that the
@@ -87,14 +93,41 @@ does nothing is also more suspicious than one that opens a modest wallet. So the
 obvious gesture, the one a researched attacker would try, lands somewhere
 plausible and complete.
 
-There is exactly one configurable stroke, the owner's. Plain KISS always reaches
-the decoy once a gesture is set, so nobody can be locked out by forgetting a
-stroke they chose months ago.
+The word is a door, not a key. Drawing it only shows the keyboard, and the
+passphrase typed there decides which keys open. So writing a new word, which
+anyone in the decoy can do from SETTINGS > SECURITY > WAYS IN, opens nothing
+new, and an owner who forgets their word draws KISS and writes another. That
+page is the same in both signers and never says which one it is in.
 
-The limit is worth stating: this defends against inspection and coercion by
-someone who does not know the design. It does not defend against an attacker who
-has read this page, knows there is a second stroke, and is willing to keep
-asking. Nothing on a device can.
+After the finger lifts the device waits a moment before it opens anything, the
+same on every device, so how fast a screen arrives does not say whether a word
+is set. The decoy's keys start deriving as soon as either drawing is seen, so
+the decoy opens on the same beat whichever one it was.
+
+**A YubiKey, optional.** With one set, the word opens the passphrase keyboard
+only while the owner's YubiKey is plugged in and has answered; without it the
+word opens the decoy, on the same beat as KISS, and no screen mentions a
+YubiKey. Someone who learned the word, or forced the owner to draw it, still
+lands in the decoy. It chooses which signer opens and encrypts nothing: a lost
+YubiKey is removed with the passphrase backup, and the seed words plus the
+passphrase restore everything anywhere.
+
+The limits are worth stating:
+
+- This defends against inspection and coercion by someone who does not know
+  the design. It does not defend against an attacker who has read this page,
+  knows there is a second way in, and is willing to keep asking. Nothing on a
+  device can.
+- With a YubiKey set, someone in the decoy can write a new word and draw it:
+  landing in the decoy instead of on the keyboard tells them a YubiKey is set.
+  Without one they learn nothing, since any word shows the keyboard.
+- Without flash encryption, a read of the flash shows a word is stored. Every
+  device that has seed words and no word of its own keeps a random one that
+  nobody can draw, so a stored word proves nothing. A stored YubiKey record
+  does, until flash encryption is on.
+- An update from a build with the old swipe erases the swipe and any drawn
+  word once, at its first boot, and shows a one time notice in whichever
+  signer opens first: under the old rule a drawn word opened the decoy.
 
 ## Phase 1, flash and NVS encryption, secure boot in the same burn
 
@@ -316,21 +349,15 @@ Stated plainly: against an attacker who can dump flash, the beta protects the
 words by obscurity of format, not by cryptography. The passphrase is what
 stands between a dump and the coins.
 
-### The cover word is the front door without a passphrase
+### Without a passphrase, KISS is the front door
 
-The cover word opens the decoy signer straight from the game, with no login
-screen. Its template is plaintext, matching is geometric so timing tells an
-attacker nothing, and the stroke is replayable by anyone who watched it drawn
-once. There is deliberately no attempt counter and no failure message, because
-either would prove a decoy exists, which is the property the feature is for.
-
-Where the real keys sit behind a passphrase this is fine, since the decoy is
-meant to be opened. On a device with no passphrase the decoy is the funded
-wallet, so the word alone guards real coins. The device refuses to arm the
-feature on a passphrase-less wallet and says why. Changing this further is a
-duress-model decision, not a patch: requiring a passphrase before the feature
-can be armed at all, or a second factor that does not leak the decoy's
-existence. Neither is obviously right.
+On a device with no passphrase the decoy is the only signer, so KISS opens the
+funded keys straight from the game, with no login screen. There is no word step
+then: setup asks for a word only after a passphrase is chosen. Matching is
+geometric, so timing tells an attacker nothing, and the drawing is replayable
+by anyone who watched it once. There is deliberately no attempt counter and no
+failure message, because either would prove a second way in exists. An owner
+who wants their coins behind more than the game sets a passphrase.
 
 ### Firmware signing without secure boot resists a card, not a cable (F16)
 
