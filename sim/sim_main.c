@@ -6544,7 +6544,27 @@ int main(void) {
   save("/tmp/sim_words_gate_noop.ppm");             // still the gate
   slide_at(208, 430, 340); release(); pump(10);     // the full slide -> the grid
   save("/tmp/sim_words.ppm");                       // 3x4, dim numbers, WARN band
-  tap_str(STR_C_DONE, 3, 6);     // DONE -> Settings
+  // Leaving must zero the words in the grid's own label memory before LVGL
+  // frees it: DONE is sent straight to its button, and the label is read
+  // before the async delete has run.
+  {
+    char w1[16];
+    int n = 0;
+    while (s_sim_seed[n] && s_sim_seed[n] != ' ' && n < 15) { w1[n] = s_sim_seed[n]; n++; }
+    w1[n] = 0;
+    lv_obj_t *wl = find_label_obj_exact(lv_screen_active(), w1);
+    char *t = wl ? lv_label_get_text(wl) : NULL;
+    size_t tl = t ? strlen(t) : 0;
+    lv_obj_t *done = act_for(STR_C_DONE, "words done");
+    if (done) lv_obj_send_event(done, LV_EVENT_CLICKED, NULL);
+    int clean = done && tl > 0;
+    for (size_t i = 0; clean && i < tl; i++) if (t[i]) clean = 0;
+    if (!clean) {
+      printf("FAIL: words/DONE left the first word in its label\n");
+      g_walk_fails++;
+    }
+    pump(10);
+  }
 
   // A 24-word seed is the only case that paginates, and 12-word wallets are
   // what the rest of this walk uses -- so swap the stored mnemonic directly

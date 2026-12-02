@@ -54,6 +54,7 @@ static void kef_wipe(void);
 static void kef_row_cb(lv_event_t *e);
 static void ppk_row_cb(lv_event_t *e);
 static void sp_key_wipe(void);   // the exported scan key, out of the label's heap
+static void words_wipe(void);    // the recovery words, out of the labels' heap
 
 // RECOVERY WORDS is a tabbed page; this is its two-lane group state. Declared
 // up here because swap_screen() and the idle close both have to stop its
@@ -70,6 +71,7 @@ static void close_cb(lv_event_t *e)
     (void)e;
     kef_wipe();       // the idle close must never leave an envelope behind
     sp_key_wipe();    // nor a scan key in the label's heap block
+    words_wipe();     // nor recovery words in theirs
     wt_pane_stop(&s_wctx);
     wt_pane_stop(&s_ictx);
     if (s_scr) { lv_obj_delete_async(s_scr); s_scr = NULL; }
@@ -83,6 +85,7 @@ static void swap_screen(void)           // replace the current section screen
     // die. The delete is async, so the animation timer would otherwise keep
     // running against a screen already on its way out -- and the idle
     // auto-lock lands in exactly that window.
+    words_wipe();
     wt_pane_stop(&s_wctx);
     wt_pane_stop(&s_ictx);
     if (s_scr) { lv_obj_delete_async(s_scr); s_scr = NULL; }
@@ -1454,6 +1457,27 @@ static void words_back_cb(lv_event_t *e)
 
 static int s_words_page;
 
+// The grid's labels hold the only copies of the words left once the page
+// has drawn, in heap blocks LVGL frees without scrubbing. They are the
+// screen's children from s_words_first on (wt_word_grid adds nothing else),
+// zeroed in place on every way out: next page, DONE and the idle close.
+static int s_words_first = -1, s_words_n;
+
+static void words_wipe(void)
+{
+    if (s_scr && s_words_first >= 0) {
+        for (int i = 0; i < s_words_n; i++) {
+            lv_obj_t *l = lv_obj_get_child(s_scr, s_words_first + i);
+            if (!l || !lv_obj_check_type(l, &lv_label_class))
+                continue;
+            char *t = lv_label_get_text(l);
+            if (t) kiss_wipe(t, strlen(t));
+        }
+    }
+    s_words_first = -1;
+    s_words_n = 0;
+}
+
 static void words_render_page(int page);
 
 static void words_page_cb(lv_event_t *e)
@@ -1546,7 +1570,10 @@ static void words_render_page(int page)
                    SY(70) + (SY(30) - lv_obj_get_height(okc)) / 2);
 #endif
 
+    const int before = (int)lv_obj_get_child_count(s_scr);
     wt_word_grid(s_scr, wp, on, first);
+    s_words_first = before;
+    s_words_n = (int)lv_obj_get_child_count(s_scr) - before;
     kiss_wipe(words, sizeof words);
     kiss_wipe(wbuf, sizeof wbuf);
 
