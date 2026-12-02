@@ -4575,6 +4575,10 @@ static void card_forget_cb(lv_event_t *e)
     wt_explain_t x = {
         .title  = tr(STR_CD_FORGET_T),
         .icon   = LV_SYMBOL_WARNING,
+        // Which card goes: FORGET OLD CARD forgets only this kind.
+        .cap    = tr(STR_W_CARD_BTN),
+        .val    = tr(kiss_cardtask_kind() == CT_SEEDKEEPER ? STR_CD_SK_T
+                                                           : STR_CD_SATO_T),
         .body   = tr(STR_CD_FORGET_B),
         .ok_txt = tr(STR_CD_FORGET),
         .sev    = WT_SEV_WARN,
