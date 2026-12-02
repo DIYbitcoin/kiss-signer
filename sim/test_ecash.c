@@ -414,6 +414,14 @@ static void test_requests(void)
               reply[0] == 0);
     ecchk("sign without a review refused",
           kiss_ecash_sign_reviewed(reply, sizeof reply) == KISS_ECASH_E_NOTHING);
+    // A unit whose curve code failed its vectors signs no ecash either.
+    kiss_sign_selftest_force_fail(1);
+    build(req, sizeof req, &good);
+    reply[0] = 'x';
+    rc = run(req, &sum, reply, sizeof reply);
+    ecchk("failed selftest: the honest request is not signed",
+          rc != KISS_ECASH_OK && reply[0] == 0);
+    kiss_sign_selftest_force_fail(0);
 
     // ---- inputs ----
     {

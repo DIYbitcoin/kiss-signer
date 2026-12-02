@@ -801,6 +801,10 @@ int kiss_ecash_sign_reviewed(char *reply, size_t cap)
     else if (memcmp(pub, r->our_pub, 33) != 0 ||
              r->gen != kiss_session_generation())
         rc = KISS_ECASH_E_SESSION;
+    // The same curve code signs here as in kiss_psbt_sign, so the same rule:
+    // a unit that has not reproduced the golden vectors signs nothing.
+    else if (kiss_sign_selftest() != 0)
+        rc = KISS_ECASH_E_INTERNAL;
     if (rc == KISS_ECASH_OK) {
         kiss_ecash_in_t ins[KISS_ECASH_MAX_IN];
         kiss_ecash_out_t outs[KISS_ECASH_MAX_OUT];
