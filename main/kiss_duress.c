@@ -142,8 +142,15 @@ static int key_blob_read(key_blob_t *b)
 {
     memset(b, 0, sizeof *b);
     nvs_handle_t h;
-    if (nvs_open("kiss", NVS_READONLY, &h) != ESP_OK)
+    esp_err_t oe = nvs_open("kiss", NVS_READONLY, &h);
+    if (oe == ESP_ERR_NVS_NOT_FOUND)
         return 0;                       // no namespace yet: nothing set
+    if (oe != ESP_OK) {
+        // Storage that will not open is not "no key": read as set, so the
+        // word opens the decoy rather than the keyboard.
+        b->mode = WDK_ON;
+        return -1;
+    }
     size_t len = sizeof *b;
     esp_err_t e = nvs_get_blob(h, K_KEY, b, &len);
     nvs_close(h);
