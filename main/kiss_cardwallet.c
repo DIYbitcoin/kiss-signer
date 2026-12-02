@@ -34,20 +34,29 @@ static int s_sk_n;
 // CARD write it. In the "kiss" namespace and outside kiss_seed.c's
 // KEEP_KEYS, so the full wipe takes it. One per applet: each install has a
 // key of its own, so a card carrying both applets is two cards here.
+enum { KNOWN_NO, KNOWN_YES, KNOWN_ERR };
 #ifdef ESP_PLATFORM
 #include "nvs.h"
 static const char *const K_CARD[2] = { "cardak", "skcardak" };
 
-static bool known_get_as(kiss_sc_applet a, uint8_t out[65])
+// KNOWN_YES, KNOWN_NO, or KNOWN_ERR when the store could not say: only a
+// store that says "none" lets a card in as new.
+static int known_get_as(kiss_sc_applet a, uint8_t out[65])
 {
     nvs_handle_t h;
-    if (nvs_open("kiss", NVS_READONLY, &h) != ESP_OK)
-        return false;
+    esp_err_t e = nvs_open("kiss", NVS_READONLY, &h);
+    if (e == ESP_ERR_NVS_NOT_FOUND)
+        return KNOWN_NO;                 // the namespace was never written
+    if (e != ESP_OK)
+        return KNOWN_ERR;
     size_t len = 65;
-    bool ok = nvs_get_blob(h, K_CARD[a], out, &len) == ESP_OK && len == 65 &&
-              out[0] == 0x04;
+    e = nvs_get_blob(h, K_CARD[a], out, &len);
     nvs_close(h);
-    return ok;
+    if (e == ESP_ERR_NVS_NOT_FOUND)
+        return KNOWN_NO;
+    if (e != ESP_OK || len != 65 || out[0] != 0x04)
+        return KNOWN_ERR;
+    return KNOWN_YES;
 }
 
 static int known_set_as(kiss_sc_applet a, const uint8_t *k65)
@@ -65,12 +74,15 @@ static int known_set_as(kiss_sc_applet a, const uint8_t *k65)
 static uint8_t s_host_known[2][65];
 static bool s_host_set[2];
 static bool s_host_fail;
+static bool s_host_get_fail;
 
-static bool known_get_as(kiss_sc_applet a, uint8_t out[65])
+static int known_get_as(kiss_sc_applet a, uint8_t out[65])
 {
+    if (s_host_get_fail)
+        return KNOWN_ERR;
     if (s_host_set[a])
         memcpy(out, s_host_known[a], 65);
-    return s_host_set[a];
+    return s_host_set[a] ? KNOWN_YES : KNOWN_NO;
 }
 
 static int known_set_as(kiss_sc_applet a, const uint8_t *k65)
@@ -86,11 +98,12 @@ static int known_set_as(kiss_sc_applet a, const uint8_t *k65)
 }
 
 void kiss_cardwallet_test_fail_save(void) { s_host_fail = true; }
+void kiss_cardwallet_test_fail_read(bool on) { s_host_get_fail = on; }
 bool kiss_cardwallet_test_remembered(void) { return s_host_set[0] || s_host_set[1]; }
 bool kiss_cardwallet_test_remembered_as(kiss_sc_applet a) { return s_host_set[a]; }
 #endif
 
-static bool known_get(uint8_t out[65]) { return known_get_as(s_applet, out); }
+static int known_get(uint8_t out[65]) { return known_get_as(s_applet, out); }
 static int known_set(const uint8_t *k65) { return known_set_as(s_applet, k65); }
 
 static int purpose_index(uint32_t purpose)
@@ -137,7 +150,12 @@ int kiss_cardwallet_connect_as(kiss_sc_applet applet, kiss_sc_xfer_fn xfer,
     }
     // Before anything else and before the PIN: a remembered card must be
     // the one that signed this channel.
-    s_new = !known_get(s_known);
+    int known = known_get(s_known);
+    if (known == KNOWN_ERR) {             // cannot tell: never treat it as new
+        kiss_cardwallet_close();
+        return SC_ERR_MEMORY;
+    }
+    s_new = known == KNOWN_NO;
     if (!s_new && !kiss_satocard_channel_signed_by(&s_card, s_known)) {
         kiss_cardwallet_close();
         return SC_ERR_OTHER_CARD;
@@ -240,14 +258,16 @@ int kiss_cardwallet_unlock(const char *pin, size_t pin_len, int *tries_left,
     return SC_OK;
 }
 
+// A new card is open but not yet the owner's: until USE THIS CARD saves it,
+// it gives no keys, signatures or seed words.
 bool kiss_cardwallet_active(void)
 {
-    return s_active && s_applet == SC_APPLET_SATOCHIP;
+    return s_active && !s_new && s_applet == SC_APPLET_SATOCHIP;
 }
 
 bool kiss_cardwallet_seedcard(void)
 {
-    return s_active && s_applet == SC_APPLET_SEEDKEEPER;
+    return s_active && !s_new && s_applet == SC_APPLET_SEEDKEEPER;
 }
 
 int kiss_cardwallet_seed_count(void)

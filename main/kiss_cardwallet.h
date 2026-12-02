@@ -84,6 +84,8 @@ int kiss_cardwallet_forget_card(void);
 // Host tests: the next save of the remembered card fails once; whether a
 // card is remembered.
 void kiss_cardwallet_test_fail_save(void);
+// The next reads of the remembered card fail, as an NVS error would.
+void kiss_cardwallet_test_fail_read(bool on);
 bool kiss_cardwallet_test_remembered(void);
 bool kiss_cardwallet_test_remembered_as(kiss_sc_applet a);
 #endif

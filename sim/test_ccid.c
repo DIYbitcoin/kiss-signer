@@ -408,6 +408,8 @@ static void test_whole_stack(void)
     cchk("stack: connect the DIY card", kiss_cardwallet_connect(ccid_xfer, NULL, rng, &tries) == SC_OK);
     cchk("stack: PIN, genuine check, thirteen keys",
          kiss_cardwallet_unlock("123456", 6, NULL, NULL) == SC_OK);
+    cchk("stack: the owner confirms the new card", kiss_cardwallet_remember() == 0);
+    (void)kiss_cardwallet_forget_card();     // leave nothing stored for later tests
     uint8_t h[32], der[72], fp[4];
     size_t dl = 0;
     memset(h, 0x42, 32);

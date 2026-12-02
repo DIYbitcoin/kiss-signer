@@ -60,6 +60,8 @@ typedef void (*kiss_sc_rng_fn)(uint8_t *out, size_t n);
 #define SC_ERR_STORE_CARD -15   // a store-bought card: it carries the maker's
                                 // certificate, and this signer takes only cards
                                 // their owner flashed (kiss_cardwallet)
+#define SC_ERR_MEMORY     -16   // the signer could not read which card it
+                                // remembers; no card is let in as new
 
 typedef enum {
     SC_APPLET_SATOCHIP,

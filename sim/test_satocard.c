@@ -1011,11 +1011,20 @@ static void test_card_memory(void)
     card_mine(&fc);
     tchk("memory: a first card opens", wallet_open(&fc) == SC_OK);
     tchk("memory: and is new", kiss_cardwallet_is_new());
+    tchk("memory: a new card signs nothing before USE THIS CARD",
+         kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_ERR_ORDER && dl == 0);
+    tchk("memory: gives no keys or fingerprint before it",
+         kiss_cardwallet_account(84, true) == NULL &&
+         kiss_cardwallet_fingerprint(hash) != 0);
+    tchk("memory: and opens no session before it", kiss_session_open_card() != 0);
+    memset(hash, 0x5C, 32);
     kiss_cardwallet_test_fail_save();
     tchk("memory: a failed save says so", kiss_cardwallet_remember() != 0);
     tchk("memory: and the card stays new", kiss_cardwallet_is_new());
     tchk("memory: the owner's USE THIS CARD saves it", kiss_cardwallet_remember() == 0);
     tchk("memory: then it is not new", !kiss_cardwallet_is_new());
+    tchk("memory: and signs once confirmed",
+         kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_OK && dl > 8);
     tchk("memory: a second save is refused", kiss_cardwallet_remember() != 0);
     kiss_cardwallet_close();
 
@@ -1031,6 +1040,16 @@ static void test_card_memory(void)
     tchk("memory: and nothing signs",
          kiss_cardwallet_unlock("123456", 6, NULL, NULL) == SC_ERR_ORDER &&
          kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_ERR_ORDER && dl == 0);
+
+    kiss_cardwallet_test_fail_read(true);     // the store cannot say which card
+    card_other(&fc);
+    tchk("memory: a failed read refuses the card",
+         wallet_connect(&fc) == SC_ERR_MEMORY && fc.pin_cmds == 0);
+    card_mine(&fc);
+    tchk("memory: even the owner's, never taken as new",
+         wallet_connect(&fc) == SC_ERR_MEMORY && fc.pin_cmds == 0 &&
+         !kiss_cardwallet_is_new());
+    kiss_cardwallet_test_fail_read(false);
 
     card_mine(&fc);
     fc.channel_by_rogue = true;
@@ -1097,6 +1116,11 @@ static void test_seedcard_wallet(void)
     fc.cert = NULL;                                   // flashed by its owner
     sk_fill(&fc);
     tchk("seedcard: a DIY SeedKeeper opens", sk_open(&fc) == SC_OK);
+    tchk("seedcard: lists and hands out nothing before USE THIS CARD",
+         !kiss_cardwallet_seedcard() && kiss_cardwallet_seed_count() == 0 &&
+         kiss_cardwallet_load_seed(0, words, sizeof words) == SC_ERR_ORDER && words[0] == 0);
+    tchk("seedcard: new, and remembered on the owner's word",
+         kiss_cardwallet_is_new() && kiss_cardwallet_remember() == 0);
     tchk("seedcard: as a seed card, never a signing wallet",
          kiss_cardwallet_seedcard() && !kiss_cardwallet_active());
     tchk("seedcard: lists only the seed words it can read",
@@ -1113,8 +1137,6 @@ static void test_seedcard_wallet(void)
     tchk("seedcard: no keys or fingerprint",
          kiss_cardwallet_account(84, false) == NULL && kiss_cardwallet_fingerprint(fp) != 0);
     tchk("seedcard: a session cannot open on it", kiss_session_open_card() != 0);
-    tchk("seedcard: new, and remembered on the owner's word",
-         kiss_cardwallet_is_new() && kiss_cardwallet_remember() == 0);
     tchk("seedcard: remembered as a SeedKeeper only",
          kiss_cardwallet_test_remembered_as(SC_APPLET_SEEDKEEPER) &&
          !kiss_cardwallet_test_remembered_as(SC_APPLET_SATOCHIP));
@@ -1139,7 +1161,7 @@ static void test_seedcard_wallet(void)
     card_new(&fc, SC_APPLET_SATOCHIP);
     fc.cert = NULL;
     tchk("seedcard: a Satochip card keeps its own memory",
-         wallet_open(&fc) == SC_OK && kiss_cardwallet_is_new() && kiss_cardwallet_active());
+         wallet_open(&fc) == SC_OK && kiss_cardwallet_is_new());
     kiss_cardwallet_close();
 
     (void)kiss_cardwallet_forget_card();
@@ -1182,6 +1204,9 @@ int test_satocard_open_session(void)
     if (rc == SC_OK)
         rc = kiss_cardwallet_unlock("123456", 6, NULL, NULL);
     kiss_satocard_test_set_anchor(NULL);
+    if (rc == SC_OK)                         // the owner's USE THIS CARD
+        rc = kiss_cardwallet_remember();
+    (void)kiss_cardwallet_forget_card();     // leave nothing stored for later tests
     if (rc == SC_OK)
         rc = kiss_session_open_card();
     return rc;
