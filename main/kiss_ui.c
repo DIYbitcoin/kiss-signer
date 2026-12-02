@@ -1241,6 +1241,9 @@ static void setup_fail_screen(const char *why, int rc) {
   (void)why; (void)rc;
 #endif
   login_teardown();
+  // A login that stops here is over: seed words read off a SeedKeeper card
+  // for it must not wait for the next unlock.
+  if (kiss_seed_temp_open() && !kiss_session_live()) kiss_seed_drop_temp();
 
   s_errscr = lv_obj_create(lv_screen_active());
   lv_obj_remove_style_all(s_errscr);
@@ -1389,6 +1392,16 @@ static void pp_kef_leave(void);
 
 void kiss_ui_idle_wipe(void) {
   if (!kiss_ui_active()) return;
+  // Seed words read off a SeedKeeper card, waiting for their passphrase:
+  // the login is for those words, so it cannot stay at its entry stage
+  // without them. Drop them and leave, as CANCEL does.
+  if (kiss_seed_temp_open() && !kiss_session_live() && !s_setup_mode) {
+    kiss_seed_drop_temp();
+    void (*cb)(void) = s_pass_later ? s_unlocked_cb : NULL;
+    wipe_and_close();
+    if (cb) cb();
+    return;
+  }
   // A scanned encrypted passphrase waiting for its QR's password: the caption
   // asks for that password, and the wipe below turns the field back into a
   // passphrase. Left as it was, whoever came back typed the QR's password as

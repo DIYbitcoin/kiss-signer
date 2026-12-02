@@ -7446,6 +7446,26 @@ int main(void) {
     draw_cover_word(); release(); pump(20);
     pump(15);
     must_show("seedcard/chooser after cancel", tr(STR_W_SETUP_T));
+
+    // Walking away at the passphrase: the idle wipe takes the words and
+    // the prompt that was asking for them.
+    tap_str(STR_W_CARD_BTN, 3, 8);
+    tap_str(STR_CD_SK_ROW, 3, 8);
+    kiss_cardtask_sim_set(CT_READY, 0); pump(30);
+    (void)tap_row_prefix("main");
+    pump(30);
+    if (!kiss_seed_temp_open() || !kiss_ui_active()) {
+      printf("FAIL: seedcard/third load did not reach the passphrase\n");
+      g_walk_fails++;
+    }
+    kiss_ui_idle_wipe(); pump(30);
+    if (kiss_seed_temp_open() || kiss_ui_active()) {
+      printf("FAIL: seedcard/the idle wipe kept the card's words\n");
+      g_walk_fails++;
+    }
+    draw_cover_word(); release(); pump(20);
+    pump(15);
+    must_show("seedcard/chooser after the idle wipe", tr(STR_W_SETUP_T));
     kiss_cardtask_sim_seeds(NULL, 0, NULL);
   }
 
