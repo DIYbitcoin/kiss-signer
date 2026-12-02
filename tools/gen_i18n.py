@@ -153,6 +153,32 @@ def pick_order():
 # names other wallets print in English too. Anything added here needs a reason
 # on its line; "we did not get round to it" is not one.
 UNTRANSLATED_OK = {
+    # The YubiKey way in. Born under the English-only rule; English in the
+    # other locales until the owner has seen the English on the device.
+    "YK_ROW",
+    "YK_ROW_SUB",
+    "YK_PLUG_S",
+    "YK_BACKUP_BTN",
+    "YK_MODE_T",
+    "YK_MODE_S",
+    "YK_MODE_ALONE",
+    "YK_MODE_BOTH",
+    "YK_TAP_T",
+    "YK_TAP_S",
+    "YK_SET_T",
+    "YK_SET_B",
+    "YK_YOURS_T",
+    "YK_YOURS_B",
+    "YK_REPLACE",
+    "YK_TURN_OFF",
+    "YK_NOT_YOURS_B",
+    "YK_FAIL_T",
+    "YK_E_NOT_FIDO",
+    "YK_E_PIN",
+    "YK_E_OLD",
+    "YK_E_TOUCH",
+    "YK_E_GONE",
+    "YK_E_OTHER",
     # A silent payment paid together with another signer: its refusals,
     # the caution rows and their explanations, and the share only pass's
     # title, slide and next step lines. Born under the English-only rule;
