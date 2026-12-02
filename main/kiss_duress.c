@@ -226,7 +226,10 @@ int kiss_duress_key_set(int mode, const kiss_duress_key_t *rec)
 // so this migration can run again after any fault without touching them.
 #define K_OLD_DRAWN "gwtpl"
 #define K_WAYIN_VER "gwayin"
-#define WAYIN_VER   2
+// 3: builds at 2 already kept the new rule's word under "gwtpl"; this build
+// reads only "gwown", so a device at 2 still has an old slot to erase, and
+// the owner a word to write again.
+#define WAYIN_VER   3
 // Set by the migration on a device that had seed words, cleared once the
 // owner has seen the notice. Not kept across a wipe: no seed, no notice.
 #define K_WAYIN_NOTE "gwnote"
