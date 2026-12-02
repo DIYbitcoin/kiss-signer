@@ -40,9 +40,8 @@
 name: locale walk
 
 on:
-  schedule:
-    # 04:00 UTC daily, well clear of the working day in the owner's timezone.
-    - cron: '0 4 * * *'
+  # Nightly schedule off until the first official release: only English
+  # is kept current until then. Run it by hand for the release sweep.
   workflow_dispatch:
 
 # ONE nightly locale sweep at a time, shared with locale-overlap.yml -- the
@@ -92,7 +91,7 @@ jobs:
 
       - name: generated tables match the JSONs
         run: |
-          python3 tools/gen_i18n.py
+          python3 tools/gen_i18n.py --strict
           git diff --exit-code -- main/i18n_keys.h main/i18n_tables.c
 
       # Every sim build reads LVGL out of managed_components/, which is

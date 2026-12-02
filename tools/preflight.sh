@@ -148,12 +148,14 @@ run "this script still covers the CI lane" "CHECKPREFLIGHT_SELFTEST=1 python3 to
 # uncommitted i18n/it.json. So it restores what it wrote, and when i18n/ is
 # already dirty it does not run at all -- the answer would be about their edit
 # and not about the tree.
+# The full sweep (PREFLIGHT_LANGS=all) is the release check, so it runs the
+# generator strict: no line may still be falling back to English.
 run "i18n generator is not stale" '
     if [ -n "$(git status --porcelain -- i18n)" ]; then
         echo "i18n/ is dirty -- somebody is mid edit. Skipped rather than answered wrong."
         exit 0
     fi
-    python3 tools/gen_i18n.py
+    KISS_I18N_STRICT='"$PF_SWEEP"' python3 tools/gen_i18n.py
     rc=0
     git diff --exit-code -- main/i18n_keys.h main/i18n_tables.c "tools/fonts/glyphs_*.txt" || rc=1
     git checkout -- main/i18n_keys.h main/i18n_tables.c "tools/fonts/glyphs_*.txt" 2>/dev/null || true

@@ -2,8 +2,9 @@
 """Generate the wallet i18n tables from i18n/*.json.
 
 Source of truth: i18n/en.json (key order there = enum order in i18n_keys.h).
-Each locale file must carry exactly the same key set. Missing locale files
-fall back to English with a warning (useful mid-development).
+With --strict each locale file must carry exactly the same key set. Without
+it (the default until the first official release) a missing or reshaped line,
+or a whole missing locale file, falls back to English with a warning.
 
 Emits (all marked GENERATED, never hand-edit):
   main/i18n_keys.h        enum STR_<KEY> ... STR_N
@@ -19,6 +20,7 @@ dashes (house style). Soft: warns when a translation is >40% longer than
 the English (overflow risk on fixed 800x480 layouts).
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -648,9 +650,17 @@ def poison(why):
           file=sys.stderr)
 
 
+# Until the first official release only English is kept current. By default a
+# locale line that is missing or no longer matches English's shape falls back
+# to English with a warning. --strict (or KISS_I18N_STRICT=1) refuses instead,
+# and is what a release build runs, after the one translation pass.
+STRICT = "--strict" in sys.argv[1:] or os.environ.get("KISS_I18N_STRICT") == "1"
+
+
 def main():
     errors = []
     warnings = []
+    english_until_release = set()
 
     for stem, want in FROZEN_NVS.items():
         stems = [l[0] for l in LOCALES]
@@ -684,13 +694,26 @@ def main():
             data = en
         missing = [k for k in keys if k not in data]
         extra = [k for k in data if k not in en]
-        if missing:
+        if missing and STRICT:
             errors.append(f"{stem}: missing keys: {', '.join(missing[:8])}"
                           + (" ..." if len(missing) > 8 else ""))
         if extra:
-            errors.append(f"{stem}: unknown keys: {', '.join(extra[:8])}")
+            (errors if STRICT else warnings).append(
+                f"{stem}: unknown keys: {', '.join(extra[:8])}")
+        fell_back = []
         for k in keys:
             v = data.get(k, en[k])
+            # Development mode: a line English gained or reshaped since the
+            # last translation pass shows in English in this locale, so an
+            # English change never waits on 23 translations. A translation
+            # whose printf specifiers no longer match is never used.
+            if (not STRICT and stem != "en"
+                    and (k not in data
+                         or SPEC_RE.findall(v) != en_specs[k]
+                         or v.count("\n") != en[k].count("\n"))):
+                fell_back.append(k)
+                english_until_release.add(k)
+                v = en[k]
             v = v.replace(" ", " ")  # narrow nbsp -> nbsp (fr numbers)
             if "–" in v or "—" in v:
                 errors.append(f"{stem}:{k}: em/en dash (house style: use , or :)")
@@ -723,6 +746,10 @@ def main():
                                   f"(would HANG LVGL): {' '.join(f'U+{ord(c):04X} {c}' for c in bad)}")
             data[k] = v
         tables[ident] = data
+        if fell_back:
+            warnings.append(f"{stem}: {len(fell_back)} keys in English until the "
+                            f"release translation pass: {', '.join(fell_back[:6])}"
+                            + (" ..." if len(fell_back) > 6 else ""))
 
     # ---- untranslated: byte identical to English in EVERY other locale ----
     #
@@ -737,7 +764,7 @@ def main():
     # that was added and never handed to the translators.
     en_ident = next(i for s, i, _f, _n in LOCALES if s == "en")
     for k in keys:
-        if not en[k].strip() or k in UNTRANSLATED_OK:
+        if not en[k].strip() or k in UNTRANSLATED_OK or k in english_until_release:
             continue
         if all(tables[i].get(k) == en[k] for _s, i, _f, _n in LOCALES if i != en_ident):
             errors.append(f"{k}: identical to English in all {len(LOCALES)-1} other "
