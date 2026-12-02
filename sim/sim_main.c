@@ -152,7 +152,17 @@ static int s_sim_has_pending;
 static int s_sim_mode;
 static int s_sim_pending_mode = -1;   // staged wizard answer, -1 = none
 static int s_sim_sd_present = 1;      // hot-plug state for the unlock gate
-int kiss_seed_exists(void) { return s_sim_has_seed || s_sim_has_pending; }
+// A seed card's words, held for one session (kiss_seed_open_temp).
+static int s_sim_temp;
+static char s_sim_temp_words[256];
+int kiss_seed_exists(void) { return s_sim_has_seed || s_sim_has_pending || s_sim_temp; }
+int kiss_seed_open_temp(const char *m) {
+  if (!m || !*m || s_sim_has_pending) return -1;
+  snprintf(s_sim_temp_words, sizeof s_sim_temp_words, "%s", m);
+  s_sim_temp = 1;
+  return 0;
+}
+bool kiss_seed_temp_open(void) { return s_sim_temp != 0; }
 int kiss_seed_store(const char *m) {
   snprintf(s_sim_seed, sizeof s_sim_seed, "%s", m);
   s_sim_has_seed = 1;
@@ -171,6 +181,7 @@ static void sim_no_seed_verify_done(void)
 }
 int kiss_seed_load(char *out, size_t n) {
   if (s_sim_load_fail) { s_sim_load_fail = 0; return WSEED_ERR_SD_MISSING; }
+  if (s_sim_temp) { snprintf(out, n, "%s", s_sim_temp_words); return 0; }
   if (s_sim_has_pending) { snprintf(out, n, "%s", s_sim_pending); return 0; }
   if (s_sim_mode == WSEED_MODE_SD && !s_sim_sd_present)
     return WSEED_ERR_SD_MISSING;
@@ -187,6 +198,8 @@ int kiss_seed_wipe(void) {
   if (s_sim_wipe_fail) { s_sim_wipe_fail = 0; return -1; }
   s_sim_has_seed = 0;
   s_sim_has_pending = 0;
+  s_sim_temp = 0;
+  memset(s_sim_temp_words, 0, sizeof s_sim_temp_words);
   return 0;
 }
 int kiss_seed_validate(const char *m) { (void)m; return 0; }
@@ -379,6 +392,7 @@ int kiss_entropy_tag(const uint8_t leg[32], uint8_t tag[2]) {
 // steer them the same way, so the staged-vs-applied split is mirrored: the
 // wizard stages, commit applies, and only an explicit set_mode erases now.
 int kiss_seed_mode(void) {
+  if (s_sim_temp) return WSEED_MODE_AMNESIC;   // as the device: nothing to save
   return s_sim_pending_mode >= 0 ? s_sim_pending_mode : s_sim_mode;
 }
 void kiss_seed_stage_mode(int m) {
@@ -489,6 +503,8 @@ int kiss_seed_move_to(int m) {
   return forced ? forced : WSEED_OK;
 }
 void kiss_seed_forget(void) {
+  s_sim_temp = 0;
+  memset(s_sim_temp_words, 0, sizeof s_sim_temp_words);
   if (s_sim_mode == WSEED_MODE_AMNESIC) s_sim_has_pending = 0;
 }
 // Enough of the real reader to drive the walk. This runs on the far side of a
@@ -7219,6 +7235,11 @@ int main(void) {
   // the check and its count, a wrong PIN, and each refusal.
   must_show("card/chooser offers it", tr(STR_W_CARD_BTN));
   tap_str(STR_W_CARD_BTN, 3, 8);
+  // Which card first: each row says where the seed lives.
+  must_show("card/kind: satochip says it signs", tr(STR_CD_SATO_NOTE));
+  must_show("card/kind: seedkeeper says it reads the words", tr(STR_CD_SK_NOTE));
+  save("/tmp/sim_card_kind.ppm");
+  tap_str(STR_CD_SATO_ROW, 3, 8);
   must_show("card/looking for the reader", tr(STR_CD_READER_B));
   save("/tmp/sim_card_reader.ppm");
   kiss_cardtask_sim_set(CT_FIND_CARD, 0); pump(12);
@@ -7281,6 +7302,8 @@ int main(void) {
   must_show("card/failure offers another go", tr(STR_C_TRY_AGAIN));
   kiss_cardtask_sim_set(CT_FAILED, CT_E_STORE_CARD); pump(12);
   must_show("card/a store-bought card says why", tr(STR_CD_E_STORE_B));
+  tap_str(STR_C_BACK, 3, 8);                        // BACK -> which card
+  must_show("card/back to which card", tr(STR_CD_SK_NOTE));
   tap_str(STR_C_BACK, 3, 8);                        // BACK -> the chooser
   must_show("card/back to the chooser", tr(STR_W_SETUP_T));
 
@@ -7291,6 +7314,7 @@ int main(void) {
     // Reached the way a new DIY card reaches it: the chooser, the card
     // screen, the keys read, the new card screen, then USE THIS CARD.
     tap_str(STR_W_CARD_BTN, 3, 8);
+    tap_str(STR_CD_SATO_ROW, 3, 8);
     kiss_cardtask_sim_set(CT_READY, CT_R_NEW); pump(30);
     if (kiss_session_card()) {
       printf("FAIL: card/a new card opened before USE THIS CARD\n");
@@ -7331,6 +7355,7 @@ int main(void) {
     // Another card on a signer that remembers one: refused before the PIN,
     // and FORGET OLD CARD is the only way on, behind its own confirmation.
     tap_str(STR_W_CARD_BTN, 3, 8);
+    tap_str(STR_CD_SATO_ROW, 3, 8);
     kiss_cardtask_sim_set(CT_FAILED, CT_E_OTHER_CARD); pump(20);
     must_show("card/another card is refused", tr(STR_CD_E_OTHER_B));
     must_show("card/another card offers forget", tr(STR_CD_FORGET));
@@ -7350,7 +7375,68 @@ int main(void) {
     }
     must_show("card/after forget it looks for a card", tr(STR_CD_READER_B));
     tap_str(STR_C_BACK, 3, 8);
+    tap_str(STR_C_BACK, 3, 8);
     must_show("card/back to the chooser after forget", tr(STR_W_SETUP_T));
+  }
+
+  // SEEDKEEPER: the card keeps the seed words, the signer reads one set into
+  // RAM for this session, asks for the passphrase as an amnesic load does,
+  // and the lock takes the words with it.
+  {
+    static const char *const SK_LABELS[4] = { "main", "savings", "", "old" };
+    kiss_cardtask_sim_seeds(SK_LABELS, 4,
+        "abandon abandon abandon abandon abandon abandon "
+        "abandon abandon abandon abandon abandon about");
+    tap_str(STR_W_CARD_BTN, 3, 8);
+    tap_str(STR_CD_SK_ROW, 3, 8);
+    kiss_cardtask_sim_set(CT_FIND_CARD, 0); pump(20);
+    must_show("seedcard/reader found", tr(STR_CD_SK_CARD_B));
+    save("/tmp/sim_card_sk_insert.ppm");
+    kiss_cardtask_sim_set(CT_FAILED, CT_E_NOT_SATOCHIP); pump(12);
+    must_show("seedcard/not a seedkeeper", tr(STR_CD_E_SK_APPLET_B));
+    kiss_cardtask_sim_set(CT_FAILED, CT_E_BLANK); pump(12);
+    must_show("seedcard/not set up", tr(STR_CD_E_SK_BLANK_B));
+    kiss_cardtask_sim_set(CT_READY, CT_R_NEW); pump(30);
+    must_show("seedcard/new card asks first", tr(STR_CD_USE_CARD));
+    tap_str(STR_CD_USE_CARD, 3, 30);
+    must_show("seedcard/lists the first label", "main");
+    {
+      char third[48];
+      snprintf(third, sizeof third, tr(STR_CD_SK_NONAME_FMT), 3);
+      must_show("seedcard/an unnamed entry by its place", third);
+    }
+    save("/tmp/sim_card_sk_list.ppm");
+    tap_str(STR_H_MORE, 3, 20);
+    must_show("seedcard/more shows the rest", "old");
+    tap_str(STR_H_MORE, 3, 20);
+    (void)tap_row_prefix("savings");
+    pump(30);
+    if (!kiss_seed_temp_open()) {
+      printf("FAIL: seedcard/the words did not open for this session\n");
+      g_walk_fails++;
+    }
+    if (!kiss_ui_active()) {
+      printf("FAIL: seedcard/no passphrase prompt after the words\n");
+      g_walk_fails++;
+    }
+    save("/tmp/sim_card_sk_login.ppm");
+    type_pass9();
+    touch(725, 430); pump(3); release(); pump(25);  // OK -> fingerprint
+    tap_str(STR_L_TAP_TO_OPEN, 3, 12);              // TAP TO OPEN -> home
+    pump(120);
+    if (!kiss_session_live() || kiss_session_card()) {
+      printf("FAIL: seedcard/no seed session from the card's words\n");
+      g_walk_fails++;
+    }
+    touch(44, 44); pump(3); release(); pump(20);    // KISS logo -> lock
+    if (kiss_seed_temp_open()) {
+      printf("FAIL: seedcard/the lock kept the card's words\n");
+      g_walk_fails++;
+    }
+    draw_cover_word(); release(); pump(20);
+    pump(15);
+    must_show("seedcard/chooser after the session", tr(STR_W_SETUP_T));
+    kiss_cardtask_sim_seeds(NULL, 0, NULL);
   }
 
   // RESTORE, all the way through the warning's exit. This is the first-boot

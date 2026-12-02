@@ -153,6 +153,9 @@ def pick_order():
 # names other wallets print in English too. Anything added here needs a reason
 # on its line; "we did not get round to it" is not one.
 UNTRANSLATED_OK = {
+    # The two smartcard applets: product names, the same in every locale.
+    "CD_SATO_ROW",
+    "CD_SK_ROW",
     # The YubiKey way in. Born under the English-only rule; English in the
     # other locales until the owner has seen the English on the device.
     "YK_ROW",

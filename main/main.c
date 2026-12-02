@@ -2117,6 +2117,14 @@ static void card_landed(void) {
   kiss_start();
 }
 
+// A SeedKeeper card's seed words are in RAM for this session only
+// (kiss_seed_open_temp): ask for the passphrase the way an amnesic load does.
+static void seedcard_landed(void) {
+  cover_pending_clear();             // no prepared seed session may survive this
+  s_real_pending = false;
+  stored_seed_ready();
+}
+
 #ifdef SIMULATOR
 // The simulator's way past the wizard: open a known signer.
 //
@@ -3471,6 +3479,7 @@ bool kiss_home_on_for_test(void) { return s_home_on; }
 void build_game(void) {  // non-static: the simulator harness calls this too
   // Here and not in app_main, so the simulator's card screen lands the same way
   kiss_setup_set_card_landing(card_landed);
+  kiss_setup_set_seedcard_landing(seedcard_landed);
   // The baked art lives in flash as RLE and its descriptors start empty, so
   // this has to run before the first lv_image_set_src below (kiss_art.h says
   // why the art is compressed at all). It is free where it stands: nothing is

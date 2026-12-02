@@ -18,7 +18,8 @@
 #include "kiss_kef.h"      // encrypted backups arriving through restore
 #include "kiss_scan.h"     // kiss_scan_open_raw: the seed and backup QR door
 #include "kiss_seed.h"
-#include "kiss_cardtask.h" // a Satochip card: the keys stay on it
+#include "kiss_cardtask.h" // a Satochip card signs; a SeedKeeper card keeps the words
+#define SK_ROW_NAME 72
 #include "kiss_ui.h"       // the borrowed KEF password keyboard
 #include "kiss_settings.h"   // kiss_lang_picker_open: first-boot language switch
 #include "kiss_tapent.h"   // source 3: the timing of the user's own taps
@@ -4401,21 +4402,40 @@ static bool s_card_wrong;            // the last PIN was wrong: say so, do not r
 static bool s_card_new_ok;           // the owner tapped USE THIS CARD and it was saved
 static bool s_card_save_failed;      // ...and the save failed: say so, offer it again
 
+// SeedKeeper: the seed words go from the card into RAM for one session, and
+// main.c then asks for the passphrase the way an amnesic load does.
+static void (*s_seedcard_done)(void);
+static char s_sk_words[WSEED_MAX_MNEMONIC];
+static int s_sk_page;                // which three entries the list shows
+static bool s_sk_failed;             // the words came but could not be opened
+
 void kiss_setup_set_card_landing(void (*cb)(void)) { s_card_done = cb; }
+void kiss_setup_set_seedcard_landing(void (*cb)(void)) { s_seedcard_done = cb; }
+
+static bool card_sk(void) { return kiss_cardtask_kind() == CT_SEEDKEEPER; }
 
 static void card_stop(void)
 {
     if (s_card_tmr) { lv_timer_delete(s_card_tmr); s_card_tmr = NULL; }
     s_card_body = NULL;
     s_card_shown = -1;
+    kiss_wipe(s_sk_words, sizeof s_sk_words);
 }
 
 static void card_screen(void);
+static void card_kind_screen(void);
 
 static void card_back_cb(lv_event_t *e)
 {
     (void)e;
     kiss_cardtask_cancel();
+    card_stop();
+    card_kind_screen();
+}
+
+static void card_kind_back_cb(lv_event_t *e)
+{
+    (void)e;
     if (s_load) load_screen_fwd(); else choose_screen();
 }
 
@@ -4436,12 +4456,20 @@ static void card_pin_open_cb(lv_event_t *e)
     kiss_ui_card_pin_open(card_pin_check, card_pin_done, card_pin_cancel);
 }
 
-static void card_retry_cb(lv_event_t *e)
+static void card_flags_reset(void)
 {
-    (void)e;
     s_card_wrong = false;
     s_card_new_ok = false;
     s_card_save_failed = false;
+    s_sk_failed = false;
+    s_sk_page = 0;
+    kiss_wipe(s_sk_words, sizeof s_sk_words);
+}
+
+static void card_retry_cb(lv_event_t *e)
+{
+    (void)e;
+    card_flags_reset();
     kiss_cardtask_begin();
     card_screen();
 }
@@ -4450,8 +4478,8 @@ static const char *card_fail_body(int code)
 {
     switch (code) {
     case CT_E_NOT_CCID:     return tr(STR_CD_E_READER_B);
-    case CT_E_NOT_SATOCHIP: return tr(STR_CD_E_APPLET_B);
-    case CT_E_BLANK:        return tr(STR_CD_E_BLANK_B);
+    case CT_E_NOT_SATOCHIP: return tr(card_sk() ? STR_CD_E_SK_APPLET_B : STR_CD_E_APPLET_B);
+    case CT_E_BLANK:        return tr(card_sk() ? STR_CD_E_SK_BLANK_B : STR_CD_E_BLANK_B);
     case CT_E_BLOCKED:      return tr(STR_CD_E_BLOCKED_B);
     case CT_E_NOT_GENUINE:  return tr(STR_CD_E_FAKE_B);
     case CT_E_TWO_FA:       return tr(STR_CD_E_2FA_B);
@@ -4465,8 +4493,10 @@ static const char *card_fail_body(int code)
 // The words for the state the worker is in; progress states share a screen.
 static const char *card_text(kiss_ct_state st, int detail, char *buf, size_t n)
 {
+    if (s_sk_failed)
+        return tr(STR_CD_SK_LOAD_E_B);
     switch (st) {
-    case CT_FIND_CARD:   return tr(STR_CD_CARD_B);
+    case CT_FIND_CARD:   return tr(card_sk() ? STR_CD_SK_CARD_B : STR_CD_CARD_B);
     case CT_CONNECTING:  return tr(STR_CD_READING_B);
     case CT_NEED_PIN:
         if (s_card_wrong) {
@@ -4476,16 +4506,22 @@ static const char *card_text(kiss_ct_state st, int detail, char *buf, size_t n)
         return tr(STR_CD_READING_B);
     case CT_READY:
         // a card this signer has not remembered: it waits for USE THIS CARD
-        if (detail & CT_R_NEW) {
+        if ((detail & CT_R_NEW) && !s_card_new_ok) {
             if (s_card_save_failed)
                 return tr(STR_CD_E_SAVE_B);
             return tr(STR_CD_NEW_B);
         }
+        if (card_sk())
+            return tr(kiss_cardtask_seed_count() ? STR_CD_READING_B : STR_CD_SK_NONE_B);
         snprintf(buf, n, tr(STR_CD_CHECK_FMT), 13);
         return buf;
     case CT_UNLOCKING:
+        if (card_sk())
+            return tr(STR_CD_READING_B);
         snprintf(buf, n, tr(STR_CD_CHECK_FMT), detail);
         return buf;
+    case CT_LOADING:     return tr(STR_CD_READING_B);
+    case CT_LOADED:      return tr(STR_CD_SK_LOAD_E_B);
     case CT_FAILED:      return card_fail_body(detail);
     case CT_REMOVED:     return tr(STR_CD_E_GONE_B);
     default:             return tr(STR_CD_READER_B);
@@ -4497,10 +4533,11 @@ static const char *card_text(kiss_ct_state st, int detail, char *buf, size_t n)
 // this signer has not remembered, FORGET OLD CARD when it is another card.
 static int card_shape(kiss_ct_state st, int detail)
 {
+    if (s_sk_failed || st == CT_LOADED) return 2;
     if (st == CT_FAILED && detail == CT_E_OTHER_CARD) return 4;
     if (st == CT_FAILED || st == CT_REMOVED) return 2;
     if (st == CT_NEED_PIN && s_card_wrong)   return 1;
-    if (st == CT_READY && (detail & CT_R_NEW)) return 3;
+    if (st == CT_READY && (detail & CT_R_NEW) && !s_card_new_ok) return 3;
     return 0;
 }
 
@@ -4512,6 +4549,7 @@ static void card_use_cb(lv_event_t *e)
     (void)e;
     if (kiss_cardtask_remember() == 0) {
         s_card_new_ok = true;
+        s_card_shown_detail = -1;        // a SeedKeeper redraws with its list
     } else {
         s_card_save_failed = true;
         s_card_shown_detail = -1;        // redraw with the failure
@@ -4524,9 +4562,7 @@ static void card_use_cb(lv_event_t *e)
 static void card_forget_do(void)
 {
     (void)kiss_cardtask_forget_card();
-    s_card_wrong = false;
-    s_card_new_ok = false;
-    s_card_save_failed = false;
+    card_flags_reset();
     kiss_cardtask_begin();               // the next card is taken as new
     s_card_shown = -1;
 }
@@ -4547,22 +4583,73 @@ static void card_forget_cb(lv_event_t *e)
 
 static void card_poll_cb(lv_timer_t *t);
 
+static void card_seed_pick_cb(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    kiss_cardtask_load(i, s_sk_words, sizeof s_sk_words);
+}
+
+static void card_seed_more_cb(lv_event_t *e)
+{
+    (void)e;
+    int pages = (kiss_cardtask_seed_count() + 2) / 3;
+    s_sk_page = pages ? (s_sk_page + 1) % pages : 0;
+    s_card_shown_detail = -1;            // redraw on the next poll
+}
+
+// The owner's own labels, untrusted text the card lists; an entry with none
+// is named by its place.
+static void card_seed_rows(int n)
+{
+    static char names[3][SK_ROW_NAME];
+    int first = s_sk_page * 3;
+    if (first >= n) first = s_sk_page = 0;
+    for (int r = 0; r < 3 && first + r < n; r++) {
+        int i = first + r;
+        const char *l = kiss_cardtask_seed_label(i);
+        if (l && *l) snprintf(names[r], sizeof names[r], "%s", l);
+        else snprintf(names[r], sizeof names[r], tr(STR_CD_SK_NONAME_FMT), i + 1);
+        wt_row_x(s_scr, WT_ICON_KEY, names[r], NULL, NULL, NULL, NULL, WT_INK,
+                 false, WT_CHOICE_X, SETUP_CHOICE_Y(r), WT_CHOICE_W,
+                 SETUP_CHOICE_H, card_seed_pick_cb, (void *)(intptr_t)i);
+    }
+    if (n > 3)
+        wt_arrow_action(s_scr, tr(STR_H_MORE), false, true, WT_ACT_X,
+                        WT_ACTION_Y, SX(320), false, card_seed_more_cb, NULL);
+    wt_arrow_action(s_scr, tr(STR_C_BACK), true, false, WT_BACK_X,
+                    WT_ACTION_Y, SX(140), true, card_back_cb, NULL);
+}
+
 static void card_screen(void)
 {
     kiss_ct_state st = kiss_cardtask_state();
     int detail = kiss_cardtask_detail();
     bool fake = st == CT_FAILED && detail == CT_E_NOT_GENUINE;
     bool other = st == CT_FAILED && detail == CT_E_OTHER_CARD;
-    bool fresh = st == CT_READY && (detail & CT_R_NEW);
+    bool fresh = st == CT_READY && (detail & CT_R_NEW) && !s_card_new_ok;
+    bool sk = card_sk();
     mk_screen(tr(fake ? STR_CD_E_FAKE_T : other ? STR_CD_E_OTHER_T
-                 : fresh ? STR_CD_NEW_T : STR_W_CARD_BTN), tr(STR_CD_S));
+                 : fresh ? STR_CD_NEW_T : sk ? STR_CD_SK_T : STR_CD_SATO_T),
+              tr(sk ? STR_CD_SK_S : STR_CD_S));
+    // SeedKeeper, the card confirmed, more than one set of seed words on it:
+    // the owner picks one, three to a page.
+    int nseeds = sk && st == CT_READY && !fresh && !s_sk_failed
+                 ? kiss_cardtask_seed_count() : 0;
+    if (nseeds > 1) {
+        card_seed_rows(nseeds);
+        s_card_shown = (int)st;
+        s_card_shown_detail = detail;
+        if (!s_card_tmr)
+            s_card_tmr = lv_timer_create(card_poll_cb, 150, NULL);
+        return;
+    }
     // One framed box, the shape the sign screen's empty states use: a mark,
     // then the sentence. Amber is for the MARK alone, the caution glyph a
     // refusal wears; the words are ink, and while the card is being reached
     // the mark is the key, in the accent.
     static char buf[160];
-    bool bad = st == CT_FAILED || st == CT_REMOVED ||
-               fresh;
+    bool bad = st == CT_FAILED || st == CT_REMOVED || st == CT_LOADED ||
+               s_sk_failed || fresh || (sk && st == CT_READY && nseeds == 0);
     lv_obj_t *box = wt_card(s_scr, WT_LANE_X, SY(116), WT_LANE_W, SY(236));
     lv_obj_t *ic = wt_lbl(box, bad ? LV_SYMBOL_WARNING : WT_ICON_KEY, 0, 0,
                           wt_font28(), bad ? WARN_COL : wt_accent());
@@ -4601,10 +4688,33 @@ static void card_poll_cb(lv_timer_t *t)
     (void)t;
     kiss_ct_state st = kiss_cardtask_state();
     int detail = kiss_cardtask_detail();
-    if (st == CT_READY && (!(detail & CT_R_NEW) || s_card_new_ok)) {
+    if (st == CT_READY && (!(detail & CT_R_NEW) || s_card_new_ok) && !card_sk()) {
         void (*cb)(void) = s_card_done;
         close_all();
         if (cb) cb();                    // main.c opens the card session
+        return;
+    }
+    // SeedKeeper, the card confirmed: one set of seed words is read at once;
+    // several wait for the owner to pick (card_seed_rows).
+    if (st == CT_READY && (!(detail & CT_R_NEW) || s_card_new_ok) && card_sk() &&
+        !s_sk_failed && kiss_cardtask_seed_count() == 1) {
+        kiss_cardtask_load(0, s_sk_words, sizeof s_sk_words);
+        return;
+    }
+    // The words are here: into RAM for this session only, the card closed,
+    // and main.c asks for the passphrase.
+    if (st == CT_LOADED && detail == 0 && !s_sk_failed) {
+        int rc = kiss_seed_open_temp(s_sk_words);
+        kiss_wipe(s_sk_words, sizeof s_sk_words);
+        kiss_cardtask_cancel();
+        if (rc == 0) {
+            void (*cb)(void) = s_seedcard_done;
+            close_all();
+            if (cb) cb();
+            return;
+        }
+        s_sk_failed = true;
+        card_screen();
         return;
     }
     // A PIN came back wrong: the worker is waiting for another one.
@@ -4618,14 +4728,37 @@ static void card_poll_cb(lv_timer_t *t)
         kiss_ui_card_pin_open(card_pin_check, card_pin_done, card_pin_cancel);
 }
 
+static void card_kind_cb(lv_event_t *e)
+{
+    kiss_cardtask_set_kind((int)(intptr_t)lv_event_get_user_data(e));
+    card_flags_reset();
+    kiss_cardtask_begin();
+    card_screen();
+}
+
+// Which card: the two applets keep the seed in different places, and the
+// row says where before anything is asked of the card.
+static void card_kind_screen(void)
+{
+    mk_screen(tr(STR_W_CARD_BTN), tr(STR_CD_KIND_S));
+    static const char *const ICON[2] = { WT_ICON_SIGN, WT_ICON_KEY };
+    const int LBL[2] = { STR_CD_SATO_ROW, STR_CD_SK_ROW };
+    const char *const SUB[2] = { tr(STR_CD_SATO_NOTE), tr(STR_CD_SK_NOTE) };
+    const lv_font_t *f = wt_row_sub_font(SUB, 2, WT_CHOICE_W, SETUP_CHOICE_H,
+                                         true, true);
+    for (int k = 0; k < 2; k++)
+        wt_row_x(s_scr, ICON[k], tr(LBL[k]), SUB[k], f, NULL, NULL, WT_INK,
+                 false, WT_CHOICE_X, SETUP_CHOICE_Y(k), WT_CHOICE_W,
+                 SETUP_CHOICE_H, card_kind_cb,
+                 (void *)(intptr_t)(k ? CT_SEEDKEEPER : CT_SATOCHIP));
+    wt_arrow_action(s_scr, tr(STR_C_BACK), true, false, WT_BACK_X,
+                    WT_ACTION_Y, SX(140), true, card_kind_back_cb, NULL);
+}
+
 static void card_open_cb(lv_event_t *e)
 {
     (void)e;
-    s_card_wrong = false;
-    s_card_new_ok = false;
-    s_card_save_failed = false;
-    kiss_cardtask_begin();
-    card_screen();
+    card_kind_screen();
 }
 
 // ---- configured SD wallet: card/file gate before passphrase entry ----

@@ -27,7 +27,16 @@ typedef enum {
     CT_SIGNED,        // detail = kiss_psbt_sign's result, length below
     CT_FAILED,        // detail = CT_E_*
     CT_REMOVED,       // the card left the reader while its wallet was open
+    CT_LOADING,       // SeedKeeper: reading one entry's seed words
+    CT_LOADED,        // detail = kiss_cardwallet_load_seed's result
 } kiss_ct_state;
+
+// Which applet the worker looks for. Satochip signs on the card; SeedKeeper
+// only keeps seed words, which are read off it for one session.
+#define CT_SATOCHIP   0
+#define CT_SEEDKEEPER 1
+void kiss_cardtask_set_kind(int kind);
+int kiss_cardtask_kind(void);
 
 #define CT_E_NOT_CCID     1   // something is plugged in, but not a card reader
 #define CT_E_CARD         2   // the card would not talk
@@ -59,6 +68,15 @@ void kiss_cardtask_sign(uint8_t *out, size_t cap);
 // signature in flight finishes first.
 void kiss_cardtask_cancel(void);
 
+// SeedKeeper, in CT_READY: the entries holding seed words this signer can
+// read, and the owner's label for one (untrusted text).
+int kiss_cardtask_seed_count(void);
+const char *kiss_cardtask_seed_label(int i);
+
+// SeedKeeper, in CT_READY: read entry i's seed words into out. out stays the
+// worker's until the state leaves CT_LOADING; the caller wipes it.
+void kiss_cardtask_load(int i, char *out, size_t cap);
+
 // In CT_READY on a new card, after the owner confirmed it: remember it as
 // this signer's card. 0 when saved.
 int kiss_cardtask_remember(void);
@@ -76,6 +94,9 @@ bool kiss_cardtask_busy(void);
 
 #ifdef SIMULATOR
 void kiss_cardtask_sim_set(kiss_ct_state st, int detail);
+// The simulator's SeedKeeper: the labels it lists, and the words a load
+// hands out (NULL fails the load).
+void kiss_cardtask_sim_seeds(const char *const *labels, int n, const char *words);
 // The simulator's remembered card: whether one is set, and a one-shot
 // failure of the next save.
 bool kiss_cardtask_sim_remembered(void);

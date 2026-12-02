@@ -1049,6 +1049,103 @@ static void test_card_memory(void)
     (void)kiss_cardwallet_forget_card();      // leave nothing for later tests
 }
 
+// ---- a SeedKeeper card through kiss_cardwallet ----
+static void sk_fill(fake_card *fc)
+{
+    uint8_t buf[400];
+    size_t n = bip39_entry(buf, ALT_WORDS, "TREZOR", 0);
+    add_secret(fc, 1, SK_TYPE_BIP39, 0, 1, "main", buf, n);
+    n = bip39_entry(buf, DEV_WORDS, "", 0);
+    add_secret(fc, 4, SK_TYPE_BIP39, 0, 0, "locked", buf, n);
+    uint8_t pw[] = { 3, 'a', 'b', 'c' };
+    add_secret(fc, 6, 0x90, 0, 1, "password", pw, sizeof pw);
+}
+
+static int sk_connect(fake_card *fc)
+{
+    int tries = 0;
+    return kiss_cardwallet_connect_as(SC_APPLET_SEEDKEEPER, fake_xfer, fc,
+                                      fixed_rng, &tries);
+}
+
+static int sk_open(fake_card *fc)
+{
+    int rc = sk_connect(fc);
+    if (rc == SC_OK)
+        rc = kiss_cardwallet_unlock("123456", 6, NULL, NULL);
+    return rc;
+}
+
+static void test_seedcard_wallet(void)
+{
+    fake_card fc;
+    char words[WSEED_MAX_MNEMONIC];
+    uint32_t path[5] = { 0x80000054, 0x80000000, 0x80000000, 0, 0 };
+    uint8_t hash[32], der[72], fp[4];
+    size_t dl;
+    memset(hash, 0x5C, 32);
+    (void)kiss_cardwallet_forget_card();
+
+    card_new(&fc, SC_APPLET_SEEDKEEPER);              // retail: it carries a certificate
+    sk_fill(&fc);
+    tchk("seedcard: a retail SeedKeeper is refused", sk_open(&fc) == SC_ERR_STORE_CARD);
+    tchk("seedcard: and lists nothing", !kiss_cardwallet_seedcard() &&
+         kiss_cardwallet_seed_count() == 0 &&
+         kiss_cardwallet_load_seed(0, words, sizeof words) == SC_ERR_ORDER && words[0] == 0);
+
+    card_new(&fc, SC_APPLET_SEEDKEEPER);
+    fc.cert = NULL;                                   // flashed by its owner
+    sk_fill(&fc);
+    tchk("seedcard: a DIY SeedKeeper opens", sk_open(&fc) == SC_OK);
+    tchk("seedcard: as a seed card, never a signing wallet",
+         kiss_cardwallet_seedcard() && !kiss_cardwallet_active());
+    tchk("seedcard: lists only the seed words it can read",
+         kiss_cardwallet_seed_count() == 1 &&
+         strcmp(kiss_cardwallet_seed_label(0), "main") == 0 &&
+         kiss_cardwallet_seed_label(1) == NULL);
+    tchk("seedcard: hands out the words, not the stored passphrase",
+         kiss_cardwallet_load_seed(0, words, sizeof words) == SC_OK &&
+         strcmp(words, ALT_WORDS) == 0);
+    tchk("seedcard: an entry past the list is refused",
+         kiss_cardwallet_load_seed(1, words, sizeof words) == SC_ERR_ORDER && words[0] == 0);
+    tchk("seedcard: nothing signs",
+         kiss_cardwallet_sign(path, 5, hash, der, &dl) == SC_ERR_ORDER && dl == 0);
+    tchk("seedcard: no keys or fingerprint",
+         kiss_cardwallet_account(84, false) == NULL && kiss_cardwallet_fingerprint(fp) != 0);
+    tchk("seedcard: a session cannot open on it", kiss_session_open_card() != 0);
+    tchk("seedcard: new, and remembered on the owner's word",
+         kiss_cardwallet_is_new() && kiss_cardwallet_remember() == 0);
+    tchk("seedcard: remembered as a SeedKeeper only",
+         kiss_cardwallet_test_remembered_as(SC_APPLET_SEEDKEEPER) &&
+         !kiss_cardwallet_test_remembered_as(SC_APPLET_SATOCHIP));
+    kiss_cardwallet_close();
+
+    card_new(&fc, SC_APPLET_SEEDKEEPER);
+    fc.cert = NULL;
+    sk_fill(&fc);
+    tchk("seedcard: the same card opens again, not new",
+         sk_open(&fc) == SC_OK && !kiss_cardwallet_is_new());
+    kiss_cardwallet_close();
+
+    card_new(&fc, SC_APPLET_SEEDKEEPER);
+    fc.cert = NULL;
+    unhex(ROGUE_PRIV, fc.auth_priv, 32);
+    sk_fill(&fc);
+    tchk("seedcard: another SeedKeeper is refused", sk_connect(&fc) == SC_ERR_OTHER_CARD);
+    tchk("seedcard: before any PIN reached it", fc.pin_cmds == 0);
+    tchk("seedcard: and hands out nothing",
+         kiss_cardwallet_load_seed(0, words, sizeof words) == SC_ERR_ORDER && words[0] == 0);
+
+    card_new(&fc, SC_APPLET_SATOCHIP);
+    fc.cert = NULL;
+    tchk("seedcard: a Satochip card keeps its own memory",
+         wallet_open(&fc) == SC_OK && kiss_cardwallet_is_new() && kiss_cardwallet_active());
+    kiss_cardwallet_close();
+
+    (void)kiss_cardwallet_forget_card();
+    tchk("seedcard: forgetting takes both", !kiss_cardwallet_test_remembered());
+}
+
 // For test_seed.c: remember the emulated card, so the full erase can be
 // shown to take it.
 int test_satocard_remember_card(void)
@@ -1140,6 +1237,7 @@ int test_satocard(void)
     test_satochip();
     test_seedkeeper();
     test_card_memory();
+    test_seedcard_wallet();
     kiss_satocard_test_set_anchor(NULL);
 
     return tfails;

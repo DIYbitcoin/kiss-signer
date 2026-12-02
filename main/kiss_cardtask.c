@@ -8,6 +8,13 @@
 static volatile kiss_ct_state s_state = CT_IDLE;
 static volatile int s_detail;
 static volatile size_t s_signed_len;
+static volatile int s_kind = CT_SATOCHIP;
+
+void kiss_cardtask_set_kind(int kind)
+{
+    s_kind = kind == CT_SEEDKEEPER ? CT_SEEDKEEPER : CT_SATOCHIP;
+}
+int kiss_cardtask_kind(void) { return s_kind; }
 
 kiss_ct_state kiss_cardtask_state(void) { return s_state; }
 int kiss_cardtask_detail(void) { return s_detail; }
@@ -49,6 +56,37 @@ int kiss_cardtask_remember(void)
 }
 int kiss_cardtask_forget_card(void) { s_sim_known = false; return 0; }
 
+static const char *const *s_sim_labels;
+static int s_sim_n;
+static const char *s_sim_words;
+void kiss_cardtask_sim_seeds(const char *const *labels, int n, const char *words)
+{
+    s_sim_labels = labels;
+    s_sim_n = n;
+    s_sim_words = words;
+}
+int kiss_cardtask_seed_count(void)
+{
+    return s_state == CT_READY && s_kind == CT_SEEDKEEPER ? s_sim_n : 0;
+}
+const char *kiss_cardtask_seed_label(int i)
+{
+    return i >= 0 && i < kiss_cardtask_seed_count() ? s_sim_labels[i] : NULL;
+}
+void kiss_cardtask_load(int i, char *out, size_t cap)
+{
+    if (i < 0 || i >= kiss_cardtask_seed_count() || !out || !cap)
+        return;
+    out[0] = 0;
+    int rc = -1;
+    if (s_sim_words && strlen(s_sim_words) < cap) {
+        strcpy(out, s_sim_words);
+        rc = 0;
+    }
+    s_detail = rc;
+    s_state = CT_LOADED;
+}
+
 #else
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -60,7 +98,7 @@ int kiss_cardtask_forget_card(void) { s_sim_known = false; return 0; }
 #include "kiss_satocard.h"
 #include "kiss_usbcard.h"
 
-enum { CMD_NONE, CMD_BEGIN, CMD_PIN, CMD_SIGN, CMD_CANCEL };
+enum { CMD_NONE, CMD_BEGIN, CMD_PIN, CMD_SIGN, CMD_CANCEL, CMD_LOAD };
 
 static TaskHandle_t s_task;
 static SemaphoreHandle_t s_lock;
@@ -69,6 +107,9 @@ static char s_pin[17];
 static size_t s_pin_len;
 static uint8_t *s_out;
 static size_t s_out_cap;
+static char *s_words;
+static size_t s_words_cap;
+static int s_load_i;
 
 static void set(kiss_ct_state st, int detail)
 {
@@ -154,7 +195,9 @@ static void find_and_connect(void)
         }
         set(CT_CONNECTING, 0);
         int tries = 0;
-        rc = kiss_cardwallet_connect(kiss_usbcard_xfer, NULL, kiss_trng_fill, &tries);
+        rc = kiss_cardwallet_connect_as(s_kind == CT_SEEDKEEPER ? SC_APPLET_SEEDKEEPER
+                                                                : SC_APPLET_SATOCHIP,
+                                        kiss_usbcard_xfer, NULL, kiss_trng_fill, &tries);
         if (rc != SC_OK) {
             close_all();
             set(CT_FAILED, card_error(rc));
@@ -196,6 +239,12 @@ static void sign(void)
     set(CT_SIGNED, rc);
 }
 
+static void load(void)
+{
+    int rc = kiss_cardwallet_load_seed(s_load_i, s_words, s_words_cap);
+    set(CT_LOADED, rc);
+}
+
 static void worker(void *arg)
 {
     (void)arg;
@@ -218,6 +267,7 @@ static void worker(void *arg)
         case CMD_PIN:    if (s_state == CT_NEED_PIN) unlock(); break;
         case CMD_SIGN:   if (s_state == CT_READY || s_state == CT_SIGNED) sign(); break;
         case CMD_CANCEL: close_all(); set(CT_IDLE, 0); break;
+        case CMD_LOAD:   if (s_state == CT_LOADING) load(); break;
         default:         break;
         }
         // a command that arrived while that one ran is picked up next round
@@ -282,7 +332,32 @@ void kiss_cardtask_cancel(void)
 bool kiss_cardtask_busy(void)
 {
     return s_state == CT_SIGNING || s_state == CT_UNLOCKING ||
-           s_state == CT_CONNECTING;
+           s_state == CT_CONNECTING || s_state == CT_LOADING;
+}
+
+// The list was read at unlock; while the worker sits in CT_READY it only
+// polls the reader for the card's presence.
+int kiss_cardtask_seed_count(void)
+{
+    return s_state == CT_READY ? kiss_cardwallet_seed_count() : 0;
+}
+
+const char *kiss_cardtask_seed_label(int i)
+{
+    return s_state == CT_READY ? kiss_cardwallet_seed_label(i) : NULL;
+}
+
+void kiss_cardtask_load(int i, char *out, size_t cap)
+{
+    if (!s_task || s_state != CT_READY || i < 0 ||
+        i >= kiss_cardwallet_seed_count() || !out || !cap)
+        return;
+    out[0] = 0;
+    s_words = out;
+    s_words_cap = cap;
+    s_load_i = i;
+    set(CT_LOADING, 0);
+    post(CMD_LOAD);
 }
 
 // From the UI task while the worker sits in CT_READY, where it only polls

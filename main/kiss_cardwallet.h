@@ -31,6 +31,14 @@
 int kiss_cardwallet_connect(kiss_sc_xfer_fn xfer, void *ctx, kiss_sc_rng_fn rng,
                             int *pin_tries);
 
+// The same for either applet. A SeedKeeper session holds no wallet: after
+// the unlock it only lists the seed words the card keeps and hands one out
+// (kiss_cardwallet_load_seed); signing, keys and the fingerprint refuse. The
+// remembered card and the DIY only rule apply to both, each applet with a
+// remembered key of its own.
+int kiss_cardwallet_connect_as(kiss_sc_applet applet, kiss_sc_xfer_fn xfer,
+                               void *ctx, kiss_sc_rng_fn rng, int *pin_tries);
+
 // One PIN attempt, then the genuine card check and the public keys. SC_OK
 // means the card wallet is open. SC_ERR_PIN fills *tries_left; on every
 // failure after the PIN itself the card is closed and must be reconnected.
@@ -38,7 +46,18 @@ int kiss_cardwallet_connect(kiss_sc_xfer_fn xfer, void *ctx, kiss_sc_rng_fn rng,
 int kiss_cardwallet_unlock(const char *pin, size_t pin_len, int *tries_left,
                            void (*progress)(int done, int total));
 
+// A Satochip wallet is open (signing, keys). Never true for SeedKeeper.
 bool kiss_cardwallet_active(void);
+
+// A SeedKeeper card is open: its readable seed entries are listed.
+bool kiss_cardwallet_seedcard(void);
+// How many entries hold seed words this signer can read, and the owner's
+// label for one (untrusted text, printable ASCII). 0 / NULL otherwise.
+int kiss_cardwallet_seed_count(void);
+const char *kiss_cardwallet_seed_label(int i);
+// Export entry i as seed words into words (cleared on failure). The entry's
+// stored passphrase is dropped: the owner types theirs at unlock.
+int kiss_cardwallet_load_seed(int i, char *words, size_t cap);
 
 // After connect: the card has 2FA on, so it signs only with a second device's
 // approval, which an offline signer can never give. Refuse before the PIN.
@@ -56,7 +75,7 @@ bool kiss_cardwallet_is_new(void);
 // the wallet open; 0 when saved.
 int kiss_cardwallet_remember(void);
 
-// Forget the remembered card, so the next card is taken as new. The owner
+// Forget the remembered cards (both applets), so the next card is taken as new. The owner
 // asks for this when they replace their card. 0 when nothing is remembered
 // afterwards. The full wipe takes it too.
 int kiss_cardwallet_forget_card(void);
@@ -66,6 +85,7 @@ int kiss_cardwallet_forget_card(void);
 // card is remembered.
 void kiss_cardwallet_test_fail_save(void);
 bool kiss_cardwallet_test_remembered(void);
+bool kiss_cardwallet_test_remembered_as(kiss_sc_applet a);
 #endif
 
 // The wallet's master fingerprint.

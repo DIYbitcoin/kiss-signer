@@ -81,3 +81,6 @@ bool kiss_setup_restoring(void);
 // Where the setup flow hands over once a Satochip card's keys are read: main.c
 // opens the card session (kiss_session_open_card) and the home.
 void kiss_setup_set_card_landing(void (*cb)(void));
+// ...and once a SeedKeeper card's seed words are in RAM for this session
+// (kiss_seed_open_temp): main.c asks for the passphrase.
+void kiss_setup_set_seedcard_landing(void (*cb)(void));
