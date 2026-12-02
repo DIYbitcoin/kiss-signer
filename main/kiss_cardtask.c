@@ -128,20 +128,43 @@ static char s_words[256];
 static int s_load_i;
 static volatile int s_remember_rc;
 static SemaphoreHandle_t s_saved;        // given when a CMD_REMEMBER is done
+// Every request from the UI gets a new number; the worker's results carry the
+// number of the command they answer and are dropped once the UI has moved
+// on. Without it, a load that finished after Back and Begin again turned the
+// new connection's state into the old entry's CT_LOADED.
+static unsigned s_gen;                   // under s_lock
+static unsigned s_cur;                   // the worker's: the command it runs
 
+#define ST(x) (1u << (x))
+
+// The worker's state change, dropped when the UI asked for something since.
 static void set(kiss_ct_state st, int detail)
 {
-    s_detail = detail;
-    s_state = st;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_cur == s_gen) {
+        s_detail = detail;
+        s_state = st;
+    }
+    xSemaphoreGive(s_lock);
 }
 
-static void post(int cmd)
+// The UI's request: checked against the state it needs, moved on and posted
+// in one step, so the worker cannot change the state in between.
+static bool post_if(unsigned need, kiss_ct_state st, int detail, int cmd)
 {
-    if (!s_lock) return;
+    if (!s_lock) return false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_cmd = cmd;
+    bool ok = !need || (need & ST(s_state));
+    if (ok) {
+        s_gen++;
+        s_detail = detail;
+        s_state = st;
+        s_cmd = cmd;
+    }
     xSemaphoreGive(s_lock);
-    xTaskNotifyGive(s_task);
+    if (ok)
+        xTaskNotifyGive(s_task);
+    return ok;
 }
 
 static int take(void)
@@ -149,6 +172,8 @@ static int take(void)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int c = s_cmd;
     s_cmd = CMD_NONE;
+    if (c != CMD_NONE)
+        s_cur = s_gen;
     xSemaphoreGive(s_lock);
     return c;
 }
@@ -170,7 +195,9 @@ static int card_error(int sc_rc)
 
 static void close_all(void)
 {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
     kiss_wipe(s_words, sizeof s_words);
+    xSemaphoreGive(s_lock);
     kiss_cardwallet_close();
     kiss_usbcard_card_off();
 }
@@ -178,13 +205,16 @@ static void close_all(void)
 static void progress(int done, int total)
 {
     (void)total;
-    s_detail = done;
+    if (s_cur == s_gen)
+        s_detail = done;
 }
 
 // Look for a reader and a card until one connects or a new command comes.
 static void find_and_connect(void)
 {
     close_all();
+    if (s_cmd != CMD_NONE)
+        return;
     if (kiss_usbcard_start() != USBCARD_OK) {
         set(CT_FAILED, CT_E_CARD);
         return;
@@ -260,15 +290,27 @@ static void sign(void)
 
 static void load(void)
 {
-    int rc = kiss_cardwallet_load_seed(s_load_i, s_words, sizeof s_words);
-    set(CT_LOADED, rc);
+    char w[sizeof s_words];
+    int rc = kiss_cardwallet_load_seed(s_load_i, w, sizeof w);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_cur == s_gen) {
+        if (rc == 0)
+            memcpy(s_words, w, sizeof s_words);
+        s_detail = rc;
+        s_state = CT_LOADED;
+    }
+    xSemaphoreGive(s_lock);
+    kiss_wipe(w, sizeof w);
 }
 
 // USE THIS CARD, on the worker, so the card cannot be closed under the save.
 static void remember(void)
 {
-    s_remember_rc = (s_state == CT_READY && (s_detail & CT_R_NEW))
-                  ? kiss_cardwallet_remember() : -1;
+    // s_state is CT_READY with CT_R_NEW: kiss_cardtask_remember posted it so.
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool want = s_cur == s_gen && s_state == CT_READY && (s_detail & CT_R_NEW);
+    xSemaphoreGive(s_lock);
+    s_remember_rc = want ? kiss_cardwallet_remember() : -1;
     if (s_remember_rc == 0)
         set(CT_READY, 0);
     xSemaphoreGive(s_saved);
@@ -330,11 +372,13 @@ static bool ensure_task(void)
 void kiss_cardtask_begin(void)
 {
     if (!ensure_task()) {
-        set(CT_FAILED, CT_E_CARD);
+        s_detail = CT_E_CARD;
+        s_state = CT_FAILED;
         return;
     }
-    set(CT_FIND_READER, 0);
-    post(CMD_BEGIN);
+    // Not over a sign under way: its output buffer is the worker's until
+    // the state leaves CT_SIGNING.
+    (void)post_if(~ST(CT_SIGNING), CT_FIND_READER, 0, CMD_BEGIN);
 }
 
 void kiss_cardtask_pin(const char *pin, size_t len)
@@ -343,28 +387,40 @@ void kiss_cardtask_pin(const char *pin, size_t len)
         return;
     memcpy(s_pin, pin, len);
     s_pin_len = len;
-    set(CT_UNLOCKING, 0);
-    post(CMD_PIN);
+    if (!post_if(ST(CT_NEED_PIN), CT_UNLOCKING, 0, CMD_PIN)) {
+        kiss_wipe(s_pin, sizeof s_pin);
+        s_pin_len = 0;
+    }
 }
 
+// Only for a card the owner has confirmed: kiss_cardwallet_active() is
+// false while a new card waits for USE THIS CARD.
 void kiss_cardtask_sign(uint8_t *out, size_t cap)
 {
-    if (!s_task || (s_state != CT_READY && s_state != CT_SIGNED))
+    if (!s_task || !kiss_cardwallet_active() ||
+        (s_state != CT_READY && s_state != CT_SIGNED) ||
+        (s_state == CT_READY && (s_detail & CT_R_NEW)))
         return;
     s_out = out;
     s_out_cap = cap;
     s_signed_len = 0;
-    set(CT_SIGNING, 0);
-    post(CMD_SIGN);
+    (void)post_if(ST(CT_READY) | ST(CT_SIGNED), CT_SIGNING, 0, CMD_SIGN);
 }
 
 void kiss_cardtask_cancel(void)
 {
     if (!s_task) {
-        set(CT_IDLE, 0);
+        s_detail = 0;
+        s_state = CT_IDLE;
         return;
     }
-    post(CMD_CANCEL);
+    // The state stays until the worker has closed everything: a sign under
+    // way still owns its output buffer until it leaves CT_SIGNING.
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_gen++;
+    s_cmd = CMD_CANCEL;
+    xSemaphoreGive(s_lock);
+    xTaskNotifyGive(s_task);
 }
 
 bool kiss_cardtask_busy(void)
@@ -391,8 +447,7 @@ void kiss_cardtask_load(int i)
         i >= kiss_cardwallet_seed_count())
         return;
     s_load_i = i;
-    set(CT_LOADING, 0);
-    post(CMD_LOAD);
+    (void)post_if(ST(CT_READY), CT_LOADING, 0, CMD_LOAD);
 }
 
 // Done by the worker: its presence poll closes the wallet when the card is
@@ -404,22 +459,37 @@ int kiss_cardtask_remember(void)
         return -1;
     (void)xSemaphoreTake(s_saved, 0);    // drop a stale give
     s_remember_rc = -1;
-    post(CMD_REMEMBER);
-    if (xSemaphoreTake(s_saved, pdMS_TO_TICKS(5000)) != pdTRUE)
+    if (!post_if(ST(CT_READY), CT_READY, s_detail, CMD_REMEMBER))
         return -1;
+    if (xSemaphoreTake(s_saved, pdMS_TO_TICKS(5000)) != pdTRUE) {
+        // Given up: a new number makes the worker skip the save if it has
+        // not started it. One already under way may still land; that only
+        // remembers the card the owner just confirmed.
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        s_gen++;
+        xSemaphoreGive(s_lock);
+        return -1;
+    }
     return s_remember_rc;
 }
 
-// In CT_LOADED the worker is idle (it polls only in READY and SIGNED), so
-// the buffer is not written while it is copied.
+// Under the lock: the worker's close_all and load write the buffer under it.
 int kiss_cardtask_take_words(char *out, size_t cap)
 {
-    size_t n = strlen(s_words);
-    if (s_state != CT_LOADED || s_detail != 0 || !out || !n || n >= cap)
+    if (!s_lock || !out)
         return -1;
-    memcpy(out, s_words, n + 1);
+    int rc = -1;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_state == CT_LOADED && s_detail == 0) {
+        size_t n = strnlen(s_words, sizeof s_words);
+        if (n && n < sizeof s_words && n < cap) {
+            memcpy(out, s_words, n + 1);
+            rc = 0;
+        }
+    }
     kiss_wipe(s_words, sizeof s_words);
-    return 0;
+    xSemaphoreGive(s_lock);
+    return rc;
 }
 
 // The worker is idle or stopped when the UI asks (the refusal screen), and
