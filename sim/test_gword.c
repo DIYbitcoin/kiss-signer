@@ -40,10 +40,10 @@ static void seed_rng(uint8_t *out, size_t n)
 // First a draw too narrow to keep (two straight strokes running toward each
 // other, 113 px wide on the wide canvas against GW_MIN_SPAN's 120), then the
 // ordinary seeded draws.
-static int g_short_calls;
+static int g_short_calls, g_short_only;
 static void short_then_seed_rng(uint8_t *out, size_t n)
 {
-    if (g_short_calls++ > 0) { seed_rng(out, n); return; }
+    if (g_short_calls++ > 0 && !g_short_only) { seed_rng(out, n); return; }
     static const uint8_t SHORT[] = {
         0,                              // two strokes
         59, 0, 0, 0, 1, 1, 1, 1, 1,     // right, five points, straight
@@ -313,6 +313,11 @@ int test_gword(void) {
         gchk("a stand-in too small to keep is drawn again, not skipped",
              gw_stored_ensure(short_then_seed_rng) == 0 && gw_stored_any() &&
              g_short_calls >= 2);
+        gw_stored_set(NULL);
+        g_short_calls = 0; g_short_only = 1;
+        gchk("a source that only gives draws too small still gets a stand-in",
+             gw_stored_ensure(short_then_seed_rng) == 0 && gw_stored_any());
+        g_short_only = 0;
 
         gw_stored_set(NULL);
         gw_test_fail_next_set();

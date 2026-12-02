@@ -250,11 +250,13 @@ int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n))
     int rc = -1;
     // A short draw can miss gw_make's minimum span, so draw again in RAM
     // until one is kept; the flash still sees one write at most, and a flash
-    // that refused it is reported, not retried.
+    // that refused it is reported, not retried. The last try has three
+    // strokes or more, whose first points alone stand at least
+    // 2 * SX(90) - SX(60) = SX(120) apart, GW_MIN_SPAN: it always keeps.
     for (int tries = 0; tries < 8 && rc != 0; tries++) {
         rng(r, sizeof r);
         int n = 0, k = 0;
-        const int strokes = 2 + r[k++] % 4;
+        const int strokes = tries == 7 ? 3 + r[k++] % 3 : 2 + r[k++] % 4;
         for (int s = 0; s < strokes && n < GW_MAX_PTS; s++) {
             int x = SX(140) + s * SX(90) + r[k++] % SX(60);
             int y = SY(140) + r[k++] % SY(120);
