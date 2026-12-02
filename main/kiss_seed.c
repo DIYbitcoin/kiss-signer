@@ -469,10 +469,10 @@ static int storage_scrub_keep(const char *words)
     esp_err_t err = nvs_flash_deinit();
     if (err != ESP_OK && err != ESP_ERR_NVS_NOT_INITIALIZED)
         return 0;                       // nothing erased; the new wallet stands
-    if (nvs_flash_erase() != ESP_OK) {
-        (void)nvs_flash_init();
-        return 0;
-    }
+    // An erase that reports an error may still have gone part way, so it is
+    // not taken as "nothing erased": everything is put back and read back
+    // below, as after a clean erase.
+    (void)nvs_flash_erase();
     if (nvs_flash_init() != ESP_OK)
         return -1;                      // erased, and NVS will not come back
 
@@ -484,38 +484,50 @@ static int storage_scrub_keep(const char *words)
     // the device key with it, so this mints a fresh one through its own NVS
     // handle, and doing that under a handle we already hold is the kind of
     // nesting that differs between IDF versions.
-    int rc = -1;
+    // Each part is written until it has been committed once, and a later
+    // attempt touches only what is still missing: the wallet written by the
+    // first attempt is not undone by a failure in the second.
+    bool wallet_ok = false, prefs_ok = false, card_ok = false;
     uint8_t blob[SDSEED_MAX_BLOB];
     size_t blen = 0;
-    bool card_ok = false;
-    for (int attempt = 0; attempt < 2 && (rc != 0 || !card_ok); attempt++) {
-        if (keep_seal(words, blob, &blen) != 0)
+    for (int attempt = 0; attempt < 2 && !(wallet_ok && prefs_ok && card_ok);
+         attempt++) {
+        if (!wallet_ok && keep_seal(words, blob, &blen) != 0)
             continue;
         if (nvs_open("kiss", NVS_READWRITE, &h) != ESP_OK)
             continue;
-        rc = 0;
-        for (size_t i = 0; i < N_KEEP; i++)
-            if (have[i] && nvs_set_u8(h, KEEP_KEYS[i], keep[i]) != ESP_OK)
-                rc = -1;
+        bool w = wallet_ok, p = prefs_ok, c = card_ok;
+        if (!p) {
+            p = true;
+            for (size_t i = 0; i < N_KEEP; i++)
+                if (have[i] && nvs_set_u8(h, KEEP_KEYS[i], keep[i]) != ESP_OK)
+                    p = false;
+        }
         // A card that does not come back would let the next card in as
-        // first use, so a failed write is tried again with the rest. It
-        // stays out of rc: the words are back, and -1 would tell the
-        // caller they are not.
-        card_ok = true;
-        for (int i = 0; i < 2; i++)
-            if (have_card[i] &&
-                nvs_set_blob(h, CARD_KEYS[i], card[i], 65) != ESP_OK)
-                card_ok = false;
-        if (nvs_set_blob(h, "wblob", blob, blen) != ESP_OK ||
-            nvs_set_u8(h, "smode", WSEED_MODE_KEEP) != ESP_OK ||
-            nvs_commit(h) != ESP_OK)
-            rc = -1;
+        // first use, so it is tried again like the rest. It stays out of the
+        // result: the words are back, and -1 would tell the caller they are
+        // not.
+        if (!c) {
+            c = true;
+            for (int i = 0; i < 2; i++)
+                if (have_card[i] &&
+                    nvs_set_blob(h, CARD_KEYS[i], card[i], 65) != ESP_OK)
+                    c = false;
+        }
+        if (!w)
+            w = nvs_set_blob(h, "wblob", blob, blen) == ESP_OK &&
+                nvs_set_u8(h, "smode", WSEED_MODE_KEEP) == ESP_OK;
+        if (nvs_commit(h) == ESP_OK) {
+            wallet_ok = w;
+            prefs_ok = p;
+            card_ok = c;
+        }
         nvs_close(h);
     }
     wally_bzero(blob, sizeof blob);
-    if (rc == 0 && !card_ok)
+    if (wallet_ok && !card_ok)
         ESP_LOGE("seed", "remembered card lost in the scrub");
-    if (rc != 0)
+    if (!wallet_ok || !prefs_ok)
         return -1;
 #else
     // Host has no log-structured store to leave residue in: storage_write_keep
