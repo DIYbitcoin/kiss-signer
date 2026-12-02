@@ -42,8 +42,8 @@ int test_sdseed_layer(void);
 int test_kef(void);
 int test_satocard(void);
 int test_ccid(void);
-// sim/test_yubikey.c — the YubiKey Authenticator protocol
-int test_yubikey(void);
+// sim/test_fido.c — FIDO2 hmac-secret over the smartcard path
+int test_fido(void);
 int test_satocard_open_session(void);
 void test_satocard_fault(int fault);
 // sim/test_duress.c — the duress unlock stroke classifier
@@ -1113,7 +1113,7 @@ int main(int argc, char **argv) {
     fails += test_kef();
     fails += test_satocard();
     fails += test_ccid();
-    fails += test_yubikey();
+    fails += test_fido();
     fails += test_usage();
     fails += test_defrow();
     fails += test_duress();

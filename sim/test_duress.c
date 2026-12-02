@@ -80,7 +80,9 @@ static const char *XPUB_SPARE =
 static void test_duress_key(void)
 {
     kiss_duress_forget();
-    uint8_t chal[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    uint8_t cred[64], hsalt[32];
+    for (int i = 0; i < 64; i++) cred[i] = (uint8_t)(0x30 + i);
+    for (int i = 0; i < 32; i++) hsalt[i] = (uint8_t)(0x70 + i);
     uint8_t ans[32], wrong[32];
     for (int i = 0; i < 32; i++) { ans[i] = (uint8_t)(0xA0 + i); wrong[i] = ans[i]; }
     wrong[31] ^= 1;
@@ -89,7 +91,7 @@ static void test_duress_key(void)
     dchk("key: off by default", kiss_duress_key_mode() == WDK_OFF);
     dchk("key: no record by default", kiss_duress_key_get(NULL) != 0);
     dchk("key: make a record",
-         kiss_duress_key_make(&rec, "Email", chal, ans, XPUB_REAL, fixed_rng) == 0);
+         kiss_duress_key_make(&rec, cred, sizeof cred, hsalt, ans, XPUB_REAL, fixed_rng) == 0);
     {
         const uint8_t *p = (const uint8_t *)&rec;
         int found = 0;
@@ -101,11 +103,16 @@ static void test_duress_key(void)
     dchk("key: one bit off does not", !kiss_duress_key_answer_ok(&rec, wrong));
     dchk("key: the real xpub matches", kiss_duress_key_xpub_ok(&rec, XPUB_REAL));
     dchk("key: the spare's xpub does not", !kiss_duress_key_xpub_ok(&rec, XPUB_SPARE));
-    dchk("key: an empty name is refused",
-         kiss_duress_key_make(&rec, "", chal, ans, XPUB_REAL, fixed_rng) != 0);
+    dchk("key: a credential too short is refused",
+         kiss_duress_key_make(&rec, cred, WDK_CRED_MIN - 1, hsalt, ans, XPUB_REAL, fixed_rng) != 0);
+    dchk("key: a credential too long is refused",
+         kiss_duress_key_make(&rec, cred, WDK_CRED_MAX + 1, hsalt, ans, XPUB_REAL, fixed_rng) != 0);
+    dchk("key: the record keeps the credential and its salt",
+         rec.cred_len == sizeof cred && memcmp(rec.cred, cred, sizeof cred) == 0 &&
+         memcmp(rec.hsalt, hsalt, sizeof hsalt) == 0);
     dchk("key: a mode with no record is refused", kiss_duress_key_set(WDK_ALONE, NULL) != 0);
     dchk("key: an unknown mode is refused", kiss_duress_key_set(WDK_N, &rec) != 0);
-    kiss_duress_key_make(&rec, "Email", chal, ans, XPUB_REAL, fixed_rng);
+    kiss_duress_key_make(&rec, cred, sizeof cred, hsalt, ans, XPUB_REAL, fixed_rng);
 
     // Mode off: everything routes exactly as before, YubiKey or not.
     kiss_duress_set(WDG_CIRCLE);

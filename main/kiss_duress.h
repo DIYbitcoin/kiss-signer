@@ -212,18 +212,21 @@ enum {
     WDK_N
 };
 
-#define WDK_NAME_MAX 32
+#define WDK_CRED_MIN 16
+#define WDK_CRED_MAX 128   // FIDO_CRED_MAX; YubiKeys return 64
 
-// What is kept about the owner's YubiKey. No secret: the YubiKey holds that.
-// The answer and the real signer's public key are each kept only as a salted
-// hash, so the record proves a match without holding either.
+// What is kept about the owner's key. No secret: the key holds that, inside
+// the credential id it handed out, which only it can open. The answer and the
+// real signer's public key are each kept only as a salted hash, so the record
+// proves a match without holding either.
 typedef struct {
-    uint8_t chal[8];            // the challenge the YubiKey answers
+    uint8_t cred[WDK_CRED_MAX]; // the credential the key made at setup
+    uint8_t cred_len;
+    uint8_t hsalt[32];          // the salt the key answers for
     uint8_t salt[16];
     uint8_t answer_hash[32];    // SHA-256(salt || answer)
     uint8_t xsalt[16];
     uint8_t xpub_hash[32];      // SHA-256(xsalt || real signer's master xpub)
-    char name[WDK_NAME_MAX + 1];// the entry's name on the YubiKey
 } kiss_duress_key_t;
 
 // Which mode is set. A record that cannot be read while a mode is set reads
@@ -237,11 +240,12 @@ int kiss_duress_key_get(kiss_duress_key_t *out);
 // rec may then be NULL. Returns 0 only once the write is committed.
 int kiss_duress_key_set(int mode, const kiss_duress_key_t *rec);
 
-// Fill a record from the YubiKey's answer and the real signer's master xpub.
-// chal must be the challenge the answer was made for; salts come from rng.
-int kiss_duress_key_make(kiss_duress_key_t *rec, const char *name,
-                         const uint8_t chal[8], const uint8_t answer[32],
-                         const char *xpub, void (*rng)(uint8_t *, size_t));
+// Fill a record from the key's credential, its answer for hsalt, and the
+// real signer's master xpub. The record's own salts come from rng.
+int kiss_duress_key_make(kiss_duress_key_t *rec, const uint8_t *cred,
+                         size_t cred_len, const uint8_t hsalt[32],
+                         const uint8_t answer[32], const char *xpub,
+                         void (*rng)(uint8_t *, size_t));
 
 // Does this answer, or this master xpub, match the record? Constant time.
 bool kiss_duress_key_answer_ok(const kiss_duress_key_t *rec,
@@ -249,7 +253,7 @@ bool kiss_duress_key_answer_ok(const kiss_duress_key_t *rec,
 bool kiss_duress_key_xpub_ok(const kiss_duress_key_t *rec, const char *xpub);
 
 // Set by the YubiKey watch while the game screen is up: true only after the
-// plugged in YubiKey answered the stored challenge correctly, false the moment
+// plugged in key answered the stored salt correctly, false the moment
 // it is gone. RAM only, never stored.
 void kiss_duress_key_seen(bool matched);
 bool kiss_duress_key_present(void);

@@ -362,29 +362,25 @@ static bool ct_eq32(const uint8_t a[32], const uint8_t b[32])
     return d == 0;
 }
 
-static bool valid_name(const char *name)
+int kiss_duress_key_make(kiss_duress_key_t *rec, const uint8_t *cred,
+                         size_t cred_len, const uint8_t hsalt[32],
+                         const uint8_t answer[32], const char *xpub,
+                         void (*rng)(uint8_t *, size_t))
 {
-    if (!name) return false;
-    size_t n = strnlen(name, WDK_NAME_MAX + 1);
-    return n > 0 && n <= WDK_NAME_MAX;
-}
-
-int kiss_duress_key_make(kiss_duress_key_t *rec, const char *name,
-                         const uint8_t chal[8], const uint8_t answer[32],
-                         const char *xpub, void (*rng)(uint8_t *, size_t))
-{
-    if (!rec || !valid_name(name) || !chal || !answer || !xpub || !rng)
+    if (!rec || !cred || cred_len < WDK_CRED_MIN || cred_len > WDK_CRED_MAX ||
+        !hsalt || !answer || !xpub || !rng)
         return -1;
     size_t xl = strlen(xpub);
     if (xl == 0 || xl > 128)
         return -1;
     memset(rec, 0, sizeof *rec);
-    memcpy(rec->chal, chal, sizeof rec->chal);
+    memcpy(rec->cred, cred, cred_len);
+    rec->cred_len = (uint8_t)cred_len;
+    memcpy(rec->hsalt, hsalt, sizeof rec->hsalt);
     rng(rec->salt, sizeof rec->salt);
     rng(rec->xsalt, sizeof rec->xsalt);
     salted(rec->salt, answer, 32, rec->answer_hash);
     salted(rec->xsalt, (const uint8_t *)xpub, xl, rec->xpub_hash);
-    memcpy(rec->name, name, strlen(name));
     return 0;
 }
 
@@ -412,8 +408,8 @@ bool kiss_duress_key_xpub_ok(const kiss_duress_key_t *rec, const char *xpub)
 }
 
 // Stored as one blob, the mode byte first, so mode and record are written in
-// the same commit and can never disagree. A record whose name is not a valid
-// name is damage.
+// the same commit and can never disagree. A record whose credential length is
+// out of range is damage.
 typedef struct {
     uint8_t mode;
     kiss_duress_key_t rec;
@@ -422,7 +418,7 @@ typedef struct {
 static bool blob_ok(const key_blob_t *b)
 {
     return b->mode > WDK_OFF && b->mode < WDK_N &&
-           b->rec.name[WDK_NAME_MAX] == 0 && valid_name(b->rec.name);
+           b->rec.cred_len >= WDK_CRED_MIN && b->rec.cred_len <= WDK_CRED_MAX;
 }
 
 // ---- configuration -------------------------------------------------------
