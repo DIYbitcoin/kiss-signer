@@ -2139,14 +2139,6 @@ static void card_landed(void) {
 // this lives here rather than in the frontend -- same reason sim_capture_word
 // does, and it takes the same sequence kiss_open_decoy just above uses, which
 // is the one path in this file that reaches the home without a login screen.
-// The walk's way into a card session: no reader in the simulator, so the
-// worker is told it got there.
-void sim_open_card(void)
-{
-  kiss_cardtask_sim_set(CT_READY, 0);
-  card_landed();
-}
-
 void sim_open_signer(const char *mnemonic, const char *passphrase)
 {
     if (!mnemonic) return;

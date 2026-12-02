@@ -182,6 +182,9 @@ typedef struct {
     bool fail_io;
     bool high_s;              // sign with the high-S form, as JavaCard may
     bool channel_by_rogue;    // a reader in the middle: its own channel key
+    bool no_pki;              // v0.11: no certificate commands at all
+    bool names_rogue;         // 0x73 names the rogue key, not the channel's
+    bool short_authkey;       // 0x73 answers a truncated reply
     bool sign_wrong_key;      // Satochip: answer with a different key's sig
     bool tamper_export;       // SeedKeeper: change data after signing it
     uint8_t eph_priv[32];
@@ -274,6 +277,20 @@ static uint16_t card_inner(fake_card *fc, const uint8_t *p, size_t n,
     }
     if (!fc->pin_ok) return 0x9C06;
 
+    if (ins == 0x73) {             // the authentikey's x, self-signed
+        uint8_t k[32], pub[65];
+        if (fc->names_rogue) unhex(ROGUE_PRIV, k, 32);
+        else memcpy(k, fc->auth_priv, 32);
+        pub_of(k, pub);
+        put16(out, 32);
+        memcpy(out + 2, pub + 1, 32);
+        size_t l = card_sign(fc, k, out, 34, false, out + 36);
+        put16(out + 34, l);
+        *olen = fc->short_authkey ? 34 : 36 + l;
+        return 0x9000;
+    }
+    if (ins == 0x93 && fc->no_pki) return 0x6D00;
+    if (ins == 0x9A && fc->no_pki) return 0x6D00;
     if (ins == 0x93) {
         if (p2 == 0x01) { put16(out, fc->cert ? fc->cert_len : 0); *olen = 2; return 0x9000; }
         size_t off = (size_t)d[0] << 8 | d[1], len = d[3];
@@ -678,9 +695,48 @@ static void test_session_rules(void)
          unlock(&c, &fc) == SC_ERR_NOT_GENUINE);
 
     card_new(&fc, SC_APPLET_SATOCHIP);
+    tchk("genuine: a certified card is not a DIY one",
+         unlock(&c, &fc) == SC_OK && c.genuine && !c.diy);
+
+    // DIY cards: the applet flashed onto a blank JavaCard, no certificate
+    uint8_t card_pub[65];
+    unhex(CARD_PUB, card_pub, 65);
+    card_new(&fc, SC_APPLET_SATOCHIP);
     fc.cert = NULL;
-    tchk("genuine: a card with no certificate says so",
-         unlock(&c, &fc) == SC_ERR_NO_CERT);
+    tchk("diy: a card with no certificate passes as DIY",
+         unlock(&c, &fc) == SC_OK && c.genuine && c.diy);
+    tchk("diy: its key is the one that signed the channel",
+         memcmp(c.authentikey, card_pub, 65) == 0);
+
+    card_new(&fc, SC_APPLET_SATOCHIP);
+    fc.no_pki = true;
+    tchk("diy: v0.11, with no certificate commands, passes as DIY",
+         unlock(&c, &fc) == SC_OK && c.diy);
+
+    card_new(&fc, SC_APPLET_SEEDKEEPER);
+    fc.cert = NULL;
+    tchk("diy: a DIY SeedKeeper passes as DIY",
+         unlock(&c, &fc) == SC_OK && c.diy);
+
+    card_new(&fc, SC_APPLET_SATOCHIP);
+    fc.cert = NULL;
+    fc.channel_by_rogue = true;
+    tchk("diy: a reader in the middle (own channel key) is refused",
+         unlock(&c, &fc) == SC_ERR_NOT_GENUINE && !c.genuine && !c.diy);
+    tchk("diy: nothing else runs after it",
+         kiss_satochip_pubkey(&c, path, 1, pub33, cc) == SC_ERR_ORDER);
+
+    card_new(&fc, SC_APPLET_SATOCHIP);
+    fc.cert = NULL;
+    fc.names_rogue = true;
+    tchk("diy: a card naming a key that did not sign the channel is refused",
+         unlock(&c, &fc) == SC_ERR_NOT_GENUINE && !c.genuine);
+
+    card_new(&fc, SC_APPLET_SATOCHIP);
+    fc.cert = NULL;
+    fc.short_authkey = true;
+    tchk("diy: a truncated key reply is refused",
+         unlock(&c, &fc) == SC_ERR_PROTOCOL && !c.genuine);
 
     card_new(&fc, SC_APPLET_SATOCHIP);
     kiss_satocard_init(&c, SC_APPLET_SATOCHIP, fake_xfer, &fc, fixed_rng);
@@ -759,6 +815,14 @@ static void test_satochip(void)
     uint32_t deep[11] = { 0 };
     tchk("satochip: too deep a path refused",
          kiss_satochip_pubkey(&c, deep, 11, pub33, cc) == SC_ERR_FORMAT);
+
+    card_new(&fc, SC_APPLET_SATOCHIP);
+    fc.cert = NULL;
+    tchk("satochip: a DIY card unlocks", unlock(&c, &fc) == SC_OK && c.diy);
+    tchk("satochip: and signs under the path's key",
+         kiss_satochip_sign(&c, path, 5, hash, der, &dl) == SC_OK &&
+         secp256k1_ecdsa_signature_parse_der(T_CTX, &sig, der, dl) &&
+         secp256k1_ecdsa_verify(T_CTX, &sig, hash, &pk) == 1);
 
     card_new(&fc, SC_APPLET_SATOCHIP);
     fc.needs_2fa = true;

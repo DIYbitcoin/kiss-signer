@@ -15,9 +15,14 @@
 // certificate, checks that the certified key is the one that signed this
 // session's channel, and has the card sign a fresh challenge. A reader that
 // sits in the middle has to present a channel key of its own, so it fails
-// here. The cards release their certificate only after the PIN, so the order
-// is fixed: open, PIN, genuine, then anything else, which refuses until the
-// check has passed.
+// here. SeedKeeper and Satochip up to v0.15 release their certificate only
+// after the PIN, so the order is fixed: open, PIN, genuine, then anything
+// else, which refuses until the check has passed.
+//
+// A DIY card (the applet flashed by its owner onto a blank J3H145, J3R180 or
+// similar) carries no certificate. The check then only binds the key the
+// card names to this session's channel, sets diy, and passes: nothing can
+// vouch for such a card, and the UI says so before it is used.
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -47,7 +52,6 @@ typedef void (*kiss_sc_rng_fn)(uint8_t *out, size_t n);
 #define SC_ERR_PIN         -6   // wrong PIN; tries_left says how many remain
 #define SC_ERR_BLOCKED     -7   // PIN blocked: the card is locked
 #define SC_ERR_NOT_GENUINE -8   // certificate or key check failed
-#define SC_ERR_NO_CERT     -9   // the card carries no certificate at all
 #define SC_ERR_DENIED     -10   // the card refuses this (export policy, 2FA)
 #define SC_ERR_FORMAT     -11   // data this signer cannot use
 #define SC_ERR_SW         -12   // any other refusal; last_sw has the code
@@ -84,7 +88,9 @@ typedef struct {
 
     bool    pin_ok;
     bool    genuine;
-    uint8_t authentikey[65];   // set by the genuine check: certified and bound
+    bool    diy;               // genuine passed on a card with no certificate
+    uint8_t authentikey[65];   // set by the genuine check: bound to the channel,
+                               // and certified unless diy
 
     uint16_t last_sw;
 } kiss_satocard;

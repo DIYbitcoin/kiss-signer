@@ -20,6 +20,7 @@
 #define INS_VERIFY_PIN    0x42
 #define INS_EXPORT_CERT   0x93
 #define INS_CHALLENGE     0x9A
+#define INS_AUTHENTIKEY   0x73   // every applet with a secure channel, v0.11 on
 
 #define OP_INIT    0x01
 #define OP_PROCESS 0x02
@@ -659,9 +660,38 @@ int kiss_satocard_check_cert(const uint8_t *der, size_t len,
     return SC_OK;
 }
 
+// A card with no certificate: a DIY card, the applet flashed onto a blank
+// JavaCard by its owner, which Satochip never personalized (and v0.11, which
+// predates the certificate). Nobody vouches for its authentikey, so the most
+// this can establish is that the key the card names is the one that signed
+// this session's channel setup; the UI says the card was not checked. The
+// PKI challenge is left out here: signed by a key no one certified, it
+// proves nothing the channel signature has not.
+static int genuine_diy(kiss_satocard *c)
+{
+    uint8_t resp[160];
+    size_t rlen;
+    const uint8_t apdu[4] = { SC_CLA, INS_AUTHENTIKEY, 0x00, 0x00 };
+    int rc = sc_xfer(c, apdu, sizeof apdu, resp, sizeof resp, &rlen);
+    if (rc != SC_OK)
+        return rc;
+    // [0020 | x(32) | sig_len(2) | self-signature]; only x is used
+    if (rlen < 36 || be16(resp) != 32)
+        return SC_ERR_PROTOCOL;
+    uint8_t key[65];
+    if (kiss_satocard_recover_by_x(c->setup_sig, c->setup_sig_len,
+                                   c->setup_hash, resp + 2, key) != 0)
+        return SC_ERR_NOT_GENUINE;
+    memcpy(c->authentikey, key, 65);
+    c->diy = true;
+    c->genuine = true;
+    return SC_OK;
+}
+
 int kiss_satocard_genuine(kiss_satocard *c)
 {
     c->genuine = false;
+    c->diy = false;
     if (!c->channel || !c->pin_ok)
         return SC_ERR_ORDER;
 
@@ -670,14 +700,14 @@ int kiss_satocard_genuine(kiss_satocard *c)
     const uint8_t init[4] = { SC_CLA, INS_EXPORT_CERT, 0x00, OP_INIT };
     int rc = sc_xfer(c, init, sizeof init, resp, sizeof resp, &rlen);
     if (rc == SC_ERR_SW && (c->last_sw == SW_INS_UNKNOWN || c->last_sw == SW_UNSUPPORTED))
-        return SC_ERR_NO_CERT;
+        return genuine_diy(c);
     if (rc != SC_OK)
         return rc;
     if (rlen != 2)
         return SC_ERR_PROTOCOL;
     size_t total = be16(resp);
     if (total == 0)
-        return SC_ERR_NO_CERT;
+        return genuine_diy(c);
     if (total > sizeof cert)
         return SC_ERR_NOT_GENUINE;
 

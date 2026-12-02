@@ -89,7 +89,6 @@ static int card_error(int sc_rc)
     case SC_ERR_SETUP:       return CT_E_BLANK;
     case SC_ERR_BLOCKED:     return CT_E_BLOCKED;
     case SC_ERR_NOT_GENUINE: return CT_E_NOT_GENUINE;
-    case SC_ERR_NO_CERT:     return CT_E_NO_CERT;
     case SC_ERR_DENIED:      return CT_E_TWO_FA;
     default:                 return CT_E_CARD;
     }
@@ -164,7 +163,7 @@ static void unlock(void)
     kiss_wipe(s_pin, sizeof s_pin);
     s_pin_len = 0;
     if (rc == SC_OK)
-        set(CT_READY, 0);
+        set(CT_READY, kiss_cardwallet_diy() ? 1 : 0);
     else if (rc == SC_ERR_PIN)
         set(CT_NEED_PIN, tries);
     else {

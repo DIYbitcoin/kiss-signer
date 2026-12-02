@@ -131,6 +131,11 @@ bool kiss_cardwallet_needs_2fa(void)
     return s_connected && s_card.needs_2fa;
 }
 
+bool kiss_cardwallet_diy(void)
+{
+    return s_active && s_card.diy;
+}
+
 int kiss_cardwallet_fingerprint(uint8_t out[4])
 {
     if (!s_active || !out)

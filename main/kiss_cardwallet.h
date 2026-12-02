@@ -39,6 +39,10 @@ bool kiss_cardwallet_active(void);
 // approval, which an offline signer can never give. Refuse before the PIN.
 bool kiss_cardwallet_needs_2fa(void);
 
+// True once the wallet is open on a DIY card: one with no maker's
+// certificate, which the genuine check could only bind to its channel.
+bool kiss_cardwallet_diy(void);
+
 // The wallet's master fingerprint.
 int kiss_cardwallet_fingerprint(uint8_t out[4]);
 

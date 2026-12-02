@@ -661,7 +661,7 @@ void kiss_session_close(void) {
   kiss_seed_forget();          // real kiss_crypto.c does the same on lock
 }
 int kiss_session_decoy(void) { return s_sim_decoy; }
-// A Satochip card session, as the walk opens one through sim_open_card: no
+// A Satochip card session, as the walk opens one through USE ANYWAY: no
 // passphrase, the fake fingerprint of the empty one, and every private-key
 // door refused the way kiss_crypto.c refuses them.
 int kiss_session_open_card(void) {
@@ -7242,13 +7242,18 @@ int main(void) {
   kiss_cardtask_sim_set(CT_NEED_PIN, 2); pump(12);   // that PIN was wrong
   must_show("card/wrong pin says tries", tr(STR_CD_ENTER_PIN));
   save("/tmp/sim_card_pin_wrong.ppm");
+  // A DIY card (no maker's certificate): the keys are read, but the screen
+  // holds on its note until USE ANYWAY; it must not land on its own.
+  kiss_cardtask_sim_set(CT_READY, 1); pump(30);
+  must_show("card/diy card says it is unchecked", tr(STR_CD_E_NOCERT_B));
+  must_show("card/diy card waits for use anyway", tr(STR_L_USE_ANYWAY));
+  save("/tmp/sim_card_diy.ppm");
   {
     static const struct { int code; const char *name; } F[] = {
       { CT_E_NOT_GENUINE,  "/tmp/sim_card_fake.ppm" },
       { CT_E_BLOCKED,      "/tmp/sim_card_blocked.ppm" },
       { CT_E_BLANK,        "/tmp/sim_card_blank.ppm" },
       { CT_E_NOT_SATOCHIP, "/tmp/sim_card_applet.ppm" },
-      { CT_E_NO_CERT,      "/tmp/sim_card_nocert.ppm" },
       { CT_E_TWO_FA,       "/tmp/sim_card_2fa.ppm" },
       { CT_E_NOT_CCID,     "/tmp/sim_card_notreader.ppm" },
       { CT_E_GONE,         "/tmp/sim_card_gone.ppm" },
@@ -7267,10 +7272,19 @@ int main(void) {
   // describe seed words, a passphrase or silent payments this signer cannot
   // have. Opened through the same landing the card screen uses.
   {
-    extern void kiss_setup_close_for_test(void);   // kiss_setup.c
-    extern void sim_open_card(void);               // main.c
-    kiss_setup_close_for_test(); pump(10);
-    sim_open_card(); pump(60);
+    // Reached the way a DIY card reaches it: the chooser, the card screen,
+    // the keys read, the note, then USE ANYWAY.
+    tap_str(STR_W_CARD_BTN, 3, 8);
+    kiss_cardtask_sim_set(CT_READY, 1); pump(30);
+    if (kiss_session_card()) {
+      printf("FAIL: card/a DIY card opened before USE ANYWAY\n");
+      g_walk_fails++;
+    }
+    tap_str(STR_L_USE_ANYWAY, 3, 8); pump(60);
+    if (!kiss_session_card()) {
+      printf("FAIL: card/USE ANYWAY did not open the card session\n");
+      g_walk_fails++;
+    }
     save("/tmp/sim_card_home.ppm");
     kiss_settings_open(lv_screen_active()); pump(50);
     set_tab(SET_BACKUP);

@@ -21,7 +21,8 @@ typedef enum {
     CT_CONNECTING,    // a card: opening its applet and secure channel
     CT_NEED_PIN,      // waiting for the owner's PIN; detail = tries left
     CT_UNLOCKING,     // PIN sent: genuine check, then the keys; detail = keys read
-    CT_READY,         // the card wallet is open; the UI opens the session
+    CT_READY,         // the card wallet is open; the UI opens the session;
+                      // detail = 1 on a DIY card (no maker's certificate)
     CT_SIGNING,
     CT_SIGNED,        // detail = kiss_psbt_sign's result, length below
     CT_FAILED,        // detail = CT_E_*
@@ -34,7 +35,6 @@ typedef enum {
 #define CT_E_BLANK        4   // a Satochip with no wallet set up yet
 #define CT_E_BLOCKED      5   // PIN blocked
 #define CT_E_NOT_GENUINE  6   // the genuine card check failed
-#define CT_E_NO_CERT      7   // a card with no certificate: cannot be checked
 #define CT_E_TWO_FA       8   // 2FA is on: it signs only with a second device
 #define CT_E_GONE         9   // the card or reader went away mid step
 
