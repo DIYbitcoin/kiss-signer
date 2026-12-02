@@ -1797,8 +1797,15 @@ static void batt_badge_sync(void) {
 }
 #endif
 
+static void home_fp_publish(void);
 void kiss_home_refresh(void) {
   kiss_home_restyle();
+  // The chip names the keys open NOW. A new passphrase from Settings opens
+  // different keys without passing through kiss_start, so the home kept the
+  // old fingerprint until the next lock. Only while the chip is showing: a
+  // hidden one is mid flight, and the flight lands on the fresh text anyway.
+  if (s_home_on && s_fp_chip && !lv_obj_has_flag(s_fp_chip, LV_OBJ_FLAG_HIDDEN))
+    home_fp_publish();
   sd_badge_sync(platform_sd_probe() != 0);
 #if KISS_PMIC
   batt_badge_sync();
