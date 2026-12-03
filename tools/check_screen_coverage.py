@@ -267,7 +267,34 @@ def walk_report():
     out = drive_sim(SCREENCOVER_LIST="1")
     built = {l.split("\t", 1)[1] for l in out.splitlines() if l.startswith("BUILT\t")}
     unchecked = [l.strip() for l in out.splitlines() if l.startswith("  UNCHECKED")]
+    # The shared silent payment pass is its own process (SIM_SHARED), and the
+    # share only result screen opens nowhere else.
+    shared = drive_sim(SCREENCOVER_LIST="1", SIM_SHARED="1")
+    built |= {l.split("\t", 1)[1] for l in shared.splitlines() if l.startswith("BUILT\t")}
     return built, unchecked
+
+
+# Screens a board can only reach when one of main/kiss_board.h's flags is on.
+# On a board where it is 0 the firmware never opens them, so no walk can, and
+# they are counted as skipped (and printed) rather than missing. Where the
+# flag is 1 they are required like any other screen.
+BOARD_GATED_FILES = {"kiss_yubikey_ui.c": "KISS_YUBIKEY_PORT"}
+
+
+def board_flags():
+    """{name: value} of main/kiss_board.h's macros for the board under test."""
+    board = os.environ.get("KISS_BOARD") or "guition"
+    cflags = [] if board == "guition" else ["-DKISS_BOARD_%s=1" % board.upper()]
+    out = subprocess.run(
+        ["cc", "-E", "-dM", "-x", "c", "-DSIMULATOR", "-I", str(ROOT / "main")]
+        + cflags + ["-"], input='#include "kiss_board.h"\n',
+        capture_output=True, text=True, check=True).stdout
+    flags = {}
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0] == "#define":
+            flags[parts[1]] = parts[2].strip()
+    return flags
 
 
 def safe_boot_report():
@@ -337,19 +364,32 @@ def main():
     for key, text in re.findall(r'\[STR_([A-Z0-9_]+)\]\s*=\s*"((?:[^"\\]|\\.)*)"', tables):
         en.setdefault(key, text)
 
-    missing, unknown_keys = [], []
+    flags = board_flags()
+    for flag in set(BOARD_GATED_FILES.values()):
+        if flag not in flags:
+            print(f"FAILED: {flag} is not defined in main/kiss_board.h for this board")
+            return 1
+    off = {f for f, flag in BOARD_GATED_FILES.items() if flags[flag] == "0"}
+
+    missing, unknown_keys, skipped = [], [], []
     for key in sorted(found):
         text = en.get(key)
         if text is None:
             unknown_keys.append(key)
             continue
         if text.encode().decode("unicode_escape") not in built and text not in built:
-            missing.append((key, text, sorted(set(found[key]))))
+            files = sorted(set(found[key]))
+            if set(files) <= off:
+                skipped.append((key, text, files))
+            else:
+                missing.append((key, text, files))
     missing_literals = sorted(set(literals) - safe_built)
 
     print(f"screen coverage: {len(found)} titles in source, {len(built)} opened by the walk")
     for key, text, files in missing:
         print(f'  NEVER OPENED  STR_{key}  "{text}"  ({", ".join(files)})')
+    for key, text, files in skipped:
+        print(f'  NOT ON THIS BOARD  STR_{key}  "{text}"  ({", ".join(files)})')
     if unchecked:
         print(f"screen coverage: {len(unchecked)} built and never captured:")
         for l in unchecked:

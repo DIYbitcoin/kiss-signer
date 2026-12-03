@@ -3350,6 +3350,13 @@ static int shared_walk(void)
     }
   }
   save("/tmp/sim_shared_send_signed.ppm");   // own process: SIM_SHARED
+  // The screens this pass opens, for tools/check_screen_coverage.py, which
+  // reads this process as well as the main walk: SHARE ADDED opens only here.
+  if (getenv("SCREENCOVER_LIST")) {
+    int b[STR_N];
+    int m = wt_sim_built(b, (int)(sizeof b / sizeof b[0]));
+    for (int i = 0; i < m; i++) printf("BUILT\t%s\n", wt_sim_title_key(b[i]));
+  }
   printf("sim done\n");
   return g_walk_fails ? 1 : 0;
 }
