@@ -3,7 +3,8 @@
 # verdict kept so the push hook can read it.
 #
 #   sh tools/fullcheck.sh <commit>            # run it now and wait
-#   sh tools/fullcheck.sh --notify <commit>   # what the commit hook starts
+#   sh tools/fullcheck.sh --start <commit>    # what the hooks call: --notify, detached
+#   sh tools/fullcheck.sh --notify <commit>   # run it, then post a Mac notification
 #   sh tools/fullcheck.sh --status <commit>   # ok, fail, none, queued, or running <minutes>
 #
 # It runs on a clean checkout of the commit, never the working tree, in its
@@ -18,13 +19,30 @@
 # <sha>/next instead, newest wins, and the run takes it up when it is done.
 set -u
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
-NOTIFY=0; STATUS=0
+NOTIFY=0; STATUS=0; START=0
 case "${1:-}" in
     --notify) NOTIFY=1; shift ;;
     --status) STATUS=1; shift ;;
+    --start) START=1; shift ;;
 esac
 TOP=$(git rev-parse --show-toplevel) || exit 2
 cd "$TOP" || exit 2
+
+# --start: run --notify fully cut loose from whoever called, its own session
+# with every descriptor closed. A plain `nohup ... &` stayed in the caller's
+# process group and kept descriptors past 2, so a commit run from a tool that
+# waits on those (a captured shell) hung until the half hour lane ended.
+if [ "$START" = 1 ]; then
+    exec python3 -c 'import os, sys
+if os.fork():
+    sys.exit(0)
+os.setsid()
+fd = os.open(os.devnull, os.O_RDWR)
+for i in (0, 1, 2):
+    os.dup2(fd, i)
+os.closerange(3, 1024)
+os.execvp("sh", ["sh", sys.argv[1], "--notify", sys.argv[2]])' "$TOP/tools/fullcheck.sh" "${1:-HEAD}"
+fi
 SHA=$(git rev-parse --verify "${1:-HEAD}^{commit}") || exit 2
 SHORT=$(git rev-parse --short "$SHA")
 DIR="$(git rev-parse --path-format=absolute --git-common-dir)/fullcheck"
@@ -78,7 +96,7 @@ finish() {
     if [ -f "$DIR/next" ]; then
         n=$(cat "$DIR/next"); rm -f "$DIR/next"
         if [ ! -f "$DIR/$n.ok" ] && [ ! -f "$DIR/$n.fail" ]; then
-            (nohup sh "$TOP/tools/fullcheck.sh" --notify "$n" >/dev/null 2>&1 &)
+            sh "$TOP/tools/fullcheck.sh" --start "$n"
         fi
     fi
     exit "$1"

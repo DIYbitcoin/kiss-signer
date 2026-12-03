@@ -42,7 +42,7 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
                 exit 1 ;;
             *)
                 (unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE; \
-                 nohup sh tools/fullcheck.sh --notify "$local_sha" >/dev/null 2>&1 &)
+                 sh tools/fullcheck.sh --start "$local_sha")
                 echo "pre-push: started the full desktop CI check on $short, about 9 minutes."
                 echo "A Mac notification says when it is done; push again then."
                 exit 1 ;;
