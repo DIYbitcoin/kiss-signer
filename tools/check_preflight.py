@@ -100,6 +100,20 @@ def ci_steps(path):
     return steps
 
 
+# A gate CI runs in its strict mode and preflight runs plain passes here and
+# fails there: on 2026-12-03 the screen coverage check (SCREENCOVER_STRICT)
+# and the English overlap walk (OVERLAPCHECK_STRICT) both did, and a push that
+# preflight had cleared went red on six YubiKey strings with no walk stop.
+# Same script, different verdict, so the token check above could not see it.
+STRICT = re.compile(r"\b([A-Z][A-Z0-9_]*_STRICT)\b")
+
+
+def strict_gaps(ci_text, pf_text):
+    """Every *_STRICT flag the workflow sets that preflight never sets to 1."""
+    flags = sorted(set(STRICT.findall(strip_shell_comments(ci_text))))
+    return [f for f in flags if f"{f}=1" not in pf_text]
+
+
 def scan():
     steps = ci_steps(CI)
     if not steps:
@@ -146,7 +160,16 @@ def selftest():
         print(f"selftest: parsed {len(steps)} run: blocks, expected many with shell")
         bad += 1
 
-    # 4. every SKIP entry gives a reason
+    # 4. a strict flag CI sets and preflight does not is reported, and one
+    #    preflight sets is not
+    cases += 1
+    ci = '        env:\n          FOO_STRICT: "1"\n        run: python3 tools/x.py'
+    if strict_gaps(ci, 'run "x" "python3 tools/x.py"') != ["FOO_STRICT"] \
+            or strict_gaps(ci, 'run "x" "FOO_STRICT=1 python3 tools/x.py"'):
+        print("selftest: a strict flag CI sets was not held against preflight")
+        bad += 1
+
+    # 5. every SKIP entry gives a reason
     for tok, why in SKIP.items():
         cases += 1
         if not why or len(why) < 20:
@@ -177,6 +200,14 @@ def main():
     for tok in missing:
         print(f"  MISSING from tools/preflight.sh: {tok}")
         print(f"      CI runs it in: {wanted[tok]}")
+
+    gaps = strict_gaps(open(CI, encoding="utf-8").read(),
+                       strip_shell_comments(open(PF, encoding="utf-8").read()))
+    for flag in gaps:
+        print(f"  STRICT in CI, plain in tools/preflight.sh: {flag}")
+        print(f"      CI fails on what preflight only reports; set {flag}=1 there")
+    if gaps:
+        return 1
 
     if missing or stale:
         print("\npreflight.sh says it is everything the desktop CI lane checks.")

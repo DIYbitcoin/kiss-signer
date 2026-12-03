@@ -268,9 +268,9 @@ if [ "$PF_SWEEP" = 1 ]; then
         "bash sim/build_sim.sh && bash sim/run_overlapcheck.sh"
 else
     run "screen walk ($PF_LANG_LIST)" \
-        "bash sim/build_sim.sh && OVERLAPCHECK_LANGS=\"$PF_LANG_LIST\" bash sim/run_overlapcheck.sh"
+        "bash sim/build_sim.sh && OVERLAPCHECK_LANGS=\"$PF_LANG_LIST\" OVERLAPCHECK_STRICT=1 bash sim/run_overlapcheck.sh"
 fi
-run "screens no gate sees" "python3 tools/check_screen_coverage.py"
+run "screens no gate sees" "SCREENCOVER_STRICT=1 python3 tools/check_screen_coverage.py"
 # AFTER the walk, and not with the other pure python above it: it compares the
 # frames the walk saves, and preflight gives every run a fresh KISS_SIM_TMP, so
 # ahead of the walk the scratch is empty and it exits 1 every time. CI puts it
@@ -345,7 +345,7 @@ for B in $PF_BOARDS; do
     run --note-if "text overlap gate: [1-9][0-9]* findings|^FAILED" "$B: screen walk (en, advisory)" \
         "$WS bash sim/build_sim.sh && $WS bash sim/build_overlapcheck.sh \
          && ($WS OVERLAPCHECK_LANGS=en bash sim/run_overlapcheck.sh || true)"
-    run "$B: screens no gate sees" "$WS python3 tools/check_screen_coverage.py"
+    run "$B: screens no gate sees" "$WS SCREENCOVER_STRICT=1 python3 tools/check_screen_coverage.py"
     run "$B: the corner shortcut from a cold boot" \
         "for m in 1 2 3 4 5 6; do $WS SIM_LANG=en KISS_COLD_CORNER=\$m \
            \"$BT/fruitsim\" || exit 1; done"
