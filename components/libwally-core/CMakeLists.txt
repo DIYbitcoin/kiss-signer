@@ -1,7 +1,8 @@
 # libwally-core (ElementsProject) as an ESP-IDF component.
-# upstream/ is vendored at commit b14bee49 (release_1.6.0), which carries the
-# 1.6.0 bug and security fixes. The previous pin, c5591834 (release_1.5.4), was
-# the exact commit both Blockstream Jade and Kern pinned on ESP32 and ESP32-P4.
+# upstream/ is vendored at commit f7b0a15b (release_1.6.1), which carries the
+# 1.6.0 and 1.6.1 bug and security fixes. The pin before 1.6.0, c5591834
+# (release_1.5.4), was the exact commit both Blockstream Jade and Kern pinned
+# on ESP32 and ESP32-P4.
 # Component layout follows Jade/Kern; differences from theirs:
 #   - no mbedtls SHA (uses libwally's internal ccan SHA) so the identical sources also
 #     compile in the desktop test runner (sim/build_test.sh). mbedtls acceleration can

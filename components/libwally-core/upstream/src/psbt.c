@@ -2877,7 +2877,9 @@ unknown:
     }
 
     if (ret == WALLY_OK && (*output)->version == PSBT_2) {
-        if ((*output)->tx_version < 2)
+        if ((*output)->tx)
+            ret = WALLY_EINVAL; /* v2 cannot have a tx, even when parsing loosely */
+        else if ((*output)->tx_version < 2)
             ret = WALLY_EINVAL; /* Tx version must be >= 2 */
         else {
             struct wally_psbt tmp;
@@ -3960,6 +3962,9 @@ static int psbt_combine(struct wally_psbt *psbt, const struct wally_psbt *src,
 #ifdef BUILD_ELEMENTS
     if (ret == WALLY_OK && is_pset) {
         psbt->pset_modifiable_flags |= src->pset_modifiable_flags;
+        if (mem_is_zero(psbt->genesis_blockhash, sizeof(psbt->genesis_blockhash)))
+            memcpy(psbt->genesis_blockhash, src->genesis_blockhash,
+                   sizeof(psbt->genesis_blockhash));
         ret = wally_map_combine(&psbt->global_scalars, &src->global_scalars);
     }
 #endif /* BUILD_ELEMENTS */
@@ -4322,6 +4327,9 @@ int wally_psbt_set_version(struct wally_psbt *psbt,
 
     if (psbt->version == version)
         return WALLY_OK; /* No-op */
+
+    if (psbt->version == PSBT_0 && !psbt->tx)
+        return WALLY_EINVAL; /* No global tx to upgrade from */
 
     if (wally_psbt_is_elements(psbt, &is_pset) != WALLY_OK || is_pset)
         return WALLY_EINVAL; /* PSET only supports v2 */
@@ -4864,7 +4872,7 @@ int wally_psbt_sign_input_bip32(struct wally_psbt *psbt,
 
     if (!is_taproot) {
         /* ECDSA: Use untweaked private key. Only grinding flag is relevant */
-        memcpy(signing_key, hdkey->priv_key + 1, EC_PRIVATE_KEY_LEN);
+        wally_memcpy(signing_key, hdkey->priv_key + 1, EC_PRIVATE_KEY_LEN);
         flags = EC_FLAG_ECDSA | (flags & EC_FLAG_GRIND_R);
     } else {
         /* Schnorr BIP340: Tweak the private key */
@@ -5155,15 +5163,25 @@ static bool finalize_multisig(struct wally_psbt_input *input,
         if (is_p2sh && !finalize_p2sh_wrapped(input))
             goto fail;
     } else {
-        unsigned char script[WALLY_SCRIPTSIG_MAX_LEN];
+        /* OP_0 <sig>... <script>. This can be larger than
+         * WALLY_SCRIPTSIG_MAX_LEN, which limits a single push */
+        const size_t push_len = script_get_push_size(out_script_len);
+        const size_t max_len = 1 + n_found * (EC_SIGNATURE_DER_MAX_LEN + 2) + push_len;
+        unsigned char *script = wally_malloc(max_len);
         size_t script_len;
+        bool ok;
 
-        if (wally_scriptsig_multisig_from_bytes(out_script, out_script_len,
-                                                sigs, n_found * EC_SIGNATURE_LEN,
-                                                sighashes, n_found, 0,
-                                                script, sizeof(script), &script_len) != WALLY_OK ||
-            script_len > sizeof(script) ||
-            wally_psbt_input_set_final_scriptsig(input, script, script_len) != WALLY_OK)
+        ok = script &&
+             wally_scriptsig_multisig_from_bytes(out_script, out_script_len,
+                                                 sigs, n_found * EC_SIGNATURE_LEN,
+                                                 sighashes, n_found, 0,
+                                                 script, max_len, &script_len) == WALLY_OK &&
+             script_len <= max_len;
+        if (ok && !is_p2sh)
+            script_len -= push_len; /* Bare multisig: don't push the script */
+        ok = ok && wally_psbt_input_set_final_scriptsig(input, script, script_len) == WALLY_OK;
+        clear_and_free(script, max_len);
+        if (!ok)
             goto fail;
     }
     ret = true;
