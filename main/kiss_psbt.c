@@ -129,9 +129,10 @@ static const uint8_t *rv_out_script(const struct wally_tx *tx, size_t j, size_t 
 // Consensus cap (21M BTC in sats). wally 1.6.1 refuses a bigger amount in a
 // transaction output at parse (psbt_from_bytes rc=-2, verified), but a native
 // PSBTv2 PSBT_OUT_AMOUNT is stored as given, unchecked. Only the extract
-// refuses it later, and the share only pass never extracts, so the check
-// against this cap in the output loop is what holds there, and it keeps the
-// sums below from wrapping uint64 (16 ins + 16 outs * MAX_MONEY < 2^63).
+// refuses it later, and the share only pass never extracts: there the output
+// loop enforces this cap before adding the amount to the totals. A PSBT is at
+// most 4096 bytes, so fewer than 400 amounts reach the sums, and 400 *
+// MAX_MONEY is still below 2^63.
 #define MAX_MONEY 2100000000000000ULL
 
 static void stop(wpsbt_summary_t *s, const char *r)
@@ -1340,13 +1341,14 @@ int kiss_psbt_load(const uint8_t *bytes, size_t len, wpsbt_summary_t *s)
     }
     // BIP375 PSBTv2s carry script-less SP outputs, which BIP370's mandatory
     // PSBT_OUT_SCRIPT makes a strict-parse failure in wally 1.6.1 - retry
-    // loose. Loose skips every mandatory field check, not only that one: the
-    // checks below stop a v0 that needed it and any v2 output missing its
-    // amount or script, but a missing input or global field is defaulted
-    // (PSBT_IN_OUTPUT_INDEX to 0, a missing txid to zeros). That is accepted
-    // on purpose: the screen and the signature are both built from those
-    // same values, and a wrong default only yields a signature that does
-    // not verify against the transaction the coordinator meant.
+    // loose. Loose skips every mandatory field presence check, not only that
+    // one. A v0 that needed it stops below. After silent payment processing
+    // every v2 output needs an amount and a script, except that a pending
+    // silent payment output stays script-less on a share only pass. Missing
+    // input or global fields take defaults (PSBT_IN_OUTPUT_INDEX becomes 0),
+    // and that is accepted: a signing pass hashes the same extracted
+    // transaction it shows in review, and a share only pass reviews the
+    // parsed fields and exports shares and proofs without signing.
     bool loose = false;
     if (wally_psbt_from_bytes(bytes, len, 0, &s_psbt) != WALLY_OK) {
         kiss_psbt_free();
@@ -2372,9 +2374,9 @@ int kiss_psbt_sign(uint8_t *out, size_t out_len, size_t *written)
     // above accepts nothing but sighash 0 or ALL, so both bits are always due
     // to be cleared here and zero is the whole answer.
     //
-    // wally 1.6.1 clears these for every ECDSA signature it stores, through
-    // wally_psbt_sign_bip32 and through wally_psbt_add_input_signature, the
-    // call the seed and card ECDSA paths use. The silent payment Schnorr path
+    // For the sighashes KISS accepts, wally 1.6.1 clears both bits in
+    // wally_psbt_sign_bip32 and in wally_psbt_add_input_signature, the call
+    // the seed and card ECDSA paths use. The silent payment Schnorr path
     // stores through wally_psbt_input_set_taproot_signature, which has no
     // parent PSBT and clears nothing, so this call is the one that covers
     // it. 1.5.4 missed wally_psbt_sign_bip32, so a
