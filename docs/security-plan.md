@@ -92,7 +92,7 @@ to its right (K, I, S and a dot where the last S goes). That tap is a
 sample: a word that reads as KISS only with a tap placed elsewhere passes
 setup and, tapped there, opens the decoy, which fails safe. A
 drawing is judged whole: a stroke that went wrong spoils it, and the owner
-waits three seconds for the cover to forget it and writes the word again.
+waits about three seconds for the cover to forget it and writes the word again.
 
 The reasoning: a passphrase field on screen is itself a tell. It proves there is
 something being left out of it, and you can never demonstrate that the
@@ -135,10 +135,11 @@ The limits are worth stating:
   Without one they learn nothing, since any word shows the keyboard.
 - Without flash encryption, a read of the flash shows a word is stored. A
   device that keeps its seed words in flash or on SD and has no word of its
-  own writes a random one that nobody can draw, at boot when its storage
-  takes the write, so the presence of a word alone does not show the owner set
-  one; its stroke count can (a stand-in has 2 to 5 strokes, a word 1 to 12). A stored YubiKey record
-  does, until flash encryption is on.
+  own writes a randomly generated stand-in, at boot when its storage takes the
+  write, so the presence of a word alone does not show the owner set one. A
+  count of 1 or 6 to 12 strokes shows that someone enrolled it (a stand-in has
+  2 to 5). A readable YubiKey record shows that a YubiKey was enrolled, until
+  flash encryption is on.
 - An update from a build with the old swipe erases the swipe and any drawn
   word once, at its first boot, and shows a one time notice in whichever
   signer opens first: under the old rule a drawn word opened the decoy.

@@ -222,7 +222,7 @@ Do these steps in order.
 
 Every day: draw your word, tap once to its right, type your passphrase (a tap
 somewhere else can make the drawing read as KISS and open the decoy). A stroke went wrong? Wait
-three seconds and write it again. Your backup is the two pieces of paper.
+about three seconds and write it again. Your backup is the two pieces of paper.
 
 **What goes where**
 
