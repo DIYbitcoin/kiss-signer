@@ -116,19 +116,31 @@ static int file_put(const char *path, const uint8_t *buf, size_t n) {
     return fclose(f) == 0 && ok;
 }
 
-// Another signer's seed file: bytes this signer's card key cannot open.
-static const uint8_t FOREIGN[] = { 'o', 't', 'h', 'e', 'r', '-', 's', 'i',
-                                   'g', 'n', 'e', 'r', '-', 's', 'e', 'e', 'd' };
+// Another signer's seed file: a well formed one, sealed under that signer's
+// own card key, which this signer does not have.
+static const uint8_t FOREIGN_KEY[32] = {
+    0x5a, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb,
+    0xcc, 0xdd, 0xee, 0xf0, 0x01, 0x12, 0x23, 0x34, 0x45, 0x56, 0x67, 0x78,
+    0x89, 0x9a, 0xab, 0xbc, 0xcd, 0xde, 0xef, 0xa5 };
+static uint8_t s_foreign[SDSEED_MAX_BLOB];
+static size_t s_foreign_len;
 static int foreign_put(void) {
-    return platform_sd_write_atomic(SDSEED_FILENAME, FOREIGN,
-                                    sizeof FOREIGN) == 0;
+    return sd_seed_seal(FOREIGN_KEY, SD_WORDS_ALT, s_foreign, sizeof s_foreign,
+                        &s_foreign_len) == 0 &&
+           platform_sd_write_atomic(SDSEED_FILENAME, s_foreign,
+                                    s_foreign_len) == 0;
 }
-// It is still on the card, byte for byte.
+// It is still on the card, byte for byte, and its own key still opens it.
 static int foreign_stays(void) {
-    uint8_t b[64];
+    uint8_t b[SDSEED_MAX_BLOB];
+    char w[WSEED_MAX_MNEMONIC];
     size_t n = 0;
-    return platform_sd_read_as_is(SDSEED_FILENAME, b, sizeof b, &n) == 0 &&
-           n == sizeof FOREIGN && memcmp(b, FOREIGN, n) == 0;
+    int ok = platform_sd_read_as_is(SDSEED_FILENAME, b, sizeof b, &n) == 0 &&
+             n == s_foreign_len && memcmp(b, s_foreign, n) == 0 &&
+             sd_seed_open(FOREIGN_KEY, b, n, w, sizeof w) == 0 &&
+             strcmp(w, SD_WORDS_ALT) == 0;
+    memset(w, 0, sizeof w);
+    return ok;
 }
 
 // The Sign screen's file list, at the layer that decides what it can show.
@@ -1168,11 +1180,37 @@ int test_sdseed_layer(void) {
              seed_loads_as(SD_WORDS));
         dchk("storage: held: swap: and leaves that card's file",
              foreign_stays());
+        kiss_seed_test_reboot();
+        dchk("storage: held: swap: KEEP loads after a reboot",
+             seed_loads_as(SD_WORDS));
         dchk("storage: held: swap: card taken out",
              platform_sd_delete(SDSEED_FILENAME) == 0);
         dchk("storage: held: back to SD",
              kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
              seed_loads_as(SD_WORDS));
+
+        // A card whose file cannot be read when the cleanup asks whose it
+        // is: the file stays, and the move says its cleanup is owed.
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ);
+        platform_sd_test_fail_skip(1);             // the move's own load reads
+        dchk("storage: unread card: SD -> KEEP reports the cleanup owed",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_ERR_CLEANUP &&
+             kiss_seed_mode() == WSEED_MODE_KEEP && seed_loads_as(SD_WORDS));
+        platform_sd_test_fail_next(0);
+        dchk("storage: unread card: and leaves the file",
+             access(cur, F_OK) == 0);
+        dchk("storage: unread card: back to SD",
+             platform_sd_delete(SDSEED_FILENAME) == 0 &&
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
+             seed_loads_as(SD_WORDS));
+        // A mode read that fails inside the move's own load, before anything
+        // is written: a plain failure, not a copy that did not verify.
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
+        kiss_seed_test_fail_skip(1);               // the move's own mode read
+        dchk("storage: unread mode: a plain failure",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_ERR_SD_IO &&
+             kiss_seed_mode() == WSEED_MODE_SD && seed_loads_as(SD_WORDS));
+        kiss_seed_test_fail_next(0);
     }
 
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_WRITE |
