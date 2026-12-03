@@ -1,0 +1,23 @@
+#!/bin/sh
+# Refuse a commit that breaks a quick desktop CI step, in about two seconds.
+#
+# The staged snapshot is turned into a throwaway commit and held against
+# HEAD with tools/quickcheck.sh --base: only a step that passes on HEAD and
+# fails on the snapshot refuses, so a commit that fixes one broken step is
+# never held up by another one that was broken before it. What CI fails on
+# is still the pushed tip, and the push hook checks that.
+#
+# A local hook of the same name, kept beside this one as pre-commit.local
+# (the vault page checklist), runs first.
+TOP=$(git rev-parse --show-toplevel) || exit 1
+HOOKS=$(git rev-parse --git-path hooks)
+if [ -x "$HOOKS/pre-commit.local" ]; then
+    "$HOOKS/pre-commit.local" || exit 1
+fi
+[ -f "$TOP/tools/quickcheck.sh" ] || exit 0
+HEAD=$(git rev-parse -q --verify HEAD^{commit}) || exit 0
+TREE=$(git write-tree) || exit 1
+SNAP=$(git commit-tree "$TREE" -p "$HEAD" -m "quickcheck snapshot") || exit 1
+cd "$TOP" && sh tools/quickcheck.sh --base "$HEAD" "$SNAP" >&2 && exit 0
+echo "pre-commit: fix the step above and commit again." >&2
+exit 1

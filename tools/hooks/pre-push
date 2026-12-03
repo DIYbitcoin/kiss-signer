@@ -19,6 +19,18 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
     case " $checked " in *" $local_sha "*) continue ;; esac
     checked="$checked $local_sha"
     if [ -f tools/quickcheck.sh ]; then sh tools/quickcheck.sh "$local_sha"; fi
+    # Then the whole desktop CI lane. The commit hook started it in the
+    # background when the commit was made, so usually the verdict is waiting
+    # here already; if it is still running this waits for it, and a commit
+    # that never had one (made with --no-verify, or before these hooks) gets
+    # it now. A failure refuses the push: CI would fail on the same step.
+    if [ -f tools/fullcheck.sh ]; then
+        case "$(sh tools/fullcheck.sh --status "$local_sha")" in
+            ok) ;;
+            *) echo "pre-push: the full desktop CI check on $(git rev-parse --short "$local_sha"), takes a few minutes the first time"
+               sh tools/fullcheck.sh "$local_sha" ;;
+        esac
+    fi
 done <<EOF
 $refs
 EOF

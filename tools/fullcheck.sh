@@ -1,0 +1,109 @@
+#!/bin/sh
+# The whole desktop CI lane (tools/preflight.sh) on one commit, with the
+# verdict kept so the push hook can read it.
+#
+#   sh tools/fullcheck.sh <commit>            # run it now and wait
+#   sh tools/fullcheck.sh --notify <commit>   # what the commit hook starts
+#   sh tools/fullcheck.sh --status <commit>   # ok, fail, running or none
+#
+# It runs on a clean checkout of the commit, never the working tree, in its
+# own scratch, so it cannot be swayed by work in progress or collide with a
+# walk somebody else started. The verdict lives in
+# <git common dir>/fullcheck/<sha>.ok or <sha>.fail (the failed step names),
+# with the failed steps' logs in <sha>.logs/.
+#
+# One run at a time: a newer commit stops the run for an older one, because
+# only the commit about to be pushed matters and two preflights at once
+# slow each other down to no purpose.
+set -u
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+NOTIFY=0; STATUS=0
+case "${1:-}" in
+    --notify) NOTIFY=1; shift ;;
+    --status) STATUS=1; shift ;;
+esac
+TOP=$(git rev-parse --show-toplevel) || exit 2
+cd "$TOP" || exit 2
+SHA=$(git rev-parse --verify "${1:-HEAD}^{commit}") || exit 2
+SHORT=$(git rev-parse --short "$SHA")
+DIR="$(git rev-parse --path-format=absolute --git-common-dir)/fullcheck"
+mkdir -p "$DIR"
+LOCK="$DIR/running"
+
+alive() { [ -f "$LOCK" ] && kill -0 "$(cut -d' ' -f1 "$LOCK")" 2>/dev/null; }
+
+if [ "$STATUS" = 1 ]; then
+    if [ -f "$DIR/$SHA.ok" ]; then echo ok
+    elif [ -f "$DIR/$SHA.fail" ]; then echo fail
+    elif alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then echo running
+    else echo none
+    fi
+    exit 0
+fi
+[ -f "$DIR/$SHA.ok" ] && { echo "fullcheck: $SHORT already passed"; exit 0; }
+[ -f "$DIR/$SHA.fail" ] && { echo "fullcheck: $SHORT already failed:"; sed 's/^/  /' "$DIR/$SHA.fail"; exit 1; }
+
+# A run for this same commit is already going: wait for its verdict.
+if alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then
+    [ "$NOTIFY" = 1 ] && exit 0
+    echo "fullcheck: waiting for the run already checking $SHORT"
+    while alive; do sleep 5; done
+    exec sh "$0" "$SHA"
+fi
+# A run for an older commit: stop it and everything it started.
+if alive; then
+    kill -TERM -- "-$(cut -d' ' -f1 "$LOCK")" 2>/dev/null
+    sleep 1
+fi
+
+T=$(mktemp -d "${TMPDIR:-/tmp}/kiss-fullcheck.XXXXXX")
+PID=""
+cleanup() {
+    # Only our own lock: a newer run that stopped this one has written its
+    # own by now, and deleting it would let a third run start beside it.
+    [ -n "$PID" ] && [ "$(cut -d' ' -f1 "$LOCK" 2>/dev/null)" = "$PID" ] && rm -f "$LOCK"
+    rm -rf "$T"
+    git -C "$TOP" worktree prune
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+git worktree add -q --detach "$T/tree" "$SHA" || exit 2
+# managed_components/ (LVGL and the board drivers) is gitignored and filled
+# by a device build, so a clean checkout has none and every sim build dies on
+# it; CI fetches it in its own step. Borrow this checkout's copy, read only.
+[ -d "$TOP/managed_components" ] && ln -s "$TOP/managed_components" "$T/tree/managed_components"
+
+# Its own process group, so a newer commit can stop the whole tree of builds
+# and walks with one signal. macOS has no setsid command; python3 has setsid.
+python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
+    sh -c 'cd "$1" && KISS_SIM_TMP="$2" exec bash tools/preflight.sh -q' \
+    _ "$T/tree" "$T/sim" > "$T/out" 2>&1 &
+PID=$!
+echo "$PID $SHA" > "$LOCK"
+wait "$PID"
+RC=$?
+
+# -q prints each failure as it happens and again in the closing table.
+FAILS=$(grep -E ' FAILED$' "$T/out" | sed -E 's/^ +//; s/ +FAILED$//' | awk '!seen[$0]++')
+if [ "$RC" = 0 ]; then
+    cp "$T/out" "$DIR/$SHA.ok"
+    echo "fullcheck: $SHORT passes the whole desktop CI lane"
+    exit 0
+fi
+# Stopped by a newer commit, or killed: no verdict, nothing kept.
+if [ -z "$FAILS" ]; then
+    echo "fullcheck: the run for $SHORT stopped before it finished"
+    exit 2
+fi
+printf '%s\n' "$FAILS" > "$DIR/$SHA.fail"
+mkdir -p "$DIR/$SHA.logs"
+cp "$T/out" "$DIR/$SHA.logs/preflight.txt"
+cp "$T"/sim/preflight-logs/*.log "$DIR/$SHA.logs/" 2>/dev/null
+N=$(printf '%s\n' "$FAILS" | wc -l | tr -d ' ')
+echo "fullcheck: $SHORT fails $N desktop CI step(s):"
+printf '%s\n' "$FAILS" | sed 's/^/  /'
+echo "Logs: $DIR/$SHA.logs"
+if [ "$NOTIFY" = 1 ]; then
+    osascript -e "display notification \"Commit $SHORT fails $N desktop CI step(s). It will not push until fixed.\" with title \"kiss-signer\" sound name \"Basso\"" >/dev/null 2>&1
+fi
+exit 1

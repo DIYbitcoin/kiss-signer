@@ -1,0 +1,17 @@
+#!/bin/sh
+# Start the whole desktop CI lane on the commit just made, in the background.
+#
+# tools/fullcheck.sh runs tools/preflight.sh on a clean copy of the commit
+# and records the verdict, so the push hook can refuse a commit that would
+# fail CI and a failure shows up as a Mac notification minutes after the
+# commit instead of a red run found days later. It cannot hold up a commit,
+# and a newer commit stops the older run, so only the latest one is checked.
+#
+# Only develop and main: those are the branches desktop CI runs on push.
+TOP=$(git rev-parse --show-toplevel) || exit 0
+[ -f "$TOP/tools/fullcheck.sh" ] || exit 0
+case "$(git symbolic-ref -q --short HEAD)" in develop|main) ;; *) exit 0 ;; esac
+SHA=$(git rev-parse HEAD) || exit 0
+(cd "$TOP" && unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE && \
+    nohup sh tools/fullcheck.sh --notify "$SHA" >/dev/null 2>&1 &)
+exit 0

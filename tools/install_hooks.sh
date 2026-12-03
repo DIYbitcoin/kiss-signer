@@ -7,7 +7,14 @@ cd "$(dirname "$0")/.."
 PYTHONDONTWRITEBYTECODE=1 python3 tools/hooks/test_publication_guard.py
 DEST=$(git rev-parse --git-path hooks)
 mkdir -p "$DEST"
-for h in commit-msg post-merge pre-push publication_guard.py; do
+# A pre-commit already there that is not ours is somebody's local hook (the
+# vault page checklist): keep it as pre-commit.local, which ours runs first.
+if [ -f "$DEST/pre-commit" ] && ! cmp -s "$DEST/pre-commit" tools/hooks/pre-commit \
+   && [ ! -e "$DEST/pre-commit.local" ]; then
+    mv "$DEST/pre-commit" "$DEST/pre-commit.local"
+    echo "kept: $DEST/pre-commit.local"
+fi
+for h in commit-msg post-merge pre-commit post-commit pre-push publication_guard.py; do
     cp "tools/hooks/$h" "$DEST/$h"
     chmod +x "$DEST/$h"
     echo "installed: $DEST/$h"
