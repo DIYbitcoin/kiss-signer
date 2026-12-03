@@ -2211,7 +2211,12 @@ static bool word_at_end(void) {
 // linked into a test binary.
 static int unlock_kind(void) {
   const bool word = word_at_end();
-  const bool cover = cw_match_tail(s_mx, s_my, s_msid, cover_points_from(1));
+  // KISS on everything drawn, and when the word matched, on the word's own
+  // strokes too (word_at_end left them in s_m*): a tap must never turn a
+  // drawing that already read as KISS into the word.
+  bool cover = false;
+  if (word) cover = cw_match_tail(s_mx, s_my, s_msid, s_word_n);
+  if (!cover) cover = cw_match_tail(s_mx, s_my, s_msid, cover_points_from(1));
   const int k = kiss_duress_judge(word, cover);
 #ifdef SIMULATOR
   if (k != WDR_NONE) g_last_unlock_kind = k;   // a non-word is not an answer
