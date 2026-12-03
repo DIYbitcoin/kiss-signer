@@ -133,4 +133,7 @@ void platform_sd_test_fail_next(unsigned flags);
 // Let n matching operations pass before the armed flag fires, so a fault can
 // be aimed at the second write of a multi-file sequence.
 void platform_sd_test_fail_skip(int n);
+// How many atomic writes have been attempted, for tests that a path must not
+// write at all.
+int  platform_sd_test_writes(void);
 #endif

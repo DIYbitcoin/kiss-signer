@@ -37,16 +37,19 @@
 // A result a caller must NOT answer by discarding what it staged (the other
 // is WSEED_ERR_UNVERIFIED, below).
 //
-// Returned when a KEEP wallet was replacing another and the replacement may
-// have taken the old one with it. Two ways in, both on that transition:
+// Returned when a commit may have landed and cannot be shown to have:
 //
+//   * a KEEP save whose readback failed (WSEED_ERR_VERIFY) after the blob
+//     was committed, on a first save as on a replacement
 //   * the residue scrub erased the store and could not write the mnemonic back
-//   * storage_write_keep committed the new blob over the old one and then
-//     failed its readback (WSEED_ERR_VERIFY), so neither is readable
+//   * an SD publish whose closing mode read failed, so the device cannot tell
+//     which wallet it boots into
+//   * any failure on a retry while an earlier result already said to keep
 //
-// Either way flash may now hold no usable wallet, the staged copy in RAM is the
-// last one in existence, and throwing it away is the loss itself rather than
-// the report of one.
+// Flash or the card may now hold the new wallet, no usable wallet, or the old
+// one, and the staged copy in RAM may be the last one in existence. Throwing
+// it away is the loss itself rather than the report of one, so the staging
+// stays (kiss_seed_must_keep) until a commit succeeds.
 //
 // Every OTHER nonzero result but UNVERIFIED means the write never reached the
 // old wallet, or there was no old wallet, so staging is safe to drop.
@@ -119,6 +122,17 @@ void kiss_seed_discard(void);                // drop the staged mnemonic + mode
 // answers -1 if the old way in is still there, 0 otherwise. It is owed once
 // only, so a later call touches nothing and cannot erase a word written since.
 int kiss_seed_forget_owed(void);
+// The same debt is also written to flash, so a power cut before setup reaches
+// its retry does not lose it. Every seed session calls this as it opens: a
+// debt left by a setup that never got that far is retried once, then
+// dropped, before anything in the session can write a new word. A debt this
+// boot's setup still holds is left to setup.
+void kiss_seed_settle_owed(void);
+
+// True while the staging must not be dropped: a commit may have landed
+// (RECOVER, UNVERIFIED) and none has succeeded since. kiss_seed_discard does
+// nothing then, and setup goes back to the screen that keeps the words.
+bool kiss_seed_must_keep(void);
 
 // Copy the stored mnemonic into out. 0 on success, nonzero if none/too small.
 int kiss_seed_load(char *out, size_t out_len);
@@ -211,14 +225,18 @@ int kiss_seed_diff_word(const char *typed, const char *stored);
 // The residue scrub, failing the one way that matters: the store is erased and
 // the mnemonic cannot be put back. There is no way to provoke it through the
 // other seams -- storage_write_keep consumes the one-shot MODE_WRITE before the
-// scrub ever runs -- and it is the only path that returns WSEED_ERR_RECOVER.
+// scrub ever runs.
 #define WSEED_TEST_FAIL_SCRUB       (1u << 2)
-// storage_write_keep's readback, failing after the write committed. On a
-// REPLACEMENT that is a destroyed old wallet plus an unverifiable new one,
-// which is the second way into WSEED_ERR_RECOVER and had no way to be
-// reached from a test.
+// storage_write_keep's readback, failing after the write committed: the
+// KEEP way into WSEED_ERR_RECOVER.
 #define WSEED_TEST_FAIL_VERIFY      (1u << 3)
+// The mode read that confirms an SD publish, failing after the mode write and
+// the drop of the internal copy both went through.
+#define WSEED_TEST_FAIL_PUBLISH_READ (1u << 4)
 void kiss_seed_test_fail_next(unsigned flags);
+// What a power cut takes: everything this layer holds in RAM (the staging,
+// the RAM wallet, the flags), as if the device had just booted.
+void kiss_seed_test_reboot(void);
 #endif
 
 // ---- entropy quality note ----

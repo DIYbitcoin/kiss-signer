@@ -11,6 +11,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "kiss_duress.h"
 #include "kiss_gword.h"
 #include "platform_sd.h"
 
@@ -75,6 +76,38 @@ static int seed_loads_as(const char *want) {
              strcmp(got, want) == 0;
     memset(got, 0, sizeof got);
     return ok;
+}
+
+// A card file, read as it is and opened with this device's key.
+static int card_file_is(const char *name, const char *want) {
+    uint8_t blob[SDSEED_MAX_BLOB], key[32];
+    char got[WSEED_MAX_MNEMONIC];
+    size_t n = 0;
+    int ok = platform_sd_read_as_is(name, blob, sizeof blob, &n) == 0 &&
+             sd_seed_device_key(key) == 0 &&
+             sd_seed_open(key, blob, n, got, sizeof got) == 0 &&
+             strcmp(got, want) == 0;
+    memset(blob, 0, sizeof blob);
+    memset(key, 0, sizeof key);
+    memset(got, 0, sizeof got);
+    return ok;
+}
+
+// Fixture file I/O that says when it failed, so a fixture that did not take
+// cannot pass for the code under test.
+static int file_get(const char *path, uint8_t *buf, size_t cap, size_t *n) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    *n = fread(buf, 1, cap, f);
+    int ok = !ferror(f);
+    return fclose(f) == 0 && ok;
+}
+
+static int file_put(const char *path, const uint8_t *buf, size_t n) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    int ok = fwrite(buf, 1, n, f) == n;
+    return fclose(f) == 0 && ok;
 }
 
 // The Sign screen's file list, at the layer that decides what it can show.
@@ -700,8 +733,13 @@ int test_sdseed_layer(void) {
     // staging and the previous file both stay until a read proves the new one,
     // and the way in of the replaced wallet goes now, as on any commit.
     {
-        char bak[256];
+        char bak[256], cur[256], modef[256], base[192];
         sdp(bak, sizeof bak, SDSEED_FILENAME ".bak");
+        sdp(cur, sizeof cur, SDSEED_FILENAME);
+        snprintf(modef, sizeof modef, "%s",
+                 kiss_sim_path(base, sizeof base, "kiss_seed_mode.txt"));
+        uint8_t keep[SDSEED_MAX_BLOB];
+        size_t kn = 0;
         gw_template_t t;
         memset(&t, 0, sizeof t);
         t.strokes = 2;
@@ -714,8 +752,10 @@ int test_sdseed_layer(void) {
         platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ);
         dchk("storage: unverified: a failed readback has its own result",
              kiss_seed_commit() == WSEED_ERR_UNVERIFIED);
-        dchk("storage: unverified: the previous file is kept",
-             access(bak, F_OK) == 0);
+        dchk("storage: unverified: the previous file holds the old words",
+             card_file_is(SDSEED_FILENAME ".bak", SD_WORDS));
+        dchk("storage: unverified: the new file holds the new words",
+             card_file_is(SDSEED_FILENAME, SD_WORDS_ALT));
         dchk("storage: unverified: the replaced wallet's word is gone",
              !gw_stored_any());
         // With the card out, only the staging can answer a load.
@@ -726,39 +766,175 @@ int test_sdseed_layer(void) {
              kiss_seed_commit() == WSEED_ERR_UNVERIFIED &&
              seed_loads_as(SD_WORDS_ALT));
         platform_sd_test_set_present(1);
+        dchk("storage: unverified: save the new file for the cases below",
+             file_get(cur, keep, sizeof keep, &kn) && kn > 0);
         // A retry that reads garbage: still unverified, and the previous
         // file survives it. A read that ran the usual recovery first would
         // have removed it, since the new file is present.
+        dchk("storage: unverified: garble the new file",
+             file_put(cur, (const uint8_t *)"not a sealed seed", 17));
+        dchk("storage: unverified: a garbled retry stays unverified",
+             kiss_seed_commit() == WSEED_ERR_UNVERIFIED);
+        dchk("storage: unverified: a garbled retry keeps the previous file",
+             card_file_is(SDSEED_FILENAME ".bak", SD_WORDS));
+        // A file this device sealed, holding other words: it opens, so only
+        // the comparison with the staged words can refuse it.
         {
-            char cur[256];
-            sdp(cur, sizeof cur, SDSEED_FILENAME);
-            uint8_t keep[SDSEED_MAX_BLOB];
-            size_t kn = 0;
-            FILE *f = fopen(cur, "rb");
-            if (f) { kn = fread(keep, 1, sizeof keep, f); fclose(f); }
-            f = fopen(cur, "wb");
-            if (f) { fputs("not a sealed seed", f); fclose(f); }
-            dchk("storage: unverified: a garbled retry stays unverified",
-                 kn > 0 && kiss_seed_commit() == WSEED_ERR_UNVERIFIED);
-            dchk("storage: unverified: a garbled retry keeps the previous file",
-                 access(bak, F_OK) == 0);
-            f = fopen(cur, "wb");
-            if (f) { fwrite(keep, 1, kn, f); fclose(f); }
+            uint8_t other[SDSEED_MAX_BLOB], key[32];
+            size_t on = 0;
+            dchk("storage: unverified: seal other words on this device",
+                 sd_seed_device_key(key) == 0 &&
+                 sd_seed_seal(key, SD_WORDS24, other, sizeof other, &on) == 0 &&
+                 file_put(cur, other, on));
+            memset(key, 0, sizeof key);
+            dchk("storage: unverified: other words on the card stay unverified",
+                 kiss_seed_commit() == WSEED_ERR_UNVERIFIED &&
+                 card_file_is(SDSEED_FILENAME ".bak", SD_WORDS));
         }
+        dchk("storage: unverified: put the new file back",
+             file_put(cur, keep, kn));
+        // The mode file gone (it reads as KEEP) and a word written since the
+        // forget: the retry still only reads the card, writes nothing, and
+        // does not forget again.
+        dchk("storage: unverified: a word written after the forget",
+             gw_stored_set(&t) == 0);
+        dchk("storage: unverified: the mode file goes",
+             remove(modef) == 0);
+        int writes = platform_sd_test_writes();
         dchk("storage: unverified: retry verifies",
              kiss_seed_commit() == WSEED_OK);
+        dchk("storage: unverified: the retry wrote nothing",
+             platform_sd_test_writes() == writes);
+        dchk("storage: unverified: the retry did not forget again",
+             gw_stored_any());
         dchk("storage: unverified: the previous file goes once verified",
              access(bak, F_OK) != 0);
         dchk("storage: unverified: nothing is left staged",
              kiss_seed_commit() == WSEED_ERR_NO_SEED);
-        // back to the words the fixtures below expect
+        dchk("storage: unverified: the mode file back",
+             file_put(modef, (const uint8_t *)"2", 1) &&
+             kiss_seed_mode() == WSEED_MODE_SD);
+        (void)kiss_duress_forget();
+
+        // A power cut while unverified: RAM forgets everything, and the next
+        // ordinary read of a card file that will not open must leave the
+        // previous file where it is. Once the card file opens, it goes.
         kiss_seed_stage_mode(WSEED_MODE_SD);
-        dchk("storage: unverified: restore the fixture words",
-             kiss_seed_stage(SD_WORDS) == WSEED_OK &&
-             kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS));
+        dchk("storage: unverified: stage the fixture words again",
+             kiss_seed_stage(SD_WORDS) == WSEED_OK);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ);
+        dchk("storage: unverified: second unverified commit",
+             kiss_seed_commit() == WSEED_ERR_UNVERIFIED &&
+             file_get(cur, keep, sizeof keep, &kn) && kn > 0);
+        kiss_seed_test_reboot();
+        dchk("storage: unverified: garble after the power cut",
+             file_put(cur, (const uint8_t *)"not a sealed seed", 17));
+        dchk("storage: unverified: an unreadable card file does not load",
+             !seed_loads_as(SD_WORDS) && !seed_loads_as(SD_WORDS_ALT));
+        dchk("storage: unverified: that read keeps the previous file",
+             card_file_is(SDSEED_FILENAME ".bak", SD_WORDS_ALT));
+        dchk("storage: unverified: put the card file back",
+             file_put(cur, keep, kn));
+        dchk("storage: unverified: the card file loads after the power cut",
+             seed_loads_as(SD_WORDS));
+        dchk("storage: unverified: and the previous file goes then",
+             access(bak, F_OK) != 0);
+        (void)kiss_duress_forget();
     }
     dchk("storage: return replacement fixture to KEEP",
          kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
+
+    // KEEP -> SD whose readback fails: the mode was never published, so the
+    // KEEP wallet still owns the device. The card file comes off the card,
+    // which is what makes "nothing was saved" true. Setup and Settings both.
+    {
+        char cur[256], bak[256];
+        sdp(cur, sizeof cur, SDSEED_FILENAME);
+        sdp(bak, sizeof bak, SDSEED_FILENAME ".bak");
+        // A file left on the card from before: from KEEP it is not a wallet,
+        // so nothing of it is kept beside the candidate.
+        dchk("storage: candidate: a stale card file",
+             file_put(cur, (const uint8_t *)"stale", 5));
+        kiss_seed_stage_mode(WSEED_MODE_SD);
+        dchk("storage: candidate: stage KEEP -> SD",
+             kiss_seed_stage(SD_WORDS_ALT) == WSEED_OK);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ);
+        int crc = kiss_seed_commit();
+        dchk("storage: candidate: a failed readback is an ordinary failure",
+             crc != WSEED_OK && crc != WSEED_ERR_RECOVER &&
+             crc != WSEED_ERR_UNVERIFIED && !kiss_seed_must_keep());
+        dchk("storage: candidate: the card file is taken off",
+             access(cur, F_OK) != 0);
+        dchk("storage: candidate: and nothing is kept beside it",
+             access(bak, F_OK) != 0);
+        kiss_seed_discard();
+        dchk("storage: candidate: the KEEP wallet is untouched",
+             kiss_seed_mode() == WSEED_MODE_KEEP && seed_loads_as(SD_WORDS));
+        // The same, with the card refusing the delete as well: the stale
+        // file must not be left behind as the copy a later read brings back.
+        dchk("storage: candidate: a stale card file again",
+             file_put(cur, (const uint8_t *)"stale", 5));
+        kiss_seed_stage_mode(WSEED_MODE_SD);
+        dchk("storage: candidate: stage KEEP -> SD again",
+             kiss_seed_stage(SD_WORDS_ALT) == WSEED_OK);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ |
+                                   PLATFORM_SD_TEST_FAIL_DELETE);
+        dchk("storage: candidate: an undeletable candidate is a rollback",
+             kiss_seed_commit() == WSEED_ERR_ROLLBACK);
+        dchk("storage: candidate: with no stale file kept beside it",
+             access(bak, F_OK) != 0);
+        kiss_seed_discard();
+        unlink(cur);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ);
+        dchk("storage: candidate: a move to SD that fails its readback",
+             kiss_seed_move_to(WSEED_MODE_SD) != WSEED_OK);
+        dchk("storage: candidate: leaves no card file either",
+             access(cur, F_OK) != 0 && kiss_seed_mode() == WSEED_MODE_KEEP &&
+             seed_loads_as(SD_WORDS));
+    }
+
+    // KEEP -> SD where the mode write and the drop of the internal copy went
+    // through, and only the read that confirms the mode failed. The card may
+    // be the only copy now, so it is never rolled back.
+    {
+        char cur[256];
+        sdp(cur, sizeof cur, SDSEED_FILENAME);
+        gw_template_t t;
+        memset(&t, 0, sizeof t);
+        t.strokes = 2;
+        t.set = 1;
+        dchk("storage: unsure publish: a word before",
+             gw_stored_set(&t) == 0);
+        kiss_seed_stage_mode(WSEED_MODE_SD);
+        dchk("storage: unsure publish: stage KEEP -> SD",
+             kiss_seed_stage(SD_WORDS_ALT) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_PUBLISH_READ);
+        dchk("storage: unsure publish: setup keeps the words",
+             kiss_seed_commit() == WSEED_ERR_RECOVER && kiss_seed_must_keep());
+        dchk("storage: unsure publish: the card file stays",
+             card_file_is(SDSEED_FILENAME, SD_WORDS_ALT));
+        dchk("storage: unsure publish: the replaced word goes",
+             !gw_stored_any());
+        // Any failure of a later try keeps the words too, whatever it is.
+        platform_sd_test_set_present(0);
+        dchk("storage: unsure publish: a retry with no card keeps the words",
+             kiss_seed_commit() == WSEED_ERR_RECOVER && kiss_seed_must_keep());
+        platform_sd_test_set_present(1);
+        dchk("storage: unsure publish: the retry commits",
+             kiss_seed_commit() == WSEED_OK &&
+             kiss_seed_mode() == WSEED_MODE_SD && seed_loads_as(SD_WORDS_ALT));
+        dchk("storage: unsure publish: back to KEEP",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_PUBLISH_READ);
+        dchk("storage: unsure publish: a move keeps the card",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_CLEANUP &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS_ALT) &&
+             seed_loads_as(SD_WORDS_ALT));
+        dchk("storage: unsure publish: back to KEEP with the fixture words",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK &&
+             kiss_seed_store(SD_WORDS) == WSEED_OK && seed_loads_as(SD_WORDS));
+        (void)kiss_duress_forget();
+    }
 
     // KEEP -> SD: encrypted destination verifies before one metadata publish.
     dchk("storage: capture key before KEEP -> SD",
@@ -878,6 +1054,21 @@ int test_sdseed_layer(void) {
     dchk("storage: SD -> AMNESIC words remain in RAM", seed_loads_as(SD_WORDS_ALT));
     kiss_seed_forget();
     dchk("storage: stage for AMNESIC -> SD", kiss_seed_stage(SD_WORDS) == WSEED_OK);
+    {
+        // A move whose mode read fails cannot tell whether the mode moved, so
+        // the RAM copy stays: with the mode still AMNESIC it is the wallet.
+        char modef[256], base[192];
+        snprintf(modef, sizeof modef, "%s",
+                 kiss_sim_path(base, sizeof base, "kiss_seed_mode.txt"));
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_PUBLISH_READ);
+        dchk("storage: unsure AMNESIC -> SD keeps the card",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_CLEANUP &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS));
+        dchk("storage: unsure AMNESIC -> SD keeps the RAM copy",
+             file_put(modef, (const uint8_t *)"1", 1) &&
+             kiss_seed_mode() == WSEED_MODE_AMNESIC &&
+             seed_loads_as(SD_WORDS));
+    }
     dchk("storage: AMNESIC -> SD",
          kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK);
     dchk("storage: AMNESIC -> SD words", seed_loads_as(SD_WORDS));
@@ -900,16 +1091,19 @@ int test_sdseed_layer(void) {
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_SCRUB);
     dchk("storage: a scrub that erased and could not restore says RECOVER",
          kiss_seed_commit() == WSEED_ERR_RECOVER);
-    // The first version of this asserted seed_loads_as(SD_WORDS_ALT) here and
-    // proved nothing: kiss_seed_load returns the STAGED words whenever
-    // s_has_pending, so it was true the moment commit returned, whatever had
-    // happened to the flash. The property worth pinning is the opposite one --
-    // that discarding is a real loss, which is why the caller must not.
+    // Discarding here would be the loss itself, so the seed layer refuses it
+    // rather than trusting every caller to remember: the staging survives a
+    // discard, and a retry commits it.
+    dchk("storage: after RECOVER the staging must be kept",
+         kiss_seed_must_keep());
     kiss_seed_discard();
-    memset(got, 'x', sizeof got);
-    dchk("storage: discarding after RECOVER is what loses the wallet",
-         kiss_seed_load(got, sizeof got) != WSEED_OK ||
-         strcmp(got, SD_WORDS_ALT) != 0);
+    dchk("storage: a discard after RECOVER keeps the staging",
+         kiss_seed_must_keep() && seed_loads_as(SD_WORDS_ALT));
+    dchk("storage: other words cannot be staged over it",
+         kiss_seed_stage(SD_WORDS) != WSEED_OK && seed_loads_as(SD_WORDS_ALT));
+    dchk("storage: the retry after RECOVER commits",
+         kiss_seed_commit() == WSEED_OK && !kiss_seed_must_keep() &&
+         seed_loads_as(SD_WORDS_ALT));
 
     // The OTHER way into RECOVER, and the one the first version of this commit
     // missed: storage_write_keep commits the new blob over the old one BEFORE
@@ -922,18 +1116,30 @@ int test_sdseed_layer(void) {
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_VERIFY);
     dchk("storage: a readback failure over a prior wallet says RECOVER",
          kiss_seed_commit() == WSEED_ERR_RECOVER);
-    kiss_seed_discard();
+    dchk("storage: the retry after a failed readback commits",
+         kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS_ALT));
 
-    // ...and with NO prior wallet the same failure is an ordinary one, because
-    // nothing was destroyed and the staging is safe to drop. Both directions,
-    // or the mapping is just a wider net.
+    // ...and with NO prior wallet the same failure is RECOVER too: the blob
+    // was written before the readback failed, so the new wallet may already
+    // be in flash, and "nothing was saved" would be false.
     dchk("storage: clear the store", kiss_seed_wipe() == WSEED_OK);
+    {
+        gw_template_t t;
+        memset(&t, 0, sizeof t);
+        t.strokes = 2;
+        t.set = 1;
+        dchk("storage: a word from before the first save",
+             gw_stored_set(&t) == 0);
+    }
     dchk("storage: stage onto an empty store",
          kiss_seed_stage(SD_WORDS_ALT) == WSEED_OK);
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_VERIFY);
-    dchk("storage: the same failure with nothing to lose stays VERIFY",
-         kiss_seed_commit() == WSEED_ERR_VERIFY);
-    kiss_seed_discard();
+    dchk("storage: a readback failure on a first save keeps the words",
+         kiss_seed_commit() == WSEED_ERR_RECOVER && kiss_seed_must_keep());
+    dchk("storage: and forgets the word, since the save may have landed",
+         !gw_stored_any());
+    dchk("storage: the retry of a first save commits",
+         kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS_ALT));
 
     // Hand the file back the state it had before this block: an SD wallet with
     // its card present, which is what the wipe cases below start from.

@@ -827,8 +827,18 @@ static void modal_body_centre(lv_obj_t *card, lv_obj_t *title,
 }
 #endif
 
+static void recover_screen(void);
+
 static void show_cancel_confirm(void) {
   if (s_cancel_ovl) return;
+  // Typing the passphrase again after the keep-the-words screen: the words
+  // may already be the wallet, so there is nothing to discard. CANCEL goes
+  // back to that screen, where SHOW SEED WORDS and TRY AGAIN still are.
+  if (s_setup_mode && kiss_seed_must_keep()) {
+    wipe_login_secrets();
+    recover_screen();
+    return;
+  }
   s_cancel_ovl = lv_obj_create(lv_screen_active());
   lv_obj_remove_style_all(s_cancel_ovl);
   lv_obj_set_size(s_cancel_ovl, SCREEN_W, SCREEN_H);
@@ -1954,8 +1964,14 @@ static void show_fingerprint(void) {
     // it would flow into s_last_fp and render as the "SIGNING AS" identity.
     // The typed passphrase dies with it: the fail screen only inherits the
     // login's two-minute secret-idle wipe, and staging is already gone.
-    if (s_setup_mode) kiss_seed_discard();
     wipe_login_secrets();
+    // Re-entry after the keep-the-words screen: the words stay, and so does
+    // that screen. Anywhere else the staging is dropped, as before.
+    if (s_setup_mode && kiss_seed_must_keep()) {
+      recover_screen();
+      return;
+    }
+    if (s_setup_mode) kiss_seed_discard();
     setup_fail_screen("fingerprint derivation", frc);
     return;
   }

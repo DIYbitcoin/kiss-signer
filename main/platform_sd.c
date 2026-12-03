@@ -36,6 +36,8 @@ static int s_test_fail_skip;
 void platform_sd_test_set_present(int present) { s_test_present = present != 0; }
 void platform_sd_test_fail_next(unsigned flags) { s_test_fail = flags; }
 void platform_sd_test_fail_skip(int n) { s_test_fail_skip = n; }
+static int s_test_writes;
+int platform_sd_test_writes(void) { return s_test_writes; }
 
 static int test_fail(unsigned flag)
 {
@@ -645,6 +647,7 @@ static int write_atomic(const char *name, const uint8_t *buf, size_t len,
 {
     if (!name_ok(name) || !buf || len == 0) return -3;
 #ifndef ESP_PLATFORM
+    s_test_writes++;
     if (test_fail(PLATFORM_SD_TEST_FAIL_WRITE)) return -2;
 #endif
     if (recover_atomic(name) < 0) return -2;

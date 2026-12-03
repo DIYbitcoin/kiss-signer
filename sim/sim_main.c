@@ -254,6 +254,8 @@ void kiss_seed_discard(void) { s_sim_has_pending = 0; s_sim_pending_mode = -1; }
 // This stub never fails a forget, so nothing is ever owed; the walk opens the
 // screen for an owed one directly.
 int kiss_seed_forget_owed(void) { return 0; }
+void kiss_seed_settle_owed(void) {}
+bool kiss_seed_must_keep(void) { return false; }
 static const char *SIM_WORDS[] = {
   "gravity", "machine", "north", "sort", "system", "female", "filter",
   "attitude", "volume", "fold", "club", "stay", "feature", "office",

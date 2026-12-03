@@ -375,6 +375,10 @@ int kiss_session_activate_prepared(void)
     s_session_gen++;
     s_session_decoy = s_prepared_decoy;
     kiss_session_discard_prepared();
+    // A forget of an old way in that a setup owed and never reached (a power
+    // cut before its retry) is settled here, as the session opens, before
+    // anything in it can write a new word.
+    kiss_seed_settle_owed();
     return 0;
 }
 
