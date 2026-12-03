@@ -252,7 +252,8 @@ int gw_stored_ensure(void (*rng)(uint8_t *out, size_t n))
     // until one is kept; the flash still sees one write at most, and a flash
     // that refused it is reported, not retried. The last try has three
     // strokes or more, whose first points alone stand at least
-    // 2 * SX(90) - SX(60) = SX(120) apart, GW_MIN_SPAN: it always keeps.
+    // 2 * SX(90) - SX(60) + 1 apart, which is at least SX(120), GW_MIN_SPAN,
+    // on every board despite the rounding: it always keeps.
     for (int tries = 0; tries < 8 && rc != 0; tries++) {
         rng(r, sizeof r);
         int n = 0, k = 0;

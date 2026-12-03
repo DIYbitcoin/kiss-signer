@@ -214,13 +214,13 @@ Do these steps in order.
    finger, like your initials or a short word. Setup refuses one that reads
    as KISS, holds it, or reads as KISS with a tap to its right. From then
    on KISS opens decoy keys with no passphrase, and your word, then one tap
-   on the screen, asks for your passphrase and opens
+   to its right, asks for your passphrase and opens
    your real keys. If someone forces you to open the signer, draw KISS and
    show them the decoy. Put a little bitcoin in the decoy so it looks real.
    Forgot your word? Draw KISS and write a new one in **SETTINGS > SECURITY >
    WAYS IN**.
 
-Every day: draw your word, tap once, type your passphrase. A stroke went wrong? Wait
+Every day: draw your word, tap once to its right, type your passphrase. A stroke went wrong? Wait
 three seconds and write it again. Your backup is the two pieces of paper.
 
 **What goes where**
