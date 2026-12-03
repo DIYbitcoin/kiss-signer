@@ -256,6 +256,8 @@ void kiss_seed_discard(void) { s_sim_has_pending = 0; s_sim_pending_mode = -1; }
 int kiss_seed_forget_owed(void) { return 0; }
 void kiss_seed_settle_owed(void) {}
 bool kiss_seed_must_keep(void) { return false; }
+bool kiss_seed_unconfirmed(void) { return false; }
+int kiss_seed_keep_active(void) { return -1; }
 static const char *SIM_WORDS[] = {
   "gravity", "machine", "north", "sort", "system", "female", "filter",
   "attitude", "volume", "fold", "club", "stay", "feature", "office",

@@ -134,6 +134,17 @@ void kiss_seed_settle_owed(void);
 // nothing then, and setup goes back to the screen that keeps the words.
 bool kiss_seed_must_keep(void);
 
+// True while a move is held in RAM because its storage step was not
+// confirmed: the RAM copy is the wallet until the lock, and moving to any
+// mode, the current one included, finishes it.
+bool kiss_seed_unconfirmed(void);
+
+// Setup only, after a commit to AMNESIC whose session then failed to open:
+// the words in RAM are the only copy, so they go back to staging, kept as
+// after RECOVER, instead of dying with the failed session. 0, or -1 when
+// there is nothing in RAM to keep.
+int kiss_seed_keep_active(void);
+
 // Copy the stored mnemonic into out. 0 on success, nonzero if none/too small.
 int kiss_seed_load(char *out, size_t out_len);
 
@@ -238,6 +249,11 @@ int kiss_seed_diff_word(const char *typed, const char *stored);
 #define WSEED_TEST_FAIL_KEEP_LATE   (1u << 5)
 // storage_erase failing before it erases anything.
 #define WSEED_TEST_FAIL_ERASE_EARLY (1u << 6)
+// The stored mode cannot be read.
+#define WSEED_TEST_FAIL_MODE_READ   (1u << 7)
+// storage_write_keep: the store rejects the blob outright and reports an
+// error it might also give after writing, so the readback decides.
+#define WSEED_TEST_FAIL_KEEP_REJECT (1u << 8)
 void kiss_seed_test_fail_next(unsigned flags);
 // The same faults, each firing on its first two chances.
 void kiss_seed_test_fail_twice(unsigned flags);

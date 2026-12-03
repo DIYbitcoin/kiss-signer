@@ -526,9 +526,11 @@ static int recover_atomic(const char *name)
     int have_tmp = access(tmp, F_OK) == 0;
     int have_bak = access(bak, F_OK) == 0;
     if (have_tmp && have_bak) {
-        if (rename(tmp, target) != 0) return -2;
-        return remove(bak) == 0 || errno == ENOENT
-             ? 0 : PLATFORM_SD_ATOMIC_CLEANUP;
+        // Promote the new file, and keep the previous one beside it: the new
+        // one is not opened here, and the caller's read of it decides. The
+        // next recovery with the target present removes it, as after any
+        // finished write.
+        return rename(tmp, target) == 0 ? 0 : -2;
     }
     if (have_bak) return rename(bak, target) == 0 ? 0 : -2;
     // A lone temp may be a power-cut partial first write; never promote it.
@@ -547,9 +549,10 @@ static int read_file(const char *name, uint8_t *buf, size_t max, size_t *len,
     if (recover) (void)recover_atomic(name);
     char p[SD_PATH_MAX];
     if (full_path(p, sizeof p, name) != 0) return -3;
+    errno = 0;
     FILE *f = fopen(p, "rb");
     if (!f)
-        return -1;
+        return errno == ENOENT ? -1 : -3;   // only absent is "missing"
     *len = fread(buf, 1, max, f);
     int io = ferror(f);
     // The byte past the buffer proves "too big". feof is not enough: a file
@@ -689,12 +692,12 @@ static int write_atomic(const char *name, const uint8_t *buf, size_t len,
         return PLATFORM_SD_ATOMIC_UNSURE;
 #endif
     if (rename(tmp, target) != 0) {
-        const int restored = !had_target || rename(bak, target) == 0;
-        scrub_tmp(tmp);
-        // With the previous file still aside and the new one still there,
-        // the next recovery promotes the new one: it may be published.
-        if (!restored && access(tmp, F_OK) == 0)
+        // The previous file could not be put back: a card that cannot be
+        // reached cannot show the new one is gone either, and the next
+        // recovery may promote it. Both are left as they are.
+        if (had_target && rename(bak, target) != 0)
             return PLATFORM_SD_ATOMIC_UNSURE;
+        scrub_tmp(tmp);
         return -2;
     }
     if (had_target && !keep_bak)

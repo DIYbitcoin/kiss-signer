@@ -1047,6 +1047,9 @@ static void show_weak_confirm(void) {
 // ---- fingerprint reveal ----
 static void setup_fail_screen(const char *why, int rc);
 static void recover_screen(void);
+// Set by the caller just before setup_fail_screen: a persistent wallet is
+// saved and verified, and only the session did not open.
+static bool s_fail_saved;
 static void fp_tap_cb(lv_event_t *e);
 
 // The commit that could not finish, and the only screen on this device whose
@@ -1280,7 +1283,8 @@ static void setup_fail_screen(const char *why, int rc) {
   // Two setup stops that must not say "nothing was saved": the commit was
   // verified and only the session did not open, or a sealed copy of the
   // words could not be taken back off the card or flash.
-  const bool saved = s_setup_mode && strcmp(why, "session open") == 0;
+  const bool saved = s_setup_mode && s_fail_saved;
+  s_fail_saved = false;
   const bool left = s_setup_mode && rc == WSEED_ERR_ROLLBACK;
   lv_obj_t *t = lv_label_create(s_errscr);
   lv_label_set_text(t, saved ? tr(STR_L_FAIL_SAVED_T)
@@ -1358,6 +1362,18 @@ static void fp_tap_cb(lv_event_t *e) {
     }
   }
   int orc = kiss_session_open(s_plen ? s_pass : NULL);
+  const bool in_ram = kiss_seed_mode() == WSEED_MODE_AMNESIC;
+  // A new AMNESIC wallet that will not open: its words are in RAM and
+  // nowhere else, and closing the failed session would zero them. They go
+  // back to staging and the keep-the-words screen, as after RECOVER, where
+  // SHOW SEED WORDS and TRY AGAIN are.
+  if (orc != 0 && s_setup_mode && !s_pass_later && in_ram &&
+      kiss_seed_keep_active() == 0) {
+    kiss_session_close();
+    s_recover_card = false;
+    recover_screen();
+    return;
+  }
   if (orc != 0) {
     // A successful setup commit was verified before this second derivation.
     // If the swap still fails, never publish the candidate fingerprint or
@@ -1367,6 +1383,9 @@ static void fp_tap_cb(lv_event_t *e) {
     // that screen only inherits the login's two-minute secret-idle wipe, so a
     // device set down on it would still sit on plaintext for up to 120 s.
     wipe_login_secrets();
+    // Saved means stored: a verified commit, or the wallet an add-later run
+    // started from. An AMNESIC one is not, and its stop says so.
+    s_fail_saved = s_setup_mode && !in_ram;
     setup_fail_screen("session open", orc);
     return;
   }
@@ -3486,6 +3505,7 @@ void kiss_ui_test_wayin_left_screen(void) { wayin_left_screen(); }
 void kiss_ui_test_setup_fail_screen(bool saved)
 {
     s_setup_mode = true;
+    s_fail_saved = saved;
     setup_fail_screen(saved ? "session open" : "seed commit",
                       saved ? -1 : WSEED_ERR_ROLLBACK);
 }

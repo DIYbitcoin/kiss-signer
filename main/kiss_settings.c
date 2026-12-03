@@ -949,7 +949,9 @@ static const int STORE_MODE[3] = {
 static void store_pick_cb(lv_event_t *e)
 {
     int target = STORE_MODE[(int)(intptr_t)lv_event_get_user_data(e)];
-    if (target == kiss_seed_mode()) return;    // already the one it is on
+    // Already the one it is on, unless a move held in RAM still owes its
+    // storage step: picking it again finishes that.
+    if (target == kiss_seed_mode() && !kiss_seed_unconfirmed()) return;
     storage_confirm_screen(target);
 }
 
@@ -999,7 +1001,7 @@ static void storage_chooser_screen(void)
             .kind  = WT_WIDE_OPEN,
             .val   = on ? LV_SYMBOL_OK : NULL,
             .vcol  = on ? wt_accent() : (lv_color_t){0},
-            .cb    = on ? NULL : store_pick_cb,
+            .cb    = on && !kiss_seed_unconfirmed() ? NULL : store_pick_cb,
             .ud    = (void *)(intptr_t)i,
         });
     }

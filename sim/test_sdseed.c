@@ -10,7 +10,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
+#include "kiss_crypto.h"
 #include "kiss_duress.h"
 #include "kiss_gword.h"
 #include "platform_sd.h"
@@ -844,14 +846,33 @@ int test_sdseed_layer(void) {
     // A promotion that failed with the previous file aside and the new one
     // still beside it: the next recovery promotes the new file, so it counts
     // as written, and the retry's read finishes it.
-    kiss_seed_stage_mode(WSEED_MODE_SD);
-    dchk("storage: half promoted: stage SD -> SD",
-         kiss_seed_stage(SD_WORDS) == WSEED_OK);
-    platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_PROMOTE);
-    dchk("storage: half promoted: counts as written",
-         kiss_seed_commit() == WSEED_ERR_UNVERIFIED && kiss_seed_must_keep());
-    dchk("storage: half promoted: the retry finishes it",
-         kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS));
+    {
+        char tmp[256], bak[256];
+        sdp(tmp, sizeof tmp, SDSEED_FILENAME ".tmp");
+        sdp(bak, sizeof bak, SDSEED_FILENAME ".bak");
+        kiss_seed_stage_mode(WSEED_MODE_SD);
+        dchk("storage: half promoted: stage other words SD -> SD",
+             kiss_seed_stage(SD_WORDS_ALT) == WSEED_OK);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_PROMOTE);
+        dchk("storage: half promoted: counts as written",
+             kiss_seed_commit() == WSEED_ERR_UNVERIFIED && kiss_seed_must_keep());
+        dchk("storage: half promoted: both files are left beside the target",
+             access(tmp, F_OK) == 0 && access(bak, F_OK) == 0);
+        dchk("storage: half promoted: a recovering read promotes the new file",
+             platform_sd_read(SDSEED_FILENAME, blob2, sizeof blob2, &len2) == 0 &&
+             access(tmp, F_OK) != 0);
+        dchk("storage: half promoted: and keeps the previous one until it opens",
+             access(bak, F_OK) == 0);
+        dchk("storage: half promoted: the retry finishes it",
+             kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS_ALT) &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS_ALT));
+        dchk("storage: half promoted: and the previous file goes",
+             access(tmp, F_OK) != 0 && access(bak, F_OK) != 0);
+        kiss_seed_stage_mode(WSEED_MODE_SD);
+        dchk("storage: half promoted: the fixture words back",
+             kiss_seed_stage(SD_WORDS) == WSEED_OK &&
+             kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS));
+    }
 
     dchk("storage: return replacement fixture to KEEP",
          kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
@@ -1022,6 +1043,65 @@ int test_sdseed_layer(void) {
              kiss_seed_mode() == WSEED_MODE_SD && seed_loads_as(SD_WORDS));
     }
 
+    // A move held in RAM, retried: the retry must finish the cleanup the
+    // first try owed, and must never take the card while it may be the
+    // only copy.
+    {
+        static const uint8_t junk[] = { 'n', 'o', 't', '-', 'a', '-', 's', 'e', 'e', 'd' };
+        dchk("storage: held: to KEEP",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_PUBLISH_READ);
+        dchk("storage: held: KEEP -> SD not confirmed",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_RECOVER &&
+             kiss_seed_unconfirmed() &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS));
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_WRITE);
+        dchk("storage: held: a retry publishes the card it already holds",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
+             !kiss_seed_unconfirmed() && kiss_seed_mode() == WSEED_MODE_SD &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS));
+        platform_sd_test_fail_next(0);
+        dchk("storage: held: to KEEP again",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_PUBLISH_READ);
+        dchk("storage: held: KEEP -> SD not confirmed again",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_RECOVER &&
+             kiss_seed_unconfirmed());
+        dchk("storage: held: a card that no longer opens",
+             platform_sd_write_atomic(SDSEED_FILENAME, junk, sizeof junk) == 0);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ);
+        platform_sd_test_fail_skip(1);             // the retry's first read
+        dchk("storage: held: a retry that does not read back is not confirmed",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_RECOVER &&
+             kiss_seed_unconfirmed() && seed_loads_as(SD_WORDS));
+        platform_sd_test_fail_next(0);
+        dchk("storage: held: and leaves the card it wrote",
+             card_file_is(SDSEED_FILENAME, SD_WORDS));
+        dchk("storage: held: a clean retry finishes it",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
+             !kiss_seed_unconfirmed() && kiss_seed_mode() == WSEED_MODE_SD &&
+             seed_loads_as(SD_WORDS));
+
+        kiss_seed_test_fail_twice(WSEED_TEST_FAIL_VERIFY);
+        dchk("storage: held: SD -> KEEP not confirmed",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_ERR_RECOVER &&
+             kiss_seed_unconfirmed() &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS));
+        dchk("storage: held: nor is the first retry",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_ERR_RECOVER &&
+             kiss_seed_unconfirmed() &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS));
+        dchk("storage: held: the retry finishes the move",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK &&
+             !kiss_seed_unconfirmed() && kiss_seed_mode() == WSEED_MODE_KEEP &&
+             seed_loads_as(SD_WORDS));
+        dchk("storage: held: and takes the card it left",
+             platform_sd_read(SDSEED_FILENAME, blob2, sizeof blob2, &len2) != 0);
+        dchk("storage: held: back to SD",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
+             seed_loads_as(SD_WORDS));
+    }
+
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_WRITE |
                                WSEED_TEST_FAIL_SEED_REMOVE);
     dchk("storage: failed KEEP rollback is explicit cleanup",
@@ -1063,6 +1143,18 @@ int test_sdseed_layer(void) {
              platform_sd_read("exact.psbt", got16, sizeof got16 - 1, &n16) != 0);
         dchk("sd: exact-size file cleaned up",
              platform_sd_delete("exact.psbt") == 0);
+        // Only an absent file is "missing": one that cannot be opened is a
+        // read failure, which never reads as an empty card.
+        char locked[256];
+        sdp(locked, sizeof locked, "locked.psbt");
+        dchk("sd: an absent file is missing",
+             platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -1);
+        dchk("sd: a file that cannot be opened is not missing",
+             platform_sd_write("locked.psbt", exact, sizeof exact) == 0 &&
+             chmod(locked, 0) == 0 &&
+             platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -3);
+        (void)chmod(locked, 0600);
+        (void)platform_sd_delete("locked.psbt");
     }
 
     // KEEP -> AMNESIC -> KEEP. The destination is RAM until lock.
@@ -1199,6 +1291,26 @@ int test_sdseed_layer(void) {
              kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS_ALT));
     }
 
+    // A KEEP replacement refused before anything changed: the stored wallet
+    // is the old one, so its way in stays.
+    {
+        gw_template_t t;
+        memset(&t, 0, sizeof t);
+        t.strokes = 2;
+        t.set = 1;
+        dchk("storage: rejected: a word before", gw_stored_set(&t) == 0);
+        dchk("storage: rejected: stage a KEEP replacement",
+             kiss_seed_stage(SD_WORDS) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_KEEP_REJECT);
+        dchk("storage: rejected: a plain failure",
+             kiss_seed_commit() == WSEED_ERR_SD_IO && !kiss_seed_must_keep());
+        kiss_seed_discard();
+        dchk("storage: rejected: the old wallet stays",
+             seed_loads_as(SD_WORDS_ALT));
+        dchk("storage: rejected: and so does its word", gw_stored_any());
+        (void)kiss_duress_forget();
+    }
+
     // Into AMNESIC, an erase that began and then failed: the stored wallet
     // may be gone, so the words are kept, never dropped as "nothing moved".
     kiss_seed_stage_mode(WSEED_MODE_AMNESIC);
@@ -1226,6 +1338,8 @@ int test_sdseed_layer(void) {
          kiss_seed_exists() && seed_loads_as(SD_WORDS));
     dchk("storage: erase begun: which Settings shows as the mode",
          kiss_seed_mode() == WSEED_MODE_AMNESIC);
+    dchk("storage: erase begun: and offers to finish",
+         kiss_seed_unconfirmed());
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_ERASE_EARLY);
     dchk("storage: erase begun: a later try failing early keeps it",
          kiss_seed_move_to(WSEED_MODE_AMNESIC) == WSEED_ERR_RECOVER &&
@@ -1233,7 +1347,8 @@ int test_sdseed_layer(void) {
     kiss_seed_forget();
     dchk("storage: erase begun: which goes when the session ends",
          !kiss_seed_exists() &&
-         kiss_seed_load(got, sizeof got) == WSEED_ERR_NO_SEED);
+         kiss_seed_load(got, sizeof got) == WSEED_ERR_NO_SEED &&
+         !kiss_seed_unconfirmed());
 
     // The first try began the erase, the retry failed before its own: the
     // first result stands, and the RAM copy stays.
@@ -1267,6 +1382,25 @@ int test_sdseed_layer(void) {
     dchk("storage: RAM copy: and it loads after a reboot",
          seed_loads_as(SD_WORDS));
 
+    // From the RAM copy, a move to SD whose mode write fails: the stored
+    // copy may be gone, so the card it wrote stays.
+    kiss_seed_test_fail_twice(WSEED_TEST_FAIL_MODE_WRITE);
+    dchk("storage: RAM copy: an unfinished move again",
+         kiss_seed_move_to(WSEED_MODE_AMNESIC) == WSEED_ERR_RECOVER);
+    kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_WRITE);
+    dchk("storage: RAM copy: a move to SD that cannot publish is not confirmed",
+         kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_RECOVER &&
+         kiss_seed_unconfirmed() && seed_loads_as(SD_WORDS));
+    kiss_seed_test_fail_next(0);
+    dchk("storage: RAM copy: and keeps the card it wrote",
+         card_file_is(SDSEED_FILENAME, SD_WORDS));
+    dchk("storage: RAM copy: the retry finishes it",
+         kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
+         kiss_seed_mode() == WSEED_MODE_SD && seed_loads_as(SD_WORDS));
+    dchk("storage: RAM copy: back to KEEP",
+         kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK &&
+         seed_loads_as(SD_WORDS));
+
     // From the RAM copy, a new wallet takes over: the old RAM copy must not
     // come back as the wallet, before or after a reboot.
     kiss_seed_test_fail_twice(WSEED_TEST_FAIL_MODE_WRITE);
@@ -1280,6 +1414,47 @@ int test_sdseed_layer(void) {
     kiss_seed_test_reboot();
     dchk("storage: RAM copy: and after a reboot",
          seed_loads_as(SD_WORDS_ALT));
+
+    // AMNESIC setup, then one failed mode read while the session opens: the
+    // words are this session's wallet, decided in RAM, and stay available.
+    dchk("storage: AMNESIC open: from an empty store",
+         kiss_seed_wipe() == WSEED_OK && !kiss_seed_exists());
+    kiss_seed_stage_mode(WSEED_MODE_AMNESIC);
+    dchk("storage: AMNESIC open: setup commits",
+         kiss_seed_stage(SD_WORDS) == WSEED_OK &&
+         kiss_seed_commit() == WSEED_OK &&
+         kiss_seed_mode() == WSEED_MODE_AMNESIC);
+    kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
+    dchk("storage: AMNESIC open: a failed mode read still loads them",
+         seed_loads_as(SD_WORDS) && kiss_seed_mode() == WSEED_MODE_AMNESIC);
+    kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
+    dchk("storage: AMNESIC open: a failed mode read still opens",
+         kiss_session_open(NULL) == 0 && seed_loads_as(SD_WORDS));
+    kiss_seed_test_fail_next(0);
+    // An open that failed for any other reason: setup keeps the words staged
+    // across the close, and the retry saves them.
+    dchk("storage: AMNESIC open: the words go back to staging",
+         kiss_seed_keep_active() == 0 && kiss_seed_must_keep());
+    kiss_session_close();
+    kiss_seed_discard();
+    dchk("storage: AMNESIC open: the close and a discard keep them",
+         kiss_seed_must_keep() && seed_loads_as(SD_WORDS));
+    dchk("storage: AMNESIC open: the retry saves them",
+         kiss_seed_commit() == WSEED_OK && !kiss_seed_must_keep() &&
+         kiss_seed_mode() == WSEED_MODE_AMNESIC && seed_loads_as(SD_WORDS));
+    // A lock whose mode read fails still ends the RAM wallet.
+    kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
+    kiss_seed_forget();
+    kiss_seed_test_fail_next(0);
+    dchk("storage: AMNESIC open: a lock with a failed mode read ends it",
+         !kiss_seed_exists() &&
+         kiss_seed_load(got, sizeof got) == WSEED_ERR_NO_SEED);
+    // An import that cannot read the mode does not stage into it.
+    kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
+    dchk("storage: AMNESIC open: an import with a failed mode read refuses",
+         kiss_seed_stage(SD_WORDS) != WSEED_OK && !kiss_seed_must_keep());
+    kiss_seed_test_fail_next(0);
+    kiss_seed_discard();
 
     // Hand the file back the state it had before this block: an SD wallet with
     // its card present, which is what the wipe cases below start from.
