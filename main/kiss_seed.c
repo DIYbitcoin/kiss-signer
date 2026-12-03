@@ -222,8 +222,7 @@ static int keep_seal(const char *words, uint8_t *blob, size_t *blen)
 static bool nvs_refused(esp_err_t e)
 {
     return e == ESP_ERR_NVS_INVALID_HANDLE || e == ESP_ERR_NVS_READ_ONLY ||
-           e == ESP_ERR_NVS_INVALID_NAME || e == ESP_ERR_NVS_INVALID_LENGTH ||
-           e == ESP_ERR_NVS_VALUE_TOO_LONG;
+           e == ESP_ERR_NVS_KEY_TOO_LONG || e == ESP_ERR_NVS_VALUE_TOO_LONG;
 }
 #endif
 
@@ -1113,6 +1112,33 @@ static int storage_delete_sd(void)
          ? WSEED_OK : WSEED_ERR_SD_IO;
 }
 
+// Whether the seed file on the card in the slot opens under this signer's
+// card key. A cleanup deletes only such a file: the card in the slot may be
+// another signer's, and its file that signer's only copy. Asked while the
+// key is still here, so before any erase or key retirement.
+static bool card_file_mine(void)
+{
+    if (platform_sd_mount() != 0) return false;
+    uint8_t blob[SDSEED_MAX_BLOB], key[32];
+    char words[WSEED_MAX_MNEMONIC];
+    size_t n = 0;
+    bool mine = platform_sd_read_as_is(SDSEED_FILENAME, blob, sizeof blob,
+                                       &n) == 0 &&
+                sd_seed_device_key(key) == 0 &&
+                sd_seed_open(key, blob, n, words, sizeof words) == 0;
+    wally_bzero(blob, sizeof blob);
+    wally_bzero(key, sizeof key);
+    wally_bzero(words, sizeof words);
+    return mine;
+}
+
+// A cleanup's delete: this signer's file goes, anything else stays.
+static int storage_delete_mine(bool mine)
+{
+    if (platform_sd_mount() != 0) return WSEED_ERR_SD_MISSING;
+    return mine ? storage_delete_sd() : WSEED_OK;
+}
+
 // Take the internal copy away once the card is authoritative.
 //
 // This erased "words" and nothing else for as long as "words" WAS the internal
@@ -1442,6 +1468,7 @@ static int commit_words(void)
     if (prior_mode == WSEED_MODE_INVALID)
         return WSEED_ERR_VERIFY;
     if (mode == WSEED_MODE_AMNESIC) {
+        const bool card_mine = card_file_mine();   // before the key goes
         const int er = storage_erase(WSEED_MODE_AMNESIC);
         if (er == ERASE_BEGUN) {
             // The old wallet may be gone and the staged words are the only
@@ -1452,7 +1479,7 @@ static int commit_words(void)
         if (er != 0)
             return WSEED_ERR_SD_IO;
         int key_cleanup = sd_seed_forget_device_key();
-        int card_cleanup = storage_delete_sd();
+        int card_cleanup = storage_delete_mine(card_mine);
         kiss_usage_forget_session();   // replacement is a different wallet
         kiss_payee_forget_session();
         snprintf(s_active_ram, sizeof s_active_ram, "%s", s_pending);
@@ -1598,7 +1625,7 @@ static int commit_words(void)
         // commit): "gwown" is deliberately outside KEEP_KEYS.
     }
     if (prior_mode == WSEED_MODE_SD) {
-        int card_cleanup = storage_delete_sd();
+        int card_cleanup = storage_delete_mine(card_file_mine());
         int key_cleanup = sd_seed_forget_device_key();
         if (card_cleanup != WSEED_OK || key_cleanup != 0)
             result = WSEED_ERR_CLEANUP;
@@ -1861,7 +1888,8 @@ int kiss_seed_wipe(void)
 
     // Best effort on the card, but absence cannot block a wipe: destroying the
     // device key below permanently invalidates a card that is elsewhere.
-    if (platform_sd_mount() == 0)
+    // Only this signer's file: the card in the slot may be another's.
+    if (platform_sd_mount() == 0 && card_file_mine())
         (void)platform_sd_delete(SDSEED_FILENAME);
 
     // Device: whole-partition erase physically removes words AND dkey. Host:
@@ -1957,7 +1985,7 @@ int kiss_seed_move_to(int mode)
         }
 
         if (card_owed) {
-            int cleanup = storage_delete_sd();
+            int cleanup = storage_delete_mine(card_file_mine());
             // Whether or not the card can be cleaned, forgetting its key makes
             // a leftover sealed file useless while KEEP remains verified.
             if (sd_seed_forget_device_key() != 0 ||
@@ -2052,6 +2080,7 @@ int kiss_seed_move_to(int mode)
     snprintf(s_active_ram, sizeof s_active_ram, "%s", words);
     s_has_active_ram = true;
     s_pending_mode = -1;
+    const bool card_mine = card_file_mine();      // before the key goes
     int er = storage_erase(WSEED_MODE_AMNESIC);
     // Once begun, the erase is finished rather than undone: the words are
     // in RAM, and the stored copy may already be gone. That stays true
@@ -2079,15 +2108,16 @@ int kiss_seed_move_to(int mode)
         goto out;
     }
     if (from == WSEED_MODE_SD) {
-        int cleanup = storage_delete_sd();
+        int cleanup = storage_delete_mine(card_mine);
         if (cleanup != WSEED_OK && cleanup != WSEED_ERR_SD_MISSING)
             rc = WSEED_ERR_CLEANUP;
         else
             rc = WSEED_OK;
     } else {
-        // Remove any stale card artifact from an earlier cleanup failure; a
-        // missing card is fine because its key has just been destroyed.
-        int cleanup = storage_delete_sd();
+        // Remove a stale card file of this signer's from an earlier cleanup
+        // failure; a missing card is fine because its key has just been
+        // destroyed.
+        int cleanup = storage_delete_mine(card_mine);
         rc = cleanup == WSEED_ERR_SD_IO ? WSEED_ERR_CLEANUP : WSEED_OK;
     }
 out:

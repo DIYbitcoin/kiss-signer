@@ -1050,9 +1050,6 @@ static void recover_screen(void);
 // Set by the caller just before setup_fail_screen: a persistent wallet is
 // saved and verified, and only the session did not open.
 static bool s_fail_saved;
-// An add-later run that failed with the session it started from still open:
-// BACK returns to that session's home, as a finished run does.
-static bool s_fail_home;
 static void fp_tap_cb(lv_event_t *e);
 
 // The commit that could not finish, and the only screen on this device whose
@@ -1228,7 +1225,7 @@ static void recover_screen(void)
         wt_icon_text(b, sizeof b, WT_ICON_SECRET, tr(STR_D_WORDS));
         wt_chip(row, b, true);
         wt_diagram_op(row, LV_SYMBOL_RIGHT);
-        // NOT CHECKED: the save may or may not have landed. SD CARD: there,
+        // IN MEMORY: true whether or not the save landed. SD CARD: there,
         // not yet read back.
         wt_chip(row, tr(s_recover_card ? STR_W_SD_BTN : STR_GD_OFF),
                 false);
@@ -1250,11 +1247,12 @@ static void setup_warn_screen(void);
 static void setup_fail_dismiss_cb(lv_event_t *e) {
   (void)e;
   s_caps_lock = false; s_one_shot = false; s_shift_t0 = 0; s_hold_lock_ok = false;
+  // Every add-later stop, wherever it failed, returns where the run began
+  // (Settings, through its callback), with the session it started from.
+  void (*home)(void) = s_pass_later && kiss_session_live() ? s_unlocked_cb : NULL;
   s_setup_mode = false; s_restore_mode = false; s_first_done = false; s_weak_ack = false;
   s_pass_later = false;      // a failed add-later run is over; the next
                              // Settings entry re-arms it
-  void (*home)(void) = s_fail_home && kiss_session_live() ? s_unlocked_cb : NULL;
-  s_fail_home = false;
   wipe_login_secrets();
   s_show = false; s_flash = false;
   if (s_errscr) { lv_obj_delete_async(s_errscr); s_errscr = NULL; }
@@ -1391,7 +1389,6 @@ static void fp_tap_cb(lv_event_t *e) {
     // session it started from: preparing the new one replaced nothing, and
     // in AMNESIC that session holds the only copy of the seed words.
     if (s_setup_mode && !s_pass_later) kiss_session_close();
-    s_fail_home = s_pass_later;
     // The typed passphrase dies HERE, not on the failure screen's dismissal:
     // that screen only inherits the login's two-minute secret-idle wipe, so a
     // device set down on it would still sit on plaintext for up to 120 s.

@@ -517,14 +517,28 @@ static int recover_atomic(const char *name)
         side_path(tmp, sizeof tmp, name, ".tmp") != 0 ||
         side_path(bak, sizeof bak, name, ".bak") != 0)
         return -3;
-    if (access(target, F_OK) == 0) {
+    // Every probe either finds the file or finds it absent: any other error
+    // stops here, before anything moves or goes. Taken for absent, a .bak
+    // that could not be probed would leave a verified .tmp looking like a
+    // partial first write, and delete it.
+    errno = 0;
+    const int have_target = access(target, F_OK) == 0;
+    if (!have_target && errno != ENOENT) return -2;
+    if (have_target) {
         int rc = 0;
         if (remove(tmp) != 0 && errno != ENOENT) rc = PLATFORM_SD_ATOMIC_CLEANUP;
         if (remove(bak) != 0 && errno != ENOENT) rc = PLATFORM_SD_ATOMIC_CLEANUP;
         return rc;
     }
+    errno = 0;
     int have_tmp = access(tmp, F_OK) == 0;
+    if (!have_tmp && errno != ENOENT) return -2;
+    errno = 0;
     int have_bak = access(bak, F_OK) == 0;
+#ifndef ESP_PLATFORM
+    if (test_fail(PLATFORM_SD_TEST_FAIL_PROBE)) { have_bak = 0; errno = EIO; }
+#endif
+    if (!have_bak && errno != ENOENT) return -2;
     if (have_tmp && have_bak) {
         // Promote the new file, and keep the previous one beside it: the new
         // one is not opened here, and the caller's read of it decides. The

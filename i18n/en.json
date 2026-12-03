@@ -42,7 +42,7 @@
   "GD_INTRO_B": "real keys that sign",
   "GD_INTRO_S": "a passphrase opens different keys",
   "GD_INTRO_T": "DECOY KEYS",
-  "GD_OFF": "NOT CHECKED",
+  "GD_OFF": "IN MEMORY",
   "GD_SET_UP_REAL": "NOW THE REAL ONE",
   "GD_SET_UP_SPARE": "SET UP A DECOY",
   "GD_SKIP": "NOT NOW",

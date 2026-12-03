@@ -6,6 +6,7 @@
 // anywhere in the blob, a truncated file, a lying length field. Every one of
 // them must fail closed with the output buffer zeroed, because the caller
 // hands that buffer straight to the BIP39 layer.
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -113,6 +114,21 @@ static int file_put(const char *path, const uint8_t *buf, size_t n) {
     if (!f) return 0;
     int ok = fwrite(buf, 1, n, f) == n;
     return fclose(f) == 0 && ok;
+}
+
+// Another signer's seed file: bytes this signer's card key cannot open.
+static const uint8_t FOREIGN[] = { 'o', 't', 'h', 'e', 'r', '-', 's', 'i',
+                                   'g', 'n', 'e', 'r', '-', 's', 'e', 'e', 'd' };
+static int foreign_put(void) {
+    return platform_sd_write_atomic(SDSEED_FILENAME, FOREIGN,
+                                    sizeof FOREIGN) == 0;
+}
+// It is still on the card, byte for byte.
+static int foreign_stays(void) {
+    uint8_t b[64];
+    size_t n = 0;
+    return platform_sd_read_as_is(SDSEED_FILENAME, b, sizeof b, &n) == 0 &&
+           n == sizeof FOREIGN && memcmp(b, FOREIGN, n) == 0;
 }
 
 // The Sign screen's file list, at the layer that decides what it can show.
@@ -861,6 +877,11 @@ int test_sdseed_layer(void) {
              kiss_seed_commit() == WSEED_ERR_UNVERIFIED && kiss_seed_must_keep());
         dchk("storage: half promoted: both files are left beside the target",
              access(tmp, F_OK) == 0 && access(bak, F_OK) == 0);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_PROBE);
+        dchk("storage: half promoted: a probe that errs stops the recovery",
+             platform_sd_read(SDSEED_FILENAME, blob2, sizeof blob2, &len2) == -3 &&
+             access(tmp, F_OK) == 0 && access(bak, F_OK) == 0);
+        platform_sd_test_fail_next(0);
         dchk("storage: half promoted: a recovering read promotes the new file",
              platform_sd_read(SDSEED_FILENAME, blob2, sizeof blob2, &len2) == 0 &&
              access(tmp, F_OK) != 0);
@@ -1124,13 +1145,31 @@ int test_sdseed_layer(void) {
              kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK &&
              !kiss_seed_unconfirmed() && kiss_seed_mode() == WSEED_MODE_KEEP &&
              seed_loads_as(SD_WORDS));
+        errno = 0;
         dchk("storage: held: and takes the card copy",
-             access(cur, F_OK) != 0);
+             access(cur, F_OK) != 0 && errno == ENOENT);
         dchk("storage: held: with its key",
              sd_seed_device_key(nkey) == 0 &&
              memcmp(ckey, nkey, sizeof ckey) != 0);
         memset(ckey, 0, sizeof ckey);
         memset(nkey, 0, sizeof nkey);
+
+        // The same, with another signer's card put in before the move back:
+        // its seed file is not this signer's, and stays.
+        dchk("storage: held: to SD for the swap",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_PUBLISH_READ);
+        dchk("storage: held: swap: to KEEP, then to SD not confirmed",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK &&
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_RECOVER);
+        dchk("storage: held: swap: another signer's card", foreign_put());
+        dchk("storage: held: swap: back to KEEP finishes",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK &&
+             seed_loads_as(SD_WORDS));
+        dchk("storage: held: swap: and leaves that card's file",
+             foreign_stays());
+        dchk("storage: held: swap: card taken out",
+             platform_sd_delete(SDSEED_FILENAME) == 0);
         dchk("storage: held: back to SD",
              kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
              seed_loads_as(SD_WORDS));
@@ -1184,11 +1223,13 @@ int test_sdseed_layer(void) {
         dchk("sd: an absent file is missing",
              platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -1);
         // root opens it anyway, so the check runs only as a plain user
-        dchk("sd: a file that cannot be opened is not missing",
-             platform_sd_write("locked.psbt", exact, sizeof exact) == 0 &&
-             chmod(locked, 0) == 0 &&
-             (geteuid() == 0 ||
-              platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -3));
+        if (geteuid() != 0)
+            dchk("sd: a file that cannot be opened is not missing",
+                 platform_sd_write("locked.psbt", exact, sizeof exact) == 0 &&
+                 chmod(locked, 0) == 0 &&
+                 platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -3);
+        else
+            printf("SKIP: sd: a file that cannot be opened (running as root)\n");
         (void)chmod(locked, 0600);
         (void)platform_sd_delete("locked.psbt");
     }
@@ -1453,13 +1494,19 @@ int test_sdseed_layer(void) {
 
     // AMNESIC setup, then one failed mode read while the session opens: the
     // words are this session's wallet, decided in RAM, and stay available.
+    dchk("storage: AMNESIC open: another signer's card in the slot",
+         foreign_put());
     dchk("storage: AMNESIC open: from an empty store",
          kiss_seed_wipe() == WSEED_OK && !kiss_seed_exists());
+    dchk("storage: AMNESIC open: the wipe leaves that card's file",
+         foreign_stays());
     kiss_seed_stage_mode(WSEED_MODE_AMNESIC);
     dchk("storage: AMNESIC open: setup commits",
          kiss_seed_stage(SD_WORDS) == WSEED_OK &&
          kiss_seed_commit() == WSEED_OK &&
          kiss_seed_mode() == WSEED_MODE_AMNESIC);
+    dchk("storage: AMNESIC open: and so does the AMNESIC setup",
+         foreign_stays());
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
     dchk("storage: AMNESIC open: a failed mode read still loads them",
          seed_loads_as(SD_WORDS) && kiss_seed_mode() == WSEED_MODE_AMNESIC);
@@ -1495,6 +1542,8 @@ int test_sdseed_layer(void) {
         dchk("storage: AMNESIC open: and back to AMNESIC",
              kiss_seed_move_to(WSEED_MODE_AMNESIC) == WSEED_OK &&
              seed_loads_as(SD_WORDS));
+        dchk("storage: AMNESIC open: which leaves that card's file too",
+             foreign_stays() && platform_sd_delete(SDSEED_FILENAME) == 0);
     }
     // A lock whose mode read fails still ends the RAM wallet.
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);

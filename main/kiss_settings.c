@@ -456,11 +456,10 @@ static void storage_result_screen(int rc, int target)
         head  = tr(STR_G_STORAGE_FAIL_NEXT);
         if (rc == WSEED_ERR_ROLLBACK)
             body = tr(STR_G_STORAGE_FAIL_LEFT_B);   // a sealed copy stayed
-        else if (rc == WSEED_ERR_SD_MISSING || rc == WSEED_ERR_SD_CORRUPT ||
-                 (rc == WSEED_ERR_SD_IO &&
-                  (target == WSEED_MODE_SD ||
-                   kiss_seed_mode() == WSEED_MODE_SD)))
-            body = tr(STR_G_STORAGE_FAIL_CARD_B);   // the card was in it
+        // The card text only where the card is the one thing that failed:
+        // I/O and corrupt are shared with flash, and stay neutral.
+        else if (rc == WSEED_ERR_SD_MISSING)
+            body = tr(STR_G_STORAGE_FAIL_CARD_B);
         else if (rc == WSEED_ERR_VERIFY)
             body = tr(STR_G_STORAGE_FAIL_VERIFY_B);
         else

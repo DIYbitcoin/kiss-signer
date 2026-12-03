@@ -132,6 +132,7 @@ int  platform_sd_delete(const char *name);       // absent file is success
 #define PLATFORM_SD_TEST_FAIL_DELETE  (1u << 3)
 #define PLATFORM_SD_TEST_FAIL_BAK_DELETE (1u << 4)
 #define PLATFORM_SD_TEST_FAIL_PROMOTE (1u << 5)
+#define PLATFORM_SD_TEST_FAIL_PROBE   (1u << 6)  // the .bak probe errs
 void platform_sd_test_set_present(int present);
 void platform_sd_test_fail_next(unsigned flags);
 // Let n matching operations pass before the armed flag fires, so a fault can
