@@ -32,9 +32,9 @@ PSBTS="01-native 05-caution-highfee 04-stop-wrongnet"
 # 2. what the device says about each, from its own code, on a scratch card
 clang $CF $WI -Imain -Isim -Isim/shims -Icomponents/cUR/src \
   "$WALLY/upstream/src/amalgamation/combined.c" \
-  main/kiss_crypto.c main/kiss_psbt.c main/kiss_cardwallet.c main/kiss_satochip.c \
+  main/kiss_crypto.c main/kiss_psbt.c main/kiss_cardwallet.c main/kiss_seedkeeper.c main/kiss_satochip.c \
   main/kiss_satocard.c main/kiss_sp.c main/kiss_seed.c main/kiss_seed_sd.c \
-  main/platform_sd.c main/kiss_usage.c main/kiss_backup.c main/kiss_duress.c \
+  main/platform_sd.c main/kiss_usage.c main/kiss_backup.c main/kiss_duress.c main/kiss_gword.c main/kiss_coverword.c \
   main/kiss_cards_q.c main/kiss_payee.c components/cUR/src/sha256/sha256.c \
   sim/practice_facts.c -o "$T/practice_facts"
 args=""
@@ -59,9 +59,9 @@ done
 clang $CF $WI -Imain -Isim -Isim/shims -Icomponents/cUR/src \
   -Icomponents/k_quirc/include -Icomponents/k_quirc/src \
   "$WALLY/upstream/src/amalgamation/combined.c" \
-  main/kiss_crypto.c main/kiss_psbt.c main/kiss_cardwallet.c main/kiss_satochip.c \
+  main/kiss_crypto.c main/kiss_psbt.c main/kiss_cardwallet.c main/kiss_seedkeeper.c main/kiss_satochip.c \
   main/kiss_satocard.c main/kiss_sp.c main/kiss_seed.c main/kiss_seed_sd.c \
-  main/platform_sd.c main/kiss_usage.c main/kiss_backup.c main/kiss_duress.c \
+  main/platform_sd.c main/kiss_usage.c main/kiss_backup.c main/kiss_duress.c main/kiss_gword.c main/kiss_coverword.c \
   main/kiss_cards_q.c main/kiss_payee.c main/qr_transport.c \
   components/cUR/src/*.c components/cUR/src/types/*.c components/cUR/src/sha256/sha256.c \
   components/k_quirc/src/*.c sim/practice_readback.c -o "$T/practice_readback"

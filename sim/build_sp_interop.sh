@@ -18,9 +18,9 @@ clang -O1 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-implicit-const-int-fl
   -Imain \
   -Icomponents/cUR/src \
   "$WALLY/upstream/src/amalgamation/combined.c" \
-  main/kiss_crypto.c main/kiss_psbt.c main/kiss_cardwallet.c main/kiss_satochip.c main/kiss_satocard.c main/kiss_sp.c \
+  main/kiss_crypto.c main/kiss_psbt.c main/kiss_cardwallet.c main/kiss_seedkeeper.c main/kiss_satochip.c main/kiss_satocard.c main/kiss_sp.c \
   main/kiss_seed.c main/kiss_seed_sd.c main/platform_sd.c \
-  main/kiss_usage.c main/kiss_backup.c main/kiss_duress.c \
+  main/kiss_usage.c main/kiss_backup.c main/kiss_duress.c main/kiss_gword.c main/kiss_coverword.c \
   main/kiss_cards_q.c main/kiss_payee.c \
   components/cUR/src/sha256/sha256.c \
   sim/sp_interop.c \
