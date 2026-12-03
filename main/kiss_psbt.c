@@ -130,9 +130,9 @@ static const uint8_t *rv_out_script(const struct wally_tx *tx, size_t j, size_t 
 // transaction output at parse (psbt_from_bytes rc=-2, verified), but a native
 // PSBTv2 PSBT_OUT_AMOUNT is stored as given, unchecked. Only the extract
 // refuses it later, and the share only pass never extracts: there the output
-// loop enforces this cap before adding the amount to the totals. A PSBT is at
-// most 4096 bytes, so fewer than 400 amounts reach the sums, and 400 *
-// MAX_MONEY is still below 2^63.
+// loop enforces this cap before adding the amount to the totals. The
+// firmware's QR and SD paths cap incoming PSBTs at 4096 bytes, so fewer than
+// 400 amounts reach the sums, and 400 * MAX_MONEY is still below 2^63.
 #define MAX_MONEY 2100000000000000ULL
 
 static void stop(wpsbt_summary_t *s, const char *r)
@@ -1345,10 +1345,11 @@ int kiss_psbt_load(const uint8_t *bytes, size_t len, wpsbt_summary_t *s)
     // one. A v0 that needed it stops below. After silent payment processing
     // every v2 output needs an amount and a script, except that a pending
     // silent payment output stays script-less on a share only pass. Missing
-    // input or global fields take defaults (PSBT_IN_OUTPUT_INDEX becomes 0),
-    // and that is accepted: a signing pass hashes the same extracted
-    // transaction it shows in review, and a share only pass reviews the
-    // parsed fields and exports shares and proofs without signing.
+    // input or global fields can keep their defaults if later checks pass
+    // (an omitted PSBT_IN_OUTPUT_INDEX becomes 0), and that is accepted: a
+    // signing pass hashes the same extracted transaction it shows in review,
+    // and a share only pass reviews the parsed fields and exports shares and
+    // proofs without signing.
     bool loose = false;
     if (wally_psbt_from_bytes(bytes, len, 0, &s_psbt) != WALLY_OK) {
         kiss_psbt_free();
