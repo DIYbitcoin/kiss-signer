@@ -19,16 +19,29 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
     case " $checked " in *" $local_sha "*) continue ;; esac
     checked="$checked $local_sha"
     if [ -f tools/quickcheck.sh ]; then sh tools/quickcheck.sh "$local_sha"; fi
-    # Then the whole desktop CI lane. The commit hook started it in the
-    # background when the commit was made, so usually the verdict is waiting
-    # here already; if it is still running this waits for it, and a commit
-    # that never had one (made with --no-verify, or before these hooks) gets
-    # it now. A failure refuses the push: CI would fail on the same step.
+    # Then the whole desktop CI lane, which the commit hook started in the
+    # background when the commit was made. Only a pass goes through. This
+    # never waits for a run: a push from GitHub Desktop shows nothing while
+    # a hook works, so nine minutes of it is a button that just spins (that
+    # is why the old push hook was removed on 2026-08-31). A run still going,
+    # or one never started, refuses at once and says to push again after the
+    # notification.
     if [ -f tools/fullcheck.sh ]; then
-        case "$(sh tools/fullcheck.sh --status "$local_sha")" in
+        short=$(git rev-parse --short "$local_sha")
+        state=$(sh tools/fullcheck.sh --status "$local_sha")
+        case "$state" in
             ok) ;;
-            *) echo "pre-push: the full desktop CI check on $(git rev-parse --short "$local_sha"), takes a few minutes the first time"
-               sh tools/fullcheck.sh "$local_sha" ;;
+            fail) sh tools/fullcheck.sh "$local_sha" ;;
+            running*)
+                echo "pre-push: the full desktop CI check on $short is still running (${state#running } of about 9 minutes)."
+                echo "A Mac notification says when it is done; push again then."
+                exit 1 ;;
+            *)
+                (unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE; \
+                 nohup sh tools/fullcheck.sh --notify "$local_sha" >/dev/null 2>&1 &)
+                echo "pre-push: started the full desktop CI check on $short, about 9 minutes."
+                echo "A Mac notification says when it is done; push again then."
+                exit 1 ;;
         esac
     fi
 done <<EOF

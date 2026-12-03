@@ -4,7 +4,7 @@
 #
 #   sh tools/fullcheck.sh <commit>            # run it now and wait
 #   sh tools/fullcheck.sh --notify <commit>   # what the commit hook starts
-#   sh tools/fullcheck.sh --status <commit>   # ok, fail, running or none
+#   sh tools/fullcheck.sh --status <commit>   # ok, fail, none, or running <minutes>
 #
 # It runs on a clean checkout of the commit, never the working tree, in its
 # own scratch, so it cannot be swayed by work in progress or collide with a
@@ -35,7 +35,9 @@ alive() { [ -f "$LOCK" ] && kill -0 "$(cut -d' ' -f1 "$LOCK")" 2>/dev/null; }
 if [ "$STATUS" = 1 ]; then
     if [ -f "$DIR/$SHA.ok" ]; then echo ok
     elif [ -f "$DIR/$SHA.fail" ]; then echo fail
-    elif alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then echo running
+    elif alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then
+        start=$(cut -d' ' -f3 "$LOCK"); [ -n "$start" ] || start=$(date +%s)
+        echo "running $(( ($(date +%s) - start) / 60 ))"
     else echo none
     fi
     exit 0
@@ -79,7 +81,7 @@ python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
     sh -c 'cd "$1" && KISS_SIM_TMP="$2" exec bash tools/preflight.sh -q' \
     _ "$T/tree" "$T/sim" > "$T/out" 2>&1 &
 PID=$!
-echo "$PID $SHA" > "$LOCK"
+echo "$PID $SHA $(date +%s)" > "$LOCK"
 wait "$PID"
 RC=$?
 
@@ -88,6 +90,9 @@ FAILS=$(grep -E ' FAILED$' "$T/out" | sed -E 's/^ +//; s/ +FAILED$//' | awk '!se
 if [ "$RC" = 0 ]; then
     cp "$T/out" "$DIR/$SHA.ok"
     echo "fullcheck: $SHORT passes the whole desktop CI lane"
+    if [ "$NOTIFY" = 1 ]; then
+        osascript -e "display notification \"Commit $SHORT passed the full desktop CI check. It can be pushed.\" with title \"kiss-signer\"" >/dev/null 2>&1
+    fi
     exit 0
 fi
 # Stopped by a newer commit, or killed: no verdict, nothing kept.
