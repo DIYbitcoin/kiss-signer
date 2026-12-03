@@ -215,6 +215,18 @@ static int keep_seal(const char *words, uint8_t *blob, size_t *blen)
 
 // KEEP mode's words and mode flag are one NVS commit on-device. A power loss
 // must never leave a newly persisted seed paired with AMNESIC UI state.
+#ifdef ESP_PLATFORM
+// Setter errors returned from the argument checks, before anything is
+// written. Every other error, NOT_ENOUGH_SPACE and REMOVE_FAILED included,
+// may follow a partial or a whole write.
+static bool nvs_refused(esp_err_t e)
+{
+    return e == ESP_ERR_NVS_INVALID_HANDLE || e == ESP_ERR_NVS_READ_ONLY ||
+           e == ESP_ERR_NVS_INVALID_NAME || e == ESP_ERR_NVS_INVALID_LENGTH ||
+           e == ESP_ERR_NVS_VALUE_TOO_LONG;
+}
+#endif
+
 static int storage_write_keep(const char *words)
 {
     int old_mode = storage_mode_read();
@@ -236,10 +248,13 @@ static int storage_write_keep(const char *words)
     // to remove the old one). So once "wblob" has been tried, a failure is
     // judged by reading back below, never reported as "nothing was saved".
     bool maybe_landed = false;
+    bool refused = false;               // the blob setter wrote nothing
     if (old_mode == WSEED_MODE_SD) {
         // NVS commit is not a multi-key transaction. Persist and verify the
         // destination words while SD remains authoritative, then flip mode.
-        rc = nvs_set_blob(h, "wblob", blob, blen) == ESP_OK &&
+        const esp_err_t be = nvs_set_blob(h, "wblob", blob, blen);
+        refused = nvs_refused(be);
+        rc = be == ESP_OK &&
              nvs_commit(h) == ESP_OK ? WSEED_OK : WSEED_ERR_SD_IO;
         if (rc == WSEED_OK) {
             char verify[WSEED_MAX_MNEMONIC];
@@ -266,7 +281,9 @@ static int storage_write_keep(const char *words)
             }
         }
     } else {
-        rc = nvs_set_blob(h, "wblob", blob, blen) == ESP_OK &&
+        const esp_err_t be = nvs_set_blob(h, "wblob", blob, blen);
+        refused = nvs_refused(be);
+        rc = be == ESP_OK &&
              nvs_set_u8(h, "smode", WSEED_MODE_KEEP) == ESP_OK &&
              nvs_commit(h) == ESP_OK ? WSEED_OK : WSEED_ERR_SD_IO;
         maybe_landed = rc != WSEED_OK;
@@ -276,10 +293,12 @@ static int storage_write_keep(const char *words)
     // Build the host destination in a temp first. It is promoted in the order
     // appropriate to its source, with rollback on every injected failure.
     bool maybe_landed = false;
+    bool refused = false;
     int rc = WSEED_OK;
     if (seed_test_fail(WSEED_TEST_FAIL_KEEP_REJECT)) {
-        rc = WSEED_ERR_SD_IO;           // nothing written, and cannot say so
+        rc = WSEED_ERR_SD_IO;           // refused before writing anything
         maybe_landed = true;
+        refused = true;
         goto judged;
     }
     FILE *f = fopen(SEED_TMP, "wb");
@@ -357,10 +376,11 @@ judged:
     const bool mine = kr == KEEP_OK && strcmp(verify, words) == 0;
     rc = mine && storage_mode_read_checked(&mode) == 0 &&
          mode == WSEED_MODE_KEEP ? WSEED_OK : WSEED_ERR_VERIFY;
-    // After a late failure, other words that open mean the stored wallet is
-    // the one that was there: the new words never landed. A plain failure,
-    // so the current wallet keeps its way in.
-    if (rc != WSEED_OK && maybe_landed && kr == KEEP_OK && !mine)
+    // A setter that refused before writing, with the old words still
+    // opening: the new words never landed. A plain failure, so the current
+    // wallet keeps its way in. Any other failure may still land the new
+    // words on the next start, so it keeps the staging.
+    if (rc != WSEED_OK && maybe_landed && refused && kr == KEEP_OK && !mine)
         rc = WSEED_ERR_SD_IO;
 #ifndef ESP_PLATFORM
     // After the write, deliberately: the point of this failure is that the new
@@ -1221,6 +1241,10 @@ static bool s_has_active_ram;
 // storage the move left, whose cleanup is owed with it.
 static bool s_ram_is_wallet;
 static int s_hold_from = -1;
+// A held move toward SD that could not be confirmed may have left a
+// published card copy, whatever storage it left: a finished move elsewhere
+// retires it with its key.
+static bool s_hold_card;
 static int effective_mode(void);
 static void clear_active_ram(void);
 
@@ -1366,6 +1390,7 @@ static void clear_active_ram(void)
     s_has_active_ram = false;
     s_ram_is_wallet = false;
     s_hold_from = -1;
+    s_hold_card = false;
 }
 
 // The mode the wallet of this session actually lives in. A RAM copy is held
@@ -1477,9 +1502,9 @@ static int commit_words(void)
         if (rc == WSEED_ERR_CLEANUP) {
             clear_staged();
             if (prior_mode == WSEED_MODE_AMNESIC) {
+                clear_active_ram();       // first: the flushes ask the mode
                 kiss_usage_persist_session();
                 kiss_payee_persist_session();
-                clear_active_ram();
             }
             return rc;
         }
@@ -1490,9 +1515,9 @@ static int commit_words(void)
         }
         clear_staged();
         if (prior_mode == WSEED_MODE_AMNESIC) {
+            clear_active_ram();       // first: the flushes ask the mode
             kiss_usage_persist_session();
             kiss_payee_persist_session();
-            clear_active_ram();
         }
         return sidecar_cleanup ? WSEED_ERR_CLEANUP : WSEED_OK;
     }
@@ -1580,9 +1605,9 @@ static int commit_words(void)
     }
     clear_staged();
     if (prior_mode == WSEED_MODE_AMNESIC) {
+        clear_active_ram();       // first: the flushes ask the mode
         kiss_usage_persist_session();
         kiss_payee_persist_session();
-        clear_active_ram();
     }
     return result;
 }
@@ -1884,6 +1909,7 @@ int kiss_seed_move_to(int mode)
     // move held in RAM, the storage that move left.
     const bool held = s_ram_is_wallet && s_has_active_ram;
     const int from = held && s_hold_from >= 0 ? s_hold_from : source;
+    const bool card_owed = from == WSEED_MODE_SD || (held && s_hold_card);
 
     char words[WSEED_MAX_MNEMONIC], verify[WSEED_MAX_MNEMONIC];
     int rc = kiss_seed_load(words, sizeof words);
@@ -1930,7 +1956,7 @@ int kiss_seed_move_to(int mode)
             goto out;
         }
 
-        if (from == WSEED_MODE_SD) {
+        if (card_owed) {
             int cleanup = storage_delete_sd();
             // Whether or not the card can be cleaned, forgetting its key makes
             // a leftover sealed file useless while KEEP remains verified.
@@ -1939,9 +1965,9 @@ int kiss_seed_move_to(int mode)
                 rc = WSEED_ERR_CLEANUP;
         }
         if (source == WSEED_MODE_AMNESIC) {
+            clear_active_ram();       // first: the flushes ask the mode
             kiss_usage_persist_session();
             kiss_payee_persist_session();
-            clear_active_ram();
         }
         if (committed_with_cleanup) rc = WSEED_ERR_CLEANUP;
         goto out;
@@ -1970,9 +1996,10 @@ int kiss_seed_move_to(int mode)
             // The source still owns the wallet: a card file that did not
             // read back is only a candidate, and comes off the card. Not
             // while held: the source may be gone, and the card the only copy.
-            if (published && held)
+            if (published && held) {
+                s_hold_card = true;
                 rc = WSEED_ERR_RECOVER;
-            else if (published && storage_delete_sd() != WSEED_OK)
+            } else if (published && storage_delete_sd() != WSEED_OK)
                 rc = WSEED_ERR_ROLLBACK;
             goto out;
         }
@@ -1982,6 +2009,7 @@ int kiss_seed_move_to(int mode)
             // so the card may be the only copy: it stays, and the words stay
             // loaded as this session's wallet until the move is confirmed.
             hold_in_ram(words, source);
+            s_hold_card = true;
             s_pending_mode = -1;
             goto out;
         }
@@ -1989,14 +2017,15 @@ int kiss_seed_move_to(int mode)
             // SD is already the durable mode. Keep its verified card and clear
             // an AMNESIC source; the caller must report the leftover old copy.
             if (source == WSEED_MODE_AMNESIC) {
+                clear_active_ram();       // first: the flushes ask the mode
                 kiss_usage_persist_session();
                 kiss_payee_persist_session();
-                clear_active_ram();
             }
             s_pending_mode = -1;
             goto out;
         }
         if (rc != WSEED_OK && held) {
+            s_hold_card = true;
             rc = WSEED_ERR_RECOVER;     // as above: the card stays
             goto out;
         }
@@ -2008,9 +2037,9 @@ int kiss_seed_move_to(int mode)
             goto out;
         }
         if (source == WSEED_MODE_AMNESIC) {
+            clear_active_ram();       // first: the flushes ask the mode
             kiss_usage_persist_session();
             kiss_payee_persist_session();
-            clear_active_ram();
         }
         s_pending_mode = -1;
         if (sidecar_cleanup) rc = WSEED_ERR_CLEANUP;

@@ -23,6 +23,9 @@ typedef uint16_t WORD;
 #include "sha256/sha256.h"
 _Static_assert(sizeof(WORD) == 2, "FatFs WORD stays 16-bit");
 #include "kiss_simpath.h"
+#include "kiss_usage.h"
+
+void kiss_seed_test_set_flash_encrypted(int on);
 
 // The fake card, wherever this run put it. These were literal "/tmp/simsd/..."
 // strings, which is what SD_BASE happened to expand to -- so they agreed by
@@ -868,10 +871,18 @@ int test_sdseed_layer(void) {
              card_file_is(SDSEED_FILENAME, SD_WORDS_ALT));
         dchk("storage: half promoted: and the previous file goes",
              access(tmp, F_OK) != 0 && access(bak, F_OK) != 0);
+        // Again, with the retry's own read doing the promotion.
         kiss_seed_stage_mode(WSEED_MODE_SD);
-        dchk("storage: half promoted: the fixture words back",
-             kiss_seed_stage(SD_WORDS) == WSEED_OK &&
-             kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS));
+        dchk("storage: half promoted: stage the fixture words",
+             kiss_seed_stage(SD_WORDS) == WSEED_OK);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_PROMOTE);
+        dchk("storage: half promoted: written again",
+             kiss_seed_commit() == WSEED_ERR_UNVERIFIED &&
+             access(tmp, F_OK) == 0 && access(bak, F_OK) == 0);
+        dchk("storage: half promoted: a direct retry finishes it",
+             kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS) &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS) &&
+             access(tmp, F_OK) != 0 && access(bak, F_OK) != 0);
     }
 
     dchk("storage: return replacement fixture to KEEP",
@@ -1097,6 +1108,29 @@ int test_sdseed_layer(void) {
              seed_loads_as(SD_WORDS));
         dchk("storage: held: and takes the card it left",
              platform_sd_read(SDSEED_FILENAME, blob2, sizeof blob2, &len2) != 0);
+        char cur[256];
+        sdp(cur, sizeof cur, SDSEED_FILENAME);
+        dchk("storage: held: and the card file is gone", access(cur, F_OK) != 0);
+
+        // From KEEP: a move to SD that could not be confirmed, then back to
+        // KEEP. The card copy it may have published goes, and so does its key.
+        uint8_t ckey[32], nkey[32];
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_PUBLISH_READ);
+        dchk("storage: held: KEEP -> SD not confirmed once more",
+             kiss_seed_move_to(WSEED_MODE_SD) == WSEED_ERR_RECOVER &&
+             card_file_is(SDSEED_FILENAME, SD_WORDS) &&
+             sd_seed_device_key(ckey) == 0);
+        dchk("storage: held: back to KEEP finishes",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK &&
+             !kiss_seed_unconfirmed() && kiss_seed_mode() == WSEED_MODE_KEEP &&
+             seed_loads_as(SD_WORDS));
+        dchk("storage: held: and takes the card copy",
+             access(cur, F_OK) != 0);
+        dchk("storage: held: with its key",
+             sd_seed_device_key(nkey) == 0 &&
+             memcmp(ckey, nkey, sizeof ckey) != 0);
+        memset(ckey, 0, sizeof ckey);
+        memset(nkey, 0, sizeof nkey);
         dchk("storage: held: back to SD",
              kiss_seed_move_to(WSEED_MODE_SD) == WSEED_OK &&
              seed_loads_as(SD_WORDS));
@@ -1149,10 +1183,12 @@ int test_sdseed_layer(void) {
         sdp(locked, sizeof locked, "locked.psbt");
         dchk("sd: an absent file is missing",
              platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -1);
+        // root opens it anyway, so the check runs only as a plain user
         dchk("sd: a file that cannot be opened is not missing",
              platform_sd_write("locked.psbt", exact, sizeof exact) == 0 &&
              chmod(locked, 0) == 0 &&
-             platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -3);
+             (geteuid() == 0 ||
+              platform_sd_read("locked.psbt", got16, sizeof got16, &n16) == -3));
         (void)chmod(locked, 0600);
         (void)platform_sd_delete("locked.psbt");
     }
@@ -1442,6 +1478,24 @@ int test_sdseed_layer(void) {
     dchk("storage: AMNESIC open: the retry saves them",
          kiss_seed_commit() == WSEED_OK && !kiss_seed_must_keep() &&
          kiss_seed_mode() == WSEED_MODE_AMNESIC && seed_loads_as(SD_WORDS));
+    // The session's history goes with the words into storage.
+    {
+        static const uint8_t hfp[4] = { 0x0b, 0xad, 0xf0, 0x0d };
+        const int enc = kiss_seed_flash_encrypted();
+        kiss_seed_test_set_flash_encrypted(1);
+        kiss_usage_wipe();
+        kiss_usage_mark(hfp, 0, WSCRIPT_NATIVE, 5);
+        dchk("storage: AMNESIC open: a move to KEEP",
+             kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
+        kiss_usage_forget_session();
+        dchk("storage: AMNESIC open: keeps the receive history",
+             kiss_usage_high(hfp, 0, WSCRIPT_NATIVE) == 5);
+        kiss_usage_wipe();
+        kiss_seed_test_set_flash_encrypted(enc);
+        dchk("storage: AMNESIC open: and back to AMNESIC",
+             kiss_seed_move_to(WSEED_MODE_AMNESIC) == WSEED_OK &&
+             seed_loads_as(SD_WORDS));
+    }
     // A lock whose mode read fails still ends the RAM wallet.
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
     kiss_seed_forget();
@@ -1452,7 +1506,8 @@ int test_sdseed_layer(void) {
     // An import that cannot read the mode does not stage into it.
     kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_READ);
     dchk("storage: AMNESIC open: an import with a failed mode read refuses",
-         kiss_seed_stage(SD_WORDS) != WSEED_OK && !kiss_seed_must_keep());
+         kiss_seed_stage(SD_WORDS) != WSEED_OK && !kiss_seed_must_keep() &&
+         kiss_seed_load(got, sizeof got) == WSEED_ERR_NO_SEED);
     kiss_seed_test_fail_next(0);
     kiss_seed_discard();
 

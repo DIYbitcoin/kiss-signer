@@ -1050,6 +1050,9 @@ static void recover_screen(void);
 // Set by the caller just before setup_fail_screen: a persistent wallet is
 // saved and verified, and only the session did not open.
 static bool s_fail_saved;
+// An add-later run that failed with the session it started from still open:
+// BACK returns to that session's home, as a finished run does.
+static bool s_fail_home;
 static void fp_tap_cb(lv_event_t *e);
 
 // The commit that could not finish, and the only screen on this device whose
@@ -1225,8 +1228,10 @@ static void recover_screen(void)
         wt_icon_text(b, sizeof b, WT_ICON_SECRET, tr(STR_D_WORDS));
         wt_chip(row, b, true);
         wt_diagram_op(row, LV_SYMBOL_RIGHT);
-        // NOT SET: nowhere on this device. SD CARD: there, not yet read back.
-        wt_chip(row, tr(s_recover_card ? STR_W_SD_BTN : STR_GD_OFF), false);
+        // NOT CHECKED: the save may or may not have landed. SD CARD: there,
+        // not yet read back.
+        wt_chip(row, tr(s_recover_card ? STR_W_SD_BTN : STR_GD_OFF),
+                false);
     }
     wt_body_para(s_recovscr, tr(s_recover_card ? STR_L_RECOVER_CARD_B
                                                : STR_L_RECOVER_B), SY(190));
@@ -1248,9 +1253,12 @@ static void setup_fail_dismiss_cb(lv_event_t *e) {
   s_setup_mode = false; s_restore_mode = false; s_first_done = false; s_weak_ack = false;
   s_pass_later = false;      // a failed add-later run is over; the next
                              // Settings entry re-arms it
+  void (*home)(void) = s_fail_home && kiss_session_live() ? s_unlocked_cb : NULL;
+  s_fail_home = false;
   wipe_login_secrets();
   s_show = false; s_flash = false;
   if (s_errscr) { lv_obj_delete_async(s_errscr); s_errscr = NULL; }
+  if (home) home();
 }
 
 // Setup couldn't be saved (staged seed failed to commit, or the session didn't
@@ -1283,12 +1291,14 @@ static void setup_fail_screen(const char *why, int rc) {
   // Two setup stops that must not say "nothing was saved": the commit was
   // verified and only the session did not open, or a sealed copy of the
   // words could not be taken back off the card or flash.
-  const bool saved = s_setup_mode && s_fail_saved;
+  // An add-later run saves nothing: its stop is a failed open.
+  const bool setup = s_setup_mode && !s_pass_later;
+  const bool saved = setup && s_fail_saved;
   s_fail_saved = false;
-  const bool left = s_setup_mode && rc == WSEED_ERR_ROLLBACK;
+  const bool left = setup && rc == WSEED_ERR_ROLLBACK;
   lv_obj_t *t = lv_label_create(s_errscr);
   lv_label_set_text(t, saved ? tr(STR_L_FAIL_SAVED_T)
-                     : s_setup_mode ? tr(STR_L_FAIL_SETUP_T)
+                     : setup ? tr(STR_L_FAIL_SETUP_T)
                                     : tr(STR_L_FAIL_OPEN_T));
   lv_obj_set_style_text_color(t, INK_COL, 0);
   lv_obj_set_style_text_font(t, wt_font28(), 0);
@@ -1296,8 +1306,8 @@ static void setup_fail_screen(const char *why, int rc) {
 
   lv_obj_t *s = wt_note(s_errscr, saved ? tr(STR_L_FAIL_SAVED_B)
                                 : left ? tr(STR_L_FAIL_LEFT_B)
-                                : s_setup_mode ? tr(STR_L_FAIL_SETUP_B)
-                                               : tr(STR_L_FAIL_OPEN_B),
+                                : setup ? tr(STR_L_FAIL_SETUP_B)
+                                        : tr(STR_L_FAIL_OPEN_B),
                         SX(40), SY(232), SX(720), SY(58));
   lv_obj_set_style_text_color(s, MUT_COL, 0);
   lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
@@ -1377,15 +1387,18 @@ static void fp_tap_cb(lv_event_t *e) {
   if (orc != 0) {
     // A successful setup commit was verified before this second derivation.
     // If the swap still fails, never publish the candidate fingerprint or
-    // pretend that an unlocked session exists.
-    if (s_setup_mode) kiss_session_close();
+    // pretend that an unlocked session exists. An add-later run keeps the
+    // session it started from: preparing the new one replaced nothing, and
+    // in AMNESIC that session holds the only copy of the seed words.
+    if (s_setup_mode && !s_pass_later) kiss_session_close();
+    s_fail_home = s_pass_later;
     // The typed passphrase dies HERE, not on the failure screen's dismissal:
     // that screen only inherits the login's two-minute secret-idle wipe, so a
     // device set down on it would still sit on plaintext for up to 120 s.
     wipe_login_secrets();
-    // Saved means stored: a verified commit, or the wallet an add-later run
-    // started from. An AMNESIC one is not, and its stop says so.
-    s_fail_saved = s_setup_mode && !in_ram;
+    // Saved means a verified commit of this run; an AMNESIC one is not
+    // stored, and an add-later run commits nothing.
+    s_fail_saved = s_setup_mode && !s_pass_later && !in_ram;
     setup_fail_screen("session open", orc);
     return;
   }

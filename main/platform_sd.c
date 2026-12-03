@@ -546,7 +546,9 @@ static int read_file(const char *name, uint8_t *buf, size_t max, size_t *len,
 #ifndef ESP_PLATFORM
     if (test_fail(PLATFORM_SD_TEST_FAIL_READ)) return -3;
 #endif
-    if (recover) (void)recover_atomic(name);
+    // A recovery that could not put a file back cannot say the file is
+    // missing: read errors only.
+    if (recover && recover_atomic(name) < 0) return -3;
     char p[SD_PATH_MAX];
     if (full_path(p, sizeof p, name) != 0) return -3;
     errno = 0;

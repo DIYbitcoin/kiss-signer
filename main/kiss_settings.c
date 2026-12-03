@@ -456,9 +456,11 @@ static void storage_result_screen(int rc, int target)
         head  = tr(STR_G_STORAGE_FAIL_NEXT);
         if (rc == WSEED_ERR_ROLLBACK)
             body = tr(STR_G_STORAGE_FAIL_LEFT_B);   // a sealed copy stayed
-        else if (rc == WSEED_ERR_SD_MISSING || rc == WSEED_ERR_SD_IO ||
-            rc == WSEED_ERR_SD_CORRUPT)
-            body = tr(STR_G_STORAGE_FAIL_CARD_B);
+        else if (rc == WSEED_ERR_SD_MISSING || rc == WSEED_ERR_SD_CORRUPT ||
+                 (rc == WSEED_ERR_SD_IO &&
+                  (target == WSEED_MODE_SD ||
+                   kiss_seed_mode() == WSEED_MODE_SD)))
+            body = tr(STR_G_STORAGE_FAIL_CARD_B);   // the card was in it
         else if (rc == WSEED_ERR_VERIFY)
             body = tr(STR_G_STORAGE_FAIL_VERIFY_B);
         else
@@ -985,6 +987,8 @@ static void storage_chooser_screen(void)
         int sub = SUB[i];
         if (STORE_MODE[i] == WSEED_MODE_KEEP && !bare)
             sub = STR_I_STORE_FLASH_ENC_SUB;
+        if (STORE_MODE[i] == WSEED_MODE_AMNESIC && kiss_seed_unconfirmed())
+            sub = STR_I_STORE_UNSURE_SUB;   // a card copy may be there
         wt_row_wide(s_scr, WT_WIDE_Y(i), &(wt_wide_t){
             .label = storage_mode_name(STORE_MODE[i]),
             .sub   = tr(sub),
@@ -2308,7 +2312,9 @@ static void tab_backup(void)
     bool ok = kiss_ui_backup_checked();
     int mode = kiss_seed_mode();
     int ssub = mode == WSEED_MODE_SD      ? STR_I_STORE_SD_SUB
-             : mode == WSEED_MODE_AMNESIC ? STR_I_STORE_AMN_SUB
+             : mode == WSEED_MODE_AMNESIC
+               ? (kiss_seed_unconfirmed() ? STR_I_STORE_UNSURE_SUB
+                                          : STR_I_STORE_AMN_SUB)
              : kiss_seed_flash_encrypted() ? STR_I_STORE_FLASH_ENC_SUB
                                            : STR_I_STORE_FLASH_SUB;
     // Amber across the row, not just an amber note. Words in a flash this
