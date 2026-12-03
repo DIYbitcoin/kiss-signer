@@ -112,6 +112,14 @@ int kiss_seed_stage(const char *mnemonic);   // validate + hold in RAM
 int kiss_seed_commit(void);                  // staged RAM + mode -> flash
 void kiss_seed_discard(void);                // drop the staged mnemonic + mode
 
+// kiss_seed_commit forgets the replaced wallet's way in (the word and the
+// YubiKey record). When that forget fails it still answers CLEANUP, since
+// the new wallet is saved, and the forget is owed. Setup calls this once,
+// before it writes the new wallet's word: it retries an owed forget and
+// answers -1 if the old way in is still there, 0 otherwise. It is owed once
+// only, so a later call touches nothing and cannot erase a word written since.
+int kiss_seed_forget_owed(void);
+
 // Copy the stored mnemonic into out. 0 on success, nonzero if none/too small.
 int kiss_seed_load(char *out, size_t out_len);
 

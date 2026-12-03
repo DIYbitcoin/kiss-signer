@@ -547,6 +547,52 @@ int test_seed_layer(void) {
         (void)kiss_duress_forget();
     }
 
+    // ---- a forget that fails at commit is owed, once ----
+    // The new wallet is saved either way, so the commit says CLEANUP. Setup
+    // retries the forget once, before its word step, and never after: a later
+    // retry would erase the word written for the new wallet.
+    {
+        gw_template_t t;
+        memset(&t, 0, sizeof t);
+        t.strokes = 2;
+        t.set = 1;
+        schk("forget owed: nothing owed before any failure",
+             kiss_seed_forget_owed() == 0);
+        schk("forget owed: a word from the old wallet",
+             gw_stored_set(&t) == 0 && gw_stored_any());
+        kiss_seed_stage_mode(WSEED_MODE_KEEP);
+        schk("forget owed: stage new words", kiss_seed_stage(ALT_WORDS) == 0);
+        gw_test_fail_next_set();
+        schk("forget owed: the commit reports the cleanup",
+             kiss_seed_commit() == WSEED_ERR_CLEANUP);
+        schk("forget owed: the old word survived the commit", gw_stored_any());
+        gw_test_fail_next_set();
+        schk("forget owed: a retry that fails says so",
+             kiss_seed_forget_owed() != 0 && gw_stored_any());
+
+        // fails again: owed, then retried and cleared
+        schk("forget owed: stage again", kiss_seed_stage(DEV_WORDS) == 0);
+        gw_test_fail_next_set();
+        schk("forget owed: second commit reports the cleanup",
+             kiss_seed_commit() == WSEED_ERR_CLEANUP && gw_stored_any());
+        schk("forget owed: the retry clears the old word",
+             kiss_seed_forget_owed() == 0 && !gw_stored_any());
+        schk("forget owed: the new word is written",
+             gw_stored_set(&t) == 0 && gw_stored_any());
+        schk("forget owed: a later call leaves the new word alone",
+             kiss_seed_forget_owed() == 0 && gw_stored_any());
+
+        // a commit whose forget succeeds owes nothing
+        schk("forget owed: stage a third time", kiss_seed_stage(ALT_WORDS) == 0);
+        gw_test_fail_next_set();
+        (void)kiss_seed_commit();
+        schk("forget owed: a clean commit clears what was owed",
+             kiss_seed_stage(DEV_WORDS) == 0 && kiss_seed_commit() == 0 &&
+             gw_stored_set(&t) == 0 && kiss_seed_forget_owed() == 0 &&
+             gw_stored_any());
+        (void)kiss_duress_forget();
+    }
+
     // ---- a temporary wallet leaves the stored one exactly as it was ----
     // A seed card's words are loaded for one session. Opening, using, refusing
     // writes and locking must all end with the stored wallet, its mode and its

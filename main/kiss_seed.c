@@ -1066,6 +1066,8 @@ static bool s_has_pending;
 // The staged words are on the card under its file name, the previous file is
 // kept beside them, and no read has proved them yet (WSEED_ERR_UNVERIFIED).
 static bool s_sd_unverified;
+// The last commit of new words could not forget the replaced way in.
+static bool s_forget_owed;
 static char s_active_ram[WSEED_MAX_MNEMONIC];
 static bool s_has_active_ram;
 
@@ -1364,15 +1366,27 @@ static int commit_words(void)
 // failure is reported as a cleanup: the new wallet is committed either way.
 //
 // UNVERIFIED counts as a commit here: the card may already hold the new words.
+// A forget that fails is owed (kiss_seed_forget_owed); each commit of new
+// words sets that afresh, so a stale one from an earlier setup never stays.
 int kiss_seed_commit(void)
 {
     const bool new_words = s_has_pending && !s_has_temp;
     int rc = commit_words();
     if (new_words && (rc == WSEED_OK || rc == WSEED_ERR_CLEANUP ||
-                      rc == WSEED_ERR_UNVERIFIED) &&
-        kiss_duress_forget() != 0 && rc == WSEED_OK)
-        rc = WSEED_ERR_CLEANUP;
+                      rc == WSEED_ERR_UNVERIFIED)) {
+        s_forget_owed = kiss_duress_forget() != 0;
+        if (s_forget_owed && rc == WSEED_OK)
+            rc = WSEED_ERR_CLEANUP;
+    }
     return rc;
+}
+
+int kiss_seed_forget_owed(void)
+{
+    if (!s_forget_owed)
+        return 0;
+    s_forget_owed = false;          // once: a later call must not erase a word
+    return kiss_duress_forget() == 0 ? 0 : -1;
 }
 
 // Backing out of setup, at any step, for any reason. Nothing was written yet,

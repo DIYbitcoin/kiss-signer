@@ -46,6 +46,7 @@
 static lv_obj_t *s_login;                  // full-screen passphrase entry
 static lv_obj_t *s_fpscr;                  // full-screen fingerprint reveal
 static lv_obj_t *s_errscr;                 // setup-failed STOP (never enters home)
+static lv_obj_t *s_wayinscr;               // saved, the old way in not cleared
 static lv_obj_t *s_entry;                  // the masked entry label
 static lv_obj_t *s_count;                  // "N characters" (catches hidden typos)
 static lv_obj_t *s_showbtn_lbl;
@@ -189,7 +190,8 @@ static void meter_refresh(void) {
 static lv_obj_t *s_pp_intro;   // setup passphrase-intro screen (owns touch too)
 
 bool kiss_ui_active(void) {
-  return s_login != NULL || s_fpscr != NULL || s_errscr != NULL || s_pp_intro != NULL;
+  return s_login != NULL || s_fpscr != NULL || s_errscr != NULL || s_pp_intro != NULL ||
+         s_wayinscr != NULL;
 }
 
 // The login row's secret deadline, suppressed while the RECOVER screen holds
@@ -737,6 +739,7 @@ static void wipe_login_secrets(void) {
 }
 
 static void wipe_and_close(void) {
+  if (s_wayinscr) { lv_obj_delete_async(s_wayinscr); s_wayinscr = NULL; }
   if (s_cancel_ovl) { lv_obj_delete_async(s_cancel_ovl); s_cancel_ovl = NULL; }
   if (s_weak_ovl) { lv_obj_delete_async(s_weak_ovl); s_weak_ovl = NULL; }
   if (s_warnscr) { lv_obj_delete_async(s_warnscr); s_warnscr = NULL; }
@@ -1524,8 +1527,50 @@ static void duress_done_cb(void) {
   if (cb) cb();
 }
 
+static void setup_warn_finish(void);
+
+// The commit saved the new wallet but could not forget the one it replaced:
+// its word, or the YubiKey asked for with it, may still be stored. Shown once,
+// on top of the warning, while the login still owns the touch; OK goes on to
+// the rest of setup, the word step included, which writes the new word over
+// the old one. s_wayinscr is declared at the top, with the other screens.
+
+static void wayin_left_ok_cb(lv_event_t *e) {
+  (void)e;
+  if (!s_wayinscr) return;
+  lv_obj_delete_async(s_wayinscr);
+  s_wayinscr = NULL;
+  setup_warn_finish();
+}
+
+static void wayin_left_screen(void) {
+  s_wayinscr = wt_screen(lv_screen_active(), tr(STR_L_WAYIN_LEFT_T), NULL);
+  wt_chrome_head(s_wayinscr);
+  wt_body_para_to(s_wayinscr, tr(STR_L_WAYIN_LEFT_B), SY(110), SY(292));
+  // Where the cure is, framed the way the way-in notice frames its row.
+  char where[96];
+  snprintf(where, sizeof where, "%s / %s / %s", tr(STR_G_T),
+           tr(STR_I_SEC_NO_UNDO), tr(STR_I_ERASE_BTN));
+  wt_value_card(s_wayinscr, tr(STR_L_WAYIN_LEFT_C), where, SX(48), SY(298),
+                SX(704), false);
+  wt_arrow_action(s_wayinscr, tr(STR_C_OK), true, false, SX(552), WT_ACTION_Y,
+                  SX(200), true, wayin_left_ok_cb, NULL);
+}
+
 static void setup_warn_ok_cb(lv_event_t *e) {
   (void)e;
+  if (s_wayinscr) return;
+  // The owed forget runs here, before the word step and never after it: a
+  // retry later would erase the word written for the new wallet. Only a run
+  // that committed new words can owe one; an add-later run committed nothing.
+  if (!s_pass_later && kiss_seed_forget_owed() != 0) {
+    wayin_left_screen();
+    return;
+  }
+  setup_warn_finish();
+}
+
+static void setup_warn_finish(void) {
   void (*cb)(void) = s_unlocked_cb;
   const bool nopass_setup = kiss_session_decoy();   // see setup_warn_screen
   const bool restored_setup = s_restore_mode;       // wipe_and_close clears it
@@ -3414,6 +3459,11 @@ void kiss_ui_test_recover_close(void)
     s_words_from_recov = false;
     s_recover_card = false;
     recover_close();
+}
+void kiss_ui_test_wayin_left_screen(void) { wayin_left_screen(); }
+void kiss_ui_test_wayin_left_close(void)
+{
+    if (s_wayinscr) { lv_obj_delete_async(s_wayinscr); s_wayinscr = NULL; }
 }
 bool kiss_ui_test_rendered_secret_empty(void)
 {

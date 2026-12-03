@@ -251,6 +251,9 @@ int kiss_seed_commit(void) {
   return 0;
 }
 void kiss_seed_discard(void) { s_sim_has_pending = 0; s_sim_pending_mode = -1; }
+// This stub never fails a forget, so nothing is ever owed; the walk opens the
+// screen for an owed one directly.
+int kiss_seed_forget_owed(void) { return 0; }
 static const char *SIM_WORDS[] = {
   "gravity", "machine", "north", "sort", "system", "female", "filter",
   "attitude", "volume", "fold", "club", "stay", "feature", "office",
@@ -8939,6 +8942,15 @@ int main(void) {
   save("/tmp/sim_ui_recover_card.ppm");             // on the card, not checked
   must_show("recover/card", tr(STR_L_RECOVER_CARD_T));
   kiss_ui_test_recover_close();
+  pump(40);
+
+  // A commit that saved the wallet and could not forget the replaced way in.
+  // Needs a failed flash erase twice over, so the walk opens it directly.
+  kiss_ui_test_wayin_left_screen();
+  pump(40);
+  save("/tmp/sim_ui_wayin_left.ppm");               // old way in not cleared
+  must_show("wayin_left", tr(STR_L_WAYIN_LEFT_T));
+  kiss_ui_test_wayin_left_close();
   pump(40);
 
   // The other half of the same question, and the half that was still lying.
