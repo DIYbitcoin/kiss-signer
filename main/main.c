@@ -317,6 +317,7 @@ static bool s_decoy_after_drop;    // SD retry: open the decoy once that drop la
 static bool s_finished;            // the drawing was ended by a tap after it
 static int s_word_n;               // ...and the points before that tap, the word
 static bool s_cut;                 // cover_drop_oldest dropped strokes of this drawing
+static bool s_over;                // a sample of this drawing found the buffer full
 static bool s_open_pending;        // home is up, its keys are still landing
 #ifdef SIMULATOR
 #define SIM_PREP_TICKS 26          // ~440ms at TICK_MS: what the device takes
@@ -2189,10 +2190,11 @@ int g_last_unlock_kind = -2;
 static bool word_at_end(void) {
   gw_template_t stored, t;
   bool ok = false;
-  // A full buffer has dropped the rest of the drawing, the tap's own ink
-  // included, so only a prefix of it could be judged: never the word, as the
-  // word screen refuses one too.
-  if (s_finished && !s_cut && s_gn < GEST_MAX &&
+  // A sample that found the buffer full was dropped, the tap's own ink
+  // included, so only a prefix of the drawing could be judged: never the
+  // word, as the word screen refuses one too. A drawing that fits exactly
+  // has lost nothing.
+  if (s_finished && !s_cut && !s_over &&
       gw_stored_get(&stored) && stored.strokes >= 1 && s_strokes == stored.strokes + 1) {
     int n = 0;
     for (int i = 0; i < s_word_n; i++) {
@@ -3091,7 +3093,7 @@ static void game_tick(lv_timer_t *t) {
           // than guessed at; only the oldest strokes go, once there are more
           // than any way in needs (cover_drop_oldest).
           if (s_gn > 0) cover_drop_oldest();
-          else s_cut = false;                // a fresh drawing starts whole
+          else s_cut = s_over = false;       // a fresh drawing starts whole
           s_stroke_n0 = s_gn; s_strokes++;
           s_finished = false;                // any touch after the tap undoes it
         }
@@ -3103,12 +3105,15 @@ static void game_tick(lv_timer_t *t) {
         // The 10px is the wide canvas's; a smaller board keeps the same ink
         // fraction, or its letters lose the samples the recogniser counts.
         // The word screen samples with the same step (GW_STEP_X/Y).
-        if (s_gn < GEST_MAX &&
-            (s_gn == s_stroke_n0 ||
-             LV_ABS(tx - s_gpt[s_gn - 1].x) >= GW_STEP_X ||
-             LV_ABS(ty - s_gpt[s_gn - 1].y) >= GW_STEP_Y)) {
-          s_gpt[s_gn].x = tx; s_gpt[s_gn].y = ty;
-          s_gid[s_gn] = (uint8_t)s_strokes; s_gn++;
+        if (s_gn == s_stroke_n0 ||
+            LV_ABS(tx - s_gpt[s_gn - 1].x) >= GW_STEP_X ||
+            LV_ABS(ty - s_gpt[s_gn - 1].y) >= GW_STEP_Y) {
+          if (s_gn < GEST_MAX) {
+            s_gpt[s_gn].x = tx; s_gpt[s_gn].y = ty;
+            s_gid[s_gn] = (uint8_t)s_strokes; s_gn++;
+          } else {
+            s_over = true;                   // dropped: the word cannot be judged
+          }
         }
       }
       s_gest_idle = 0; s_idle_ms = 0;
