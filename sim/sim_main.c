@@ -6311,6 +6311,27 @@ int main(void) {
   tap_str(STR_C_OK, 3, 8);     // OK -> Settings, still FLASH
   must_show("storage unchanged", tr(STR_W_KEEP_BTN));
 
+  // MOVE NOT CONFIRMED: written and not read back, or an erase that began
+  // and did not finish. The words are held for the session; neither
+  // "moved" nor "nothing moved" is true.
+  s_sim_move_rc = WSEED_ERR_RECOVER;
+  def_go(2, 1);
+  set_row(1);                                        // SD CARD
+  slide_fire(STR_G_STORAGE_HOLD_MOVE);
+  save("/tmp/sim_storage_fail_unsure.ppm");
+  must_show("storage unsure", tr(STR_G_STORAGE_UNSURE_T));
+  tap_str(STR_C_OK, 3, 8);     // OK -> Settings, still FLASH
+
+  // STORAGE NOT CHANGED with a sealed copy the rollback could not remove.
+  s_sim_move_rc = WSEED_ERR_ROLLBACK;
+  def_go(2, 1);
+  set_row(1);                                        // SD CARD
+  slide_fire(STR_G_STORAGE_HOLD_MOVE);
+  save("/tmp/sim_storage_fail_left.ppm");
+  must_show("storage left", tr(STR_G_STORAGE_FAIL_T));
+  tap_str(STR_C_OK, 3, 8);     // OK -> Settings, still FLASH
+  must_show("storage still unchanged", tr(STR_W_KEEP_BTN));
+
   // STORAGE CHANGED WITH WARNING: the card is verified and published, and the
   // old copy could not be removed. Two copies, never zero -- which is why this
   // is amber and not the red above, and why it must never say "not changed".
@@ -8960,6 +8981,22 @@ int main(void) {
   save("/tmp/sim_ui_wayin_left.ppm");               // old way in not cleared
   must_show("wayin_left", tr(STR_L_WAYIN_LEFT_T));
   kiss_ui_test_wayin_left_close();
+  pump(40);
+
+  // The setup stop's two variants that must not say nothing was saved: the
+  // save was verified and the session did not open, and a sealed copy the
+  // rollback could not remove. Both need storage faults, so opened directly.
+  kiss_ui_test_setup_fail_screen(true);
+  pump(40);
+  save("/tmp/sim_ui_fail_saved.ppm");               // saved, not opened
+  must_show("fail/saved", tr(STR_L_FAIL_SAVED_T));
+  kiss_ui_test_setup_fail_close();
+  pump(40);
+  kiss_ui_test_setup_fail_screen(false);
+  pump(40);
+  save("/tmp/sim_ui_fail_left.ppm");                // a sealed copy left
+  must_show("fail/left", tr(STR_L_FAIL_SETUP_T));
+  kiss_ui_test_setup_fail_close();
   pump(40);
 
   // The other half of the same question, and the half that was still lying.

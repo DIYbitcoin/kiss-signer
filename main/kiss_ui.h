@@ -183,6 +183,9 @@ void kiss_ui_test_recover_card_screen(void);   // the SD readback variant
 void kiss_ui_test_recover_close(void);
 void kiss_ui_test_wayin_left_screen(void);     // saved, old way in not cleared
 void kiss_ui_test_wayin_left_close(void);
+// The setup stop's two variants that must not say nothing was saved.
+void kiss_ui_test_setup_fail_screen(bool saved);
+void kiss_ui_test_setup_fail_close(void);
 // True only when the hidden login's LVGL-owned entry/callout copies are empty.
 // The recovery walk uses this after the 900 ms mask timer would have fired.
 bool kiss_ui_test_rendered_secret_empty(void);

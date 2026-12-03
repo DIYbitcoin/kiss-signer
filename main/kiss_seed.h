@@ -236,9 +236,13 @@ int kiss_seed_diff_word(const char *typed, const char *stored);
 // storage_write_keep: both writes went through, then a step after them
 // reported an error, the way an NVS commit can on device.
 #define WSEED_TEST_FAIL_KEEP_LATE   (1u << 5)
+// storage_erase failing before it erases anything.
+#define WSEED_TEST_FAIL_ERASE_EARLY (1u << 6)
 void kiss_seed_test_fail_next(unsigned flags);
 // The same faults, each firing on its first two chances.
 void kiss_seed_test_fail_twice(unsigned flags);
+// Let the next n armed checks pass before the faults fire.
+void kiss_seed_test_fail_skip(int n);
 // What a power cut takes: everything this layer holds in RAM (the staging,
 // the RAM wallet, the flags), as if the device had just booted.
 void kiss_seed_test_reboot(void);

@@ -107,6 +107,9 @@ int  platform_sd_info(platform_sd_info_t *out);
 // until the replacement is durable. delete also removes interrupted-write
 // sidecars. Both require an already mounted/present card.
 #define PLATFORM_SD_ATOMIC_CLEANUP 1   // target committed; stale sidecar remains
+// Failed, but the new file and the previous one were both left aside, so the
+// next read's recovery promotes the new one: treat it as possibly written.
+#define PLATFORM_SD_ATOMIC_UNSURE (-4)
 int  platform_sd_write_atomic(const char *name, const uint8_t *buf, size_t len);
 // The same, except the previous file stays beside the new one as name.bak,
 // for a caller that keeps it until its own read of the new file succeeds:
@@ -128,6 +131,7 @@ int  platform_sd_delete(const char *name);       // absent file is success
 #define PLATFORM_SD_TEST_FAIL_RENAME  (1u << 2)
 #define PLATFORM_SD_TEST_FAIL_DELETE  (1u << 3)
 #define PLATFORM_SD_TEST_FAIL_BAK_DELETE (1u << 4)
+#define PLATFORM_SD_TEST_FAIL_PROMOTE (1u << 5)
 void platform_sd_test_set_present(int present);
 void platform_sd_test_fail_next(unsigned flags);
 // Let n matching operations pass before the armed flag fires, so a fault can

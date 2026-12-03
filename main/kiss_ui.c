@@ -1258,8 +1258,6 @@ static void setup_fail_dismiss_cb(lv_event_t *e) {
 static void setup_fail_screen(const char *why, int rc) {
 #ifndef SIMULATOR
   ESP_LOGE("kiss", "%s: %s failed (rc %d)", s_setup_mode ? "setup" : "login", why, rc);
-#else
-  (void)why; (void)rc;
 #endif
   login_teardown();
   // A login that stops here is over: seed words read off a SeedKeeper card
@@ -1279,14 +1277,22 @@ static void setup_fail_screen(const char *why, int rc) {
   lv_obj_set_style_text_font(icon, &lv_font_montserrat_48, 0);
   lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, SY(120));
 
+  // Two setup stops that must not say "nothing was saved": the commit was
+  // verified and only the session did not open, or a sealed copy of the
+  // words could not be taken back off the card or flash.
+  const bool saved = s_setup_mode && strcmp(why, "session open") == 0;
+  const bool left = s_setup_mode && rc == WSEED_ERR_ROLLBACK;
   lv_obj_t *t = lv_label_create(s_errscr);
-  lv_label_set_text(t, s_setup_mode ? tr(STR_L_FAIL_SETUP_T)
+  lv_label_set_text(t, saved ? tr(STR_L_FAIL_SAVED_T)
+                     : s_setup_mode ? tr(STR_L_FAIL_SETUP_T)
                                     : tr(STR_L_FAIL_OPEN_T));
   lv_obj_set_style_text_color(t, INK_COL, 0);
   lv_obj_set_style_text_font(t, wt_font28(), 0);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, SY(190));
 
-  lv_obj_t *s = wt_note(s_errscr, s_setup_mode ? tr(STR_L_FAIL_SETUP_B)
+  lv_obj_t *s = wt_note(s_errscr, saved ? tr(STR_L_FAIL_SAVED_B)
+                                : left ? tr(STR_L_FAIL_LEFT_B)
+                                : s_setup_mode ? tr(STR_L_FAIL_SETUP_B)
                                                : tr(STR_L_FAIL_OPEN_B),
                         SX(40), SY(232), SX(720), SY(58));
   lv_obj_set_style_text_color(s, MUT_COL, 0);
@@ -3477,6 +3483,13 @@ void kiss_ui_test_recover_close(void)
     recover_close();
 }
 void kiss_ui_test_wayin_left_screen(void) { wayin_left_screen(); }
+void kiss_ui_test_setup_fail_screen(bool saved)
+{
+    s_setup_mode = true;
+    setup_fail_screen(saved ? "session open" : "seed commit",
+                      saved ? -1 : WSEED_ERR_ROLLBACK);
+}
+void kiss_ui_test_setup_fail_close(void) { setup_fail_dismiss_cb(NULL); }
 void kiss_ui_test_wayin_left_close(void)
 {
     if (s_wayinscr) { lv_obj_delete_async(s_wayinscr); s_wayinscr = NULL; }

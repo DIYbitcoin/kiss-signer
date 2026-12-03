@@ -48,7 +48,14 @@ KISS_SIM_PATH_FN(owed_file_path, "kiss_seed_owed.txt")
 #define OWED_FILE owed_file_path()
 static unsigned s_seed_test_fail;
 static unsigned s_seed_test_fail_again;
-void kiss_seed_test_fail_next(unsigned flags) { s_seed_test_fail = flags; }
+static int s_seed_test_skip;
+void kiss_seed_test_fail_next(unsigned flags)
+{
+    s_seed_test_fail = flags;
+    s_seed_test_fail_again = 0;
+    s_seed_test_skip = 0;
+}
+void kiss_seed_test_fail_skip(int n) { s_seed_test_skip = n; }
 void kiss_seed_test_fail_twice(unsigned flags)
 {
     s_seed_test_fail = flags;
@@ -57,6 +64,7 @@ void kiss_seed_test_fail_twice(unsigned flags)
 static int seed_test_fail(unsigned flag)
 {
     if (!(s_seed_test_fail & flag)) return 0;
+    if (s_seed_test_skip > 0) { s_seed_test_skip--; return 0; }
     if (s_seed_test_fail_again & flag)
         s_seed_test_fail_again &= ~flag;
     else
@@ -177,6 +185,22 @@ static int storage_read_keep(char *out, size_t out_len)
 static int storage_mode_read_checked(int *out_mode);
 static int storage_mode_read(void);
 static int storage_mode_write(int mode);
+static int storage_read_sd(char *out, size_t out_len);
+
+// From SD, a KEEP candidate that did not publish comes off flash only while
+// the card wallet still stands: the mode reads SD and the card file opens.
+// The mode alone proves nothing about the card, and without the card the
+// candidate may be the only copy of the words.
+static bool sd_wallet_stands(void)
+{
+    int m = -1;
+    if (storage_mode_read_checked(&m) != 0 || m != WSEED_MODE_SD)
+        return false;
+    char cur[WSEED_MAX_MNEMONIC];
+    const bool ok = storage_read_sd(cur, sizeof cur) == WSEED_OK;
+    wally_bzero(cur, sizeof cur);
+    return ok;
+}
 
 static int keep_seal(const char *words, uint8_t *blob, size_t *blen)
 {
@@ -207,8 +231,9 @@ static int storage_write_keep(const char *words)
         return WSEED_ERR_SD_IO;
     }
     int rc;
-    // NVS writes each key as it is set, so a failure reported after "wblob"
-    // went in may have left the new words as the wallet. Those failures are
+    // NVS writes each key as it is set, and even a failed set can come after
+    // the new value landed (ESP_ERR_NVS_REMOVE_FAILED writes it, then fails
+    // to remove the old one). So once "wblob" has been tried, a failure is
     // judged by reading back below, never reported as "nothing was saved".
     bool maybe_landed = false;
     if (old_mode == WSEED_MODE_SD) {
@@ -224,12 +249,13 @@ static int storage_write_keep(const char *words)
         }
         if (rc == WSEED_OK &&
             (nvs_set_u8(h, "smode", WSEED_MODE_KEEP) != ESP_OK ||
-             nvs_commit(h) != ESP_OK)) {
-            // Which mode stands decides what the new blob is. Still SD: only
-            // a candidate, so it comes off. KEEP, or no answer: it may be the
-            // wallet, and the card may be gone after it, so it stays.
-            int m = -1;
-            if (storage_mode_read_checked(&m) == 0 && m == WSEED_MODE_SD) {
+             nvs_commit(h) != ESP_OK))
+            rc = WSEED_ERR_SD_IO;
+        if (rc != WSEED_OK) {
+            // The blob may be in flash whichever step failed. It is only a
+            // candidate while the card wallet stands, and comes off then;
+            // otherwise it may be the wallet, or the only copy, and stays.
+            if (sd_wallet_stands()) {
                 esp_err_t er = nvs_erase_key(h, "wblob");
                 rc = (er == ESP_OK || er == ESP_ERR_NVS_NOT_FOUND) &&
                      nvs_commit(h) == ESP_OK
@@ -240,12 +266,10 @@ static int storage_write_keep(const char *words)
             }
         }
     } else {
-        const bool blob_set =
-            nvs_set_blob(h, "wblob", blob, blen) == ESP_OK;
-        rc = blob_set &&
+        rc = nvs_set_blob(h, "wblob", blob, blen) == ESP_OK &&
              nvs_set_u8(h, "smode", WSEED_MODE_KEEP) == ESP_OK &&
              nvs_commit(h) == ESP_OK ? WSEED_OK : WSEED_ERR_SD_IO;
-        maybe_landed = blob_set && rc != WSEED_OK;
+        maybe_landed = rc != WSEED_OK;
     }
     nvs_close(h);
 #else
@@ -272,17 +296,24 @@ static int storage_write_keep(const char *words)
         if (rename(SEED_TMP, SEED_FILE) != 0)
             return WSEED_ERR_SD_IO;
         if (storage_mode_write(WSEED_MODE_KEEP) != 0) {
-            if (seed_test_fail(WSEED_TEST_FAIL_SEED_REMOVE) ||
-                (remove(SEED_FILE) != 0 && errno != ENOENT)) {
-                // The rollback could not remove the verified KEEP copy. Retry
-                // the publish now that one-shot faults are consumed. CLEANUP
-                // always means the destination is active, regardless of path.
-                if (storage_mode_write(WSEED_MODE_KEEP) == 0)
-                    return WSEED_ERR_CLEANUP;
-                if (remove(SEED_FILE) != 0 && errno != ENOENT)
-                    return WSEED_ERR_ROLLBACK;
+            if (!sd_wallet_stands()) {
+                // As on device: without the card wallet the new file may be
+                // the only copy, so it stays and the readback below judges it.
+                rc = WSEED_ERR_SD_IO;
+                maybe_landed = true;
+            } else {
+                if (seed_test_fail(WSEED_TEST_FAIL_SEED_REMOVE) ||
+                    (remove(SEED_FILE) != 0 && errno != ENOENT)) {
+                    // The rollback could not remove the verified KEEP copy.
+                    // Retry the publish now that one-shot faults are consumed.
+                    // CLEANUP always means the destination is active.
+                    if (storage_mode_write(WSEED_MODE_KEEP) == 0)
+                        return WSEED_ERR_CLEANUP;
+                    if (remove(SEED_FILE) != 0 && errno != ENOENT)
+                        return WSEED_ERR_ROLLBACK;
+                }
+                return WSEED_ERR_SD_IO;         // rolled back; SD still active
             }
-            return WSEED_ERR_SD_IO;             // rolled back; SD still active
         }
     } else {
         // AMNESIC/setup: mode first, then promote. If promotion fails, restore
@@ -363,6 +394,11 @@ static int storage_erase(int mode_after)
 {
     if (mode_after != WSEED_MODE_KEEP && mode_after != WSEED_MODE_AMNESIC)
         return -1;
+#ifndef ESP_PLATFORM
+    // The device's early failure (NVS will not deinit): nothing erased.
+    if (seed_test_fail(WSEED_TEST_FAIL_ERASE_EARLY))
+        return -1;
+#endif
 #ifdef ESP_PLATFORM
     nvs_handle_t h;
     uint8_t keep[N_KEEP];
@@ -399,7 +435,7 @@ static int storage_erase(int mode_after)
         return ERASE_BEGUN;
 
     if (nvs_open("kiss", NVS_READWRITE, &h) != ESP_OK)
-        return -1;                         // blank partition, which is safe
+        return ERASE_BEGUN;                // erased: the wallet is gone
     int rc = 0;
     for (size_t i = 0; i < N_KEEP; i++)
         if (have[i] && nvs_set_u8(h, KEEP_KEYS[i], keep[i]) != ESP_OK)
@@ -986,7 +1022,12 @@ static int storage_read_sd(char *out, size_t out_len)
 static int storage_verify_sd(const char *words, bool *sidecar_cleanup)
 {
     char verify[WSEED_MAX_MNEMONIC];
-    int vr = storage_read_sd_at(verify, sizeof verify, true, NULL);
+    // As it is first; with no card file at all, the usual recovery, which
+    // finishes a promotion a failed write left half done.
+    bool missing = false;
+    int vr = storage_read_sd_at(verify, sizeof verify, true, &missing);
+    if (vr != WSEED_OK && missing)
+        vr = storage_read_sd_at(verify, sizeof verify, false, NULL);
     int rc = vr != WSEED_OK ? vr
            : strcmp(verify, words) == 0 ? WSEED_OK : WSEED_ERR_VERIFY;
     wally_bzero(verify, sizeof verify);
@@ -1016,6 +1057,8 @@ static int storage_write_sd(const char *words, bool *sidecar_cleanup,
     int wr = keep_bak
            ? platform_sd_write_atomic_keep(SDSEED_FILENAME, blob, blob_len)
            : platform_sd_write_atomic(SDSEED_FILENAME, blob, blob_len);
+    if (wr == PLATFORM_SD_ATOMIC_UNSURE && published)
+        *published = true;          // recovery may promote it later
     if (wr < 0) goto out;
     if (published) *published = true;
     if (sidecar_cleanup && wr == PLATFORM_SD_ATOMIC_CLEANUP)
@@ -1160,6 +1203,8 @@ static bool s_has_active_ram;
 // copy may be gone whatever the mode reads, so the RAM copy is the wallet
 // until the session ends.
 static bool s_ram_is_wallet;
+static int effective_mode(void);
+static void clear_active_ram(void);
 
 // Staged storage mode, or -1 for "no choice pending". The setup wizard asks
 // KEEP vs NOTHING SAVED on its FIRST screen, before a single word of the new
@@ -1192,7 +1237,7 @@ int kiss_seed_mode(void)
 {
     if (s_has_temp)
         return WSEED_MODE_AMNESIC;
-    return s_pending_mode >= 0 ? s_pending_mode : storage_mode_read();
+    return s_pending_mode >= 0 ? s_pending_mode : effective_mode();
 }
 
 int kiss_seed_open_temp(const char *mnemonic)
@@ -1237,14 +1282,17 @@ int kiss_seed_set_mode(int mode)
         return kiss_seed_move_to(WSEED_MODE_KEEP);
     // Turning amnesic ON has to take the stored seed with it, otherwise the
     // screen would claim "nothing saved" while flash still held the words.
+    // A failure may come after the erase began: the stored wallet may be
+    // gone then too, which is what turning amnesic on asks for.
     int rc = mode == WSEED_MODE_AMNESIC
            ? storage_erase(WSEED_MODE_AMNESIC)
            : storage_mode_write(WSEED_MODE_KEEP);
+    if (rc != 0)
+        rc = WSEED_ERR_SD_IO;
     if (rc == 0) {
         s_pending_mode = -1;           // only publish a verified mode change
         if (mode == WSEED_MODE_AMNESIC) {
-            wally_bzero(s_active_ram, sizeof s_active_ram);
-            s_has_active_ram = false;
+            clear_active_ram();
             kiss_usage_wipe();
             kiss_payee_wipe();
             kiss_backup_forget();    // amnesic keeps no metadata either
@@ -1293,6 +1341,27 @@ static void clear_active_ram(void)
     s_ram_is_wallet = false;
 }
 
+// The mode the wallet of this session actually lives in: the stored mode,
+// unless a storage step that may have destroyed the stored copy left the RAM
+// copy as the wallet (s_ram_is_wallet). Everything that decides where the
+// wallet is, or where it moves from, asks this and not the stored mode.
+static int effective_mode(void)
+{
+    if (s_ram_is_wallet && s_has_active_ram)
+        return WSEED_MODE_AMNESIC;
+    return storage_mode_read();
+}
+
+// Hold the words as this session's wallet in RAM, after a storage step that
+// may have landed or may have destroyed the stored copy.
+static void hold_in_ram(const char *words)
+{
+    if (words != s_active_ram)
+        snprintf(s_active_ram, sizeof s_active_ram, "%s", words);
+    s_has_active_ram = true;
+    s_ram_is_wallet = true;
+}
+
 static int commit_words(void)
 {
     if (s_has_temp)
@@ -1300,7 +1369,7 @@ static int commit_words(void)
     // Legacy AMNESIC load code stages+commits; the load is already the active
     // RAM wallet and committing it is intentionally a no-op.
     if (!s_has_pending)
-        return storage_mode_read() == WSEED_MODE_AMNESIC && s_has_active_ram
+        return effective_mode() == WSEED_MODE_AMNESIC && s_has_active_ram
              ? WSEED_OK : WSEED_ERR_NO_SEED;
     // An SD to SD file waiting for its read is checked before anything else,
     // the mode included: whatever the mode reads now, the file is in place,
@@ -1313,7 +1382,7 @@ static int commit_words(void)
         return sidecar_cleanup ? WSEED_ERR_CLEANUP : WSEED_OK;
     }
     int mode = kiss_seed_mode();
-    int prior_mode = storage_mode_read();
+    int prior_mode = effective_mode();
     if (prior_mode == WSEED_MODE_INVALID)
         return WSEED_ERR_VERIFY;
     if (mode == WSEED_MODE_AMNESIC) {
@@ -1332,6 +1401,7 @@ static int commit_words(void)
         kiss_payee_forget_session();
         snprintf(s_active_ram, sizeof s_active_ram, "%s", s_pending);
         s_has_active_ram = true;
+        s_ram_is_wallet = false;       // the stored mode says AMNESIC now
         clear_staged();
         // Either deleting the card or destroying its key invalidates an old SD
         // wallet. Only report cleanup if both halves might still survive.
@@ -1623,9 +1693,7 @@ int kiss_seed_exists(void)
 {
     if (s_has_temp || s_has_pending)
         return 1;
-    if (s_ram_is_wallet && s_has_active_ram)
-        return 1;
-    int mode = storage_mode_read();
+    int mode = effective_mode();
     // A configured SD wallet still exists when its card is in the user's
     // pocket. Returning false here would send boot into first-time setup and
     // make "missing second factor" look like "no wallet".
@@ -1681,9 +1749,7 @@ int kiss_seed_load(char *out, size_t out_len)
         memcpy(out, s_pending, n + 1);
         return WSEED_OK;
     }
-    int mode = storage_mode_read();
-    if (s_ram_is_wallet && s_has_active_ram)
-        mode = WSEED_MODE_AMNESIC;
+    int mode = effective_mode();
     if (mode == WSEED_MODE_AMNESIC) {
         if (!s_has_active_ram)
             return WSEED_ERR_NO_SEED;
@@ -1741,8 +1807,7 @@ void kiss_seed_forget(void)
     // During Replace Wallet, closing a failed candidate session must not erase
     // the pre-existing AMNESIC wallet. The candidate is discarded separately.
     // A RAM copy kept as the wallet after an unfinished erase ends here too.
-    if ((storage_mode_read() == WSEED_MODE_AMNESIC || s_ram_is_wallet) &&
-        !s_has_pending)
+    if (effective_mode() == WSEED_MODE_AMNESIC && !s_has_pending)
         clear_active_ram();
     kiss_usage_forget_session();
     kiss_payee_forget_session();
@@ -1757,8 +1822,9 @@ int kiss_seed_move_to(int mode)
     if (s_has_pending || s_has_temp)
         return WSEED_ERR_INVALID;       // setup owns the staged candidate, or the
                                         // loaded wallet is not the stored one
-    int source = storage_mode_read();
-    if (source == mode)
+    int source = effective_mode();
+    // An erase into AMNESIC that never finished is run again on request.
+    if (source == mode && !(mode == WSEED_MODE_AMNESIC && s_ram_is_wallet))
         return WSEED_OK;
     if (source != WSEED_MODE_KEEP && source != WSEED_MODE_AMNESIC &&
         source != WSEED_MODE_SD)
@@ -1780,6 +1846,15 @@ int kiss_seed_move_to(int mode)
         // Destination NVS writes words+KEEP in one commit. Only after a
         // byte-for-byte readback may the SD source and its device key go.
         rc = storage_write_keep(words);
+        if (rc == WSEED_ERR_VERIFY) {
+            // Written, and not read back: KEEP may hold the words now, and
+            // from SD the card is still there, from AMNESIC the RAM copy. The
+            // words stay loaded as this session's wallet; the source is left
+            // as it is, and the move can be tried again.
+            hold_in_ram(words);
+            rc = WSEED_ERR_RECOVER;
+            goto out;
+        }
         if (rc != WSEED_OK) {
             // CLEANUP can mean KEEP committed despite a reported metadata
             // failure. Inspect and verify before deciding which source owns it.
@@ -1794,7 +1869,11 @@ int kiss_seed_move_to(int mode)
         rc = storage_read_keep(verify, sizeof verify) == KEEP_OK &&
              strcmp(verify, words) == 0 ? WSEED_OK : WSEED_ERR_VERIFY;
         wally_bzero(verify, sizeof verify);
-        if (rc != WSEED_OK) goto out;
+        if (rc != WSEED_OK) {
+            hold_in_ram(words);         // as above: written, not confirmed
+            rc = WSEED_ERR_RECOVER;
+            goto out;
+        }
 
         if (source == WSEED_MODE_SD) {
             int cleanup = storage_delete_sd();
@@ -1826,18 +1905,18 @@ int kiss_seed_move_to(int mode)
             goto out;
         }
         rc = storage_publish_sd();
-        // The mode cannot be confirmed and the internal copy may be gone, so
-        // the card may be the only copy: it stays. Reported as CLEANUP, the
-        // result that keeps the card and says the move may have left the old
-        // copy behind. An AMNESIC source keeps its RAM copy as well, since
-        // the mode may still say AMNESIC.
-        const bool unsure = rc == WSEED_ERR_RECOVER;
-        if (unsure)
-            rc = WSEED_ERR_CLEANUP;
+        if (rc == WSEED_ERR_RECOVER) {
+            // The mode cannot be confirmed and the internal copy may be gone,
+            // so the card may be the only copy: it stays, and the words stay
+            // loaded as this session's wallet until the move is confirmed.
+            hold_in_ram(words);
+            s_pending_mode = -1;
+            goto out;
+        }
         if (rc == WSEED_ERR_CLEANUP) {
             // SD is already the durable mode. Keep its verified card and clear
             // an AMNESIC source; the caller must report the leftover old copy.
-            if (source == WSEED_MODE_AMNESIC && !unsure) {
+            if (source == WSEED_MODE_AMNESIC) {
                 kiss_usage_persist_session();
                 kiss_payee_persist_session();
                 clear_active_ram();
@@ -1870,17 +1949,21 @@ int kiss_seed_move_to(int mode)
     s_pending_mode = -1;
     int er = storage_erase(WSEED_MODE_AMNESIC);
     // Once begun, the erase is finished rather than undone: the words are
-    // in RAM, and the stored copy may already be gone.
+    // in RAM, and the stored copy may already be gone. That stays true
+    // whatever a later try returns, including one that fails before its own
+    // erase, and so does a RAM copy already held from an earlier try.
+    const bool begun = er == ERASE_BEGUN || s_ram_is_wallet;
     if (er == ERASE_BEGUN)
         er = storage_erase(WSEED_MODE_AMNESIC);
-    if (er == ERASE_BEGUN) {
-        // Still unfinished. The RAM copy stays as the wallet of this
-        // session, whatever the mode reads. CLEANUP: the move happened, and
-        // the old copy may not have left.
-        s_ram_is_wallet = true;
-        rc = WSEED_ERR_CLEANUP;
+    if (er != 0 && (begun || er == ERASE_BEGUN)) {
+        // Unfinished. The RAM copy stays as the wallet of this session,
+        // whatever the mode reads; the move is not confirmed.
+        hold_in_ram(s_active_ram);
+        rc = WSEED_ERR_RECOVER;
         goto out;
     }
+    if (er == 0)
+        s_ram_is_wallet = false;        // the stored mode says AMNESIC now
     if (er != 0) {
         clear_active_ram();
         rc = WSEED_ERR_SD_IO;

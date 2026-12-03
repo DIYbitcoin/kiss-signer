@@ -682,9 +682,19 @@ static int write_atomic(const char *name, const uint8_t *buf, size_t len,
         scrub_tmp(tmp);
         return -2;
     }
+#ifndef ESP_PLATFORM
+    // The promotion failed, the previous file could not be put back, and
+    // the new one could not be removed.
+    if (test_fail(PLATFORM_SD_TEST_FAIL_PROMOTE))
+        return PLATFORM_SD_ATOMIC_UNSURE;
+#endif
     if (rename(tmp, target) != 0) {
-        if (had_target) (void)rename(bak, target);
+        const int restored = !had_target || rename(bak, target) == 0;
         scrub_tmp(tmp);
+        // With the previous file still aside and the new one still there,
+        // the next recovery promotes the new one: it may be published.
+        if (!restored && access(tmp, F_OK) == 0)
+            return PLATFORM_SD_ATOMIC_UNSURE;
         return -2;
     }
     if (had_target && !keep_bak)

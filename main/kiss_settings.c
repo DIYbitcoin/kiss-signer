@@ -444,10 +444,19 @@ static void storage_result_screen(int rc, int target)
         title = tr(STR_G_STORAGE_CLEANUP_T);
         head  = tr(STR_G_STORAGE_CLEANUP_NEXT);
         body  = tr(STR_G_STORAGE_CLEANUP_B);
+    } else if (rc == WSEED_ERR_RECOVER) {
+        // Written and not confirmed, or an erase that began and did not
+        // finish: a saved copy may be gone, and the words are held in RAM as
+        // this session's wallet. Neither "moved" nor "nothing moved".
+        title = tr(STR_G_STORAGE_UNSURE_T);
+        head  = tr(STR_G_STORAGE_UNSURE_NEXT);
+        body  = tr(STR_G_STORAGE_UNSURE_B);
     } else {
         title = tr(STR_G_STORAGE_FAIL_T);
         head  = tr(STR_G_STORAGE_FAIL_NEXT);
-        if (rc == WSEED_ERR_SD_MISSING || rc == WSEED_ERR_SD_IO ||
+        if (rc == WSEED_ERR_ROLLBACK)
+            body = tr(STR_G_STORAGE_FAIL_LEFT_B);   // a sealed copy stayed
+        else if (rc == WSEED_ERR_SD_MISSING || rc == WSEED_ERR_SD_IO ||
             rc == WSEED_ERR_SD_CORRUPT)
             body = tr(STR_G_STORAGE_FAIL_CARD_B);
         else if (rc == WSEED_ERR_VERIFY)
