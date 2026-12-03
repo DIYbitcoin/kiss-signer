@@ -385,7 +385,7 @@
   "L_WARN_T": "YOUR PASSPHRASE IS PART OF YOUR KEYS",
   "L_WARN_T_NOPASS": "THESE KEYS HAVE NO PASSPHRASE",
   "L_WARN_WRITE_C": "WRITE IT DOWN",
-  "L_WAYIN_LEFT_B": "your new wallet is saved, but the old word or YubiKey could not be cleared.",
+  "L_WAYIN_LEFT_B": "your new seed words are saved. The old word or YubiKey was not cleared.",
   "L_WAYIN_LEFT_C": "TO CLEAR IT",
   "L_WAYIN_LEFT_T": "OLD WAY IN NOT CLEARED",
   "L_WEAK": "WEAK",
