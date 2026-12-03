@@ -8931,6 +8931,16 @@ int main(void) {
   kiss_ui_test_recover_close();
   pump(40);
 
+  // The same screen when an SD to SD replacement wrote its file and the read
+  // back failed: the card may hold the new wallet, so it must not read as
+  // nothing saved either. A leaf like the one above, for the same reason.
+  kiss_ui_test_recover_card_screen();
+  pump(40);
+  save("/tmp/sim_ui_recover_card.ppm");             // on the card, not checked
+  must_show("recover/card", tr(STR_L_RECOVER_CARD_T));
+  kiss_ui_test_recover_close();
+  pump(40);
+
   // The other half of the same question, and the half that was still lying.
   // YOUR LETTERS ARE SET drew "letters -> SPARE" and "letters + mark -> REAL"
   // on every wallet, including one with no passphrase, where the letters alone

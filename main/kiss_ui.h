@@ -179,6 +179,7 @@ void kiss_build_id_restyle(lv_obj_t *version_label);
 // that open: the walk now visits mid-session (the lock tests need a live
 // session under the screen), so it can no longer be a leaf that never leaves.
 void kiss_ui_test_recover_screen(void);
+void kiss_ui_test_recover_card_screen(void);   // the SD readback variant
 void kiss_ui_test_recover_close(void);
 // True only when the hidden login's LVGL-owned entry/callout copies are empty.
 // The recovery walk uses this after the 900 ms mask timer would have fired.

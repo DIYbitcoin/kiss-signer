@@ -1052,6 +1052,10 @@ static void fp_tap_cb(lv_event_t *e);
 // actually worth doing -- read the words onto paper, and try the write again.
 static lv_obj_t *s_recovscr;
 static bool s_recover_retry_queued;
+// The same screen for WSEED_ERR_UNVERIFIED: an SD to SD replacement whose new
+// file is on the card but did not read back. The words are held for the same
+// reason, but the card may already hold them, so it says that instead.
+static bool s_recover_card;
 
 static void recover_close(void)
 {
@@ -1178,7 +1182,9 @@ static void recover_screen(void)
     if (s_fpscr) { lv_obj_delete_async(s_fpscr); s_fpscr = NULL; }
     recover_close();
 
-    s_recovscr = wt_screen(lv_screen_active(), tr(STR_L_RECOVER_T), NULL);
+    s_recovscr = wt_screen(lv_screen_active(),
+                           tr(s_recover_card ? STR_L_RECOVER_CARD_T
+                                             : STR_L_RECOVER_T), NULL);
     // The mono title and its cursor block, like every other page on the
     // system. Three screens in this file were still wearing wt_screen's own
     // sans head and read as a different product beside the page they were
@@ -1203,9 +1209,11 @@ static void recover_screen(void)
         wt_icon_text(b, sizeof b, WT_ICON_SECRET, tr(STR_D_WORDS));
         wt_chip(row, b, true);
         wt_diagram_op(row, LV_SYMBOL_RIGHT);
-        wt_chip(row, tr(STR_GD_OFF), false);   // NOT SET: nowhere on this device
+        // NOT SET: nowhere on this device. SD CARD: there, not yet read back.
+        wt_chip(row, tr(s_recover_card ? STR_W_SD_BTN : STR_GD_OFF), false);
     }
-    wt_body_para(s_recovscr, tr(STR_L_RECOVER_B), SY(190));
+    wt_body_para(s_recovscr, tr(s_recover_card ? STR_L_RECOVER_CARD_B
+                                               : STR_L_RECOVER_B), SY(190));
 
     // SHOW WORDS opens the reveal; TRY AGAIN returns to the login above, so
     // it is the escape and takes the corner, wearing the accent as the way
@@ -1311,9 +1319,12 @@ static void fp_tap_cb(lv_event_t *e) {
   // nothing returns WSEED_ERR_NO_SEED, which is not a failure here.
   if (s_setup_mode && !s_pass_later) {
     int crc = kiss_seed_commit();
-    if (crc == WSEED_ERR_RECOVER) {
+    if (crc == WSEED_ERR_RECOVER || crc == WSEED_ERR_UNVERIFIED) {
       // Its own screen, not the generic STOP. The staging is kept, and the
       // owner is told to read it onto paper rather than to start again.
+      // UNVERIFIED: the new card file is in place and did not read back, so
+      // "nothing was saved" would be false too. TRY AGAIN only reads it.
+      s_recover_card = crc == WSEED_ERR_UNVERIFIED;
       recover_screen();
       return;
     }
@@ -3392,10 +3403,16 @@ void kiss_build_id_facts(const char **ver, int *lock, bool *radio, bool *noise)
 }
 
 #ifndef ESP_PLATFORM
-void kiss_ui_test_recover_screen(void) { recover_screen(); }
+void kiss_ui_test_recover_screen(void) { s_recover_card = false; recover_screen(); }
+void kiss_ui_test_recover_card_screen(void)
+{
+    s_recover_card = true;
+    recover_screen();
+}
 void kiss_ui_test_recover_close(void)
 {
     s_words_from_recov = false;
+    s_recover_card = false;
     recover_close();
 }
 bool kiss_ui_test_rendered_secret_empty(void)

@@ -108,6 +108,16 @@ int  platform_sd_info(platform_sd_info_t *out);
 // sidecars. Both require an already mounted/present card.
 #define PLATFORM_SD_ATOMIC_CLEANUP 1   // target committed; stale sidecar remains
 int  platform_sd_write_atomic(const char *name, const uint8_t *buf, size_t len);
+// The same, except the previous file stays beside the new one as name.bak,
+// for a caller that keeps it until its own read of the new file succeeds:
+// platform_sd_read_as_is reads the file without the recovery every other read
+// runs first (which removes a .bak beside a present file), and
+// platform_sd_drop_backup removes it (0, or PLATFORM_SD_ATOMIC_CLEANUP).
+int  platform_sd_write_atomic_keep(const char *name, const uint8_t *buf,
+                                   size_t len);
+int  platform_sd_read_as_is(const char *name, uint8_t *buf, size_t max,
+                            size_t *len);
+int  platform_sd_drop_backup(const char *name);
 int  platform_sd_delete(const char *name);       // absent file is success
 
 #ifndef ESP_PLATFORM

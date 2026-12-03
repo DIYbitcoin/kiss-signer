@@ -34,7 +34,8 @@
 #define WSEED_ERR_VERIFY         -6
 #define WSEED_ERR_CLEANUP        -7
 #define WSEED_ERR_ROLLBACK       -8
-// The one result a caller must NOT answer by discarding what it staged.
+// A result a caller must NOT answer by discarding what it staged (the other
+// is WSEED_ERR_UNVERIFIED, below).
 //
 // Returned when a KEEP wallet was replacing another and the replacement may
 // have taken the old one with it. Two ways in, both on that transition:
@@ -47,9 +48,16 @@
 // last one in existence, and throwing it away is the loss itself rather than
 // the report of one.
 //
-// Every OTHER nonzero result means the write never reached the old wallet, or
-// there was no old wallet, so staging is safe to drop.
+// Every OTHER nonzero result but UNVERIFIED means the write never reached the
+// old wallet, or there was no old wallet, so staging is safe to drop.
 #define WSEED_ERR_RECOVER        -9
+// SD to SD only: the new card file is in place, but the read that proves it
+// failed. The card may already hold the new wallet, so "nothing was saved"
+// would be false. The staging and the previous card file are both kept, the
+// way in of the replaced wallet is already forgotten, and the next commit
+// only reads the card again: it succeeds once that read matches the staging,
+// and only then is the previous file removed.
+#define WSEED_ERR_UNVERIFIED    -10
 
 // Is the seed at rest actually encrypted (flash encryption burned in eFuse)?
 // Only the storage NOTES need this, to tell the truth about what a chip dump

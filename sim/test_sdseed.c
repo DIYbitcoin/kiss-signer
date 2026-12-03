@@ -9,7 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
+#include "kiss_gword.h"
 #include "platform_sd.h"
 
 // Compile regression: FatFs and the filename digest must share a translation
@@ -692,6 +694,69 @@ int test_sdseed_layer(void) {
     dchk("storage: SD -> SD replacement commits",
          kiss_seed_commit() == WSEED_OK);
     dchk("storage: SD -> SD replacement words", seed_loads_as(SD_WORDS));
+
+    // SD -> SD where the new file lands and its readback then fails. The card
+    // may already hold the new wallet, so this is not "nothing was saved": the
+    // staging and the previous file both stay until a read proves the new one,
+    // and the way in of the replaced wallet goes now, as on any commit.
+    {
+        char bak[256];
+        sdp(bak, sizeof bak, SDSEED_FILENAME ".bak");
+        gw_template_t t;
+        memset(&t, 0, sizeof t);
+        t.strokes = 2;
+        t.set = 1;
+        dchk("storage: unverified: a word before the replacement",
+             gw_stored_set(&t) == 0 && gw_stored_any());
+        kiss_seed_stage_mode(WSEED_MODE_SD);
+        dchk("storage: unverified: stage SD -> SD",
+             kiss_seed_stage(SD_WORDS_ALT) == WSEED_OK);
+        platform_sd_test_fail_next(PLATFORM_SD_TEST_FAIL_READ);
+        dchk("storage: unverified: a failed readback has its own result",
+             kiss_seed_commit() == WSEED_ERR_UNVERIFIED);
+        dchk("storage: unverified: the previous file is kept",
+             access(bak, F_OK) == 0);
+        dchk("storage: unverified: the replaced wallet's word is gone",
+             !gw_stored_any());
+        // With the card out, only the staging can answer a load.
+        platform_sd_test_set_present(0);
+        dchk("storage: unverified: the staged words are still held",
+             seed_loads_as(SD_WORDS_ALT));
+        dchk("storage: unverified: no card at retry stays unverified",
+             kiss_seed_commit() == WSEED_ERR_UNVERIFIED &&
+             seed_loads_as(SD_WORDS_ALT));
+        platform_sd_test_set_present(1);
+        // A retry that reads garbage: still unverified, and the previous
+        // file survives it. A read that ran the usual recovery first would
+        // have removed it, since the new file is present.
+        {
+            char cur[256];
+            sdp(cur, sizeof cur, SDSEED_FILENAME);
+            uint8_t keep[SDSEED_MAX_BLOB];
+            size_t kn = 0;
+            FILE *f = fopen(cur, "rb");
+            if (f) { kn = fread(keep, 1, sizeof keep, f); fclose(f); }
+            f = fopen(cur, "wb");
+            if (f) { fputs("not a sealed seed", f); fclose(f); }
+            dchk("storage: unverified: a garbled retry stays unverified",
+                 kn > 0 && kiss_seed_commit() == WSEED_ERR_UNVERIFIED);
+            dchk("storage: unverified: a garbled retry keeps the previous file",
+                 access(bak, F_OK) == 0);
+            f = fopen(cur, "wb");
+            if (f) { fwrite(keep, 1, kn, f); fclose(f); }
+        }
+        dchk("storage: unverified: retry verifies",
+             kiss_seed_commit() == WSEED_OK);
+        dchk("storage: unverified: the previous file goes once verified",
+             access(bak, F_OK) != 0);
+        dchk("storage: unverified: nothing is left staged",
+             kiss_seed_commit() == WSEED_ERR_NO_SEED);
+        // back to the words the fixtures below expect
+        kiss_seed_stage_mode(WSEED_MODE_SD);
+        dchk("storage: unverified: restore the fixture words",
+             kiss_seed_stage(SD_WORDS) == WSEED_OK &&
+             kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS));
+    }
     dchk("storage: return replacement fixture to KEEP",
          kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
 

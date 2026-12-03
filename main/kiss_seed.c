@@ -884,7 +884,7 @@ int kiss_seed_flash_encrypted(void)
 // SD is deliberately a separate backend instead of teaching platform_sd about
 // keys. The platform sees only authenticated ciphertext; key access, BIP39
 // validation and plaintext zeroization remain in the seed layer.
-static int storage_read_sd(char *out, size_t out_len)
+static int storage_read_sd_at(char *out, size_t out_len, bool as_is)
 {
     if (!out || out_len < 2) return WSEED_ERR_INVALID;
     wally_bzero(out, out_len);
@@ -892,7 +892,9 @@ static int storage_read_sd(char *out, size_t out_len)
 
     uint8_t blob[SDSEED_MAX_BLOB], key[32];
     size_t blob_len = 0;
-    int rr = platform_sd_read(SDSEED_FILENAME, blob, sizeof blob, &blob_len);
+    int rr = as_is
+           ? platform_sd_read_as_is(SDSEED_FILENAME, blob, sizeof blob, &blob_len)
+           : platform_sd_read(SDSEED_FILENAME, blob, sizeof blob, &blob_len);
     if (rr != 0) {
         wally_bzero(blob, sizeof blob);
         return rr == -3 ? WSEED_ERR_SD_IO : WSEED_ERR_SD_CORRUPT;
@@ -910,10 +912,36 @@ static int storage_read_sd(char *out, size_t out_len)
     return rc;
 }
 
-static int storage_write_sd(const char *words, bool *sidecar_cleanup)
+static int storage_read_sd(char *out, size_t out_len)
+{
+    return storage_read_sd_at(out, out_len, false);
+}
+
+// Read the card file back and compare it with what was written: file I/O,
+// MAC, decrypt, BIP39. As is, without the recovery a normal read runs first,
+// because that recovery removes the previous file kept beside a present one,
+// and the previous file is kept until this read succeeds. Only then does it go.
+static int storage_verify_sd(const char *words, bool *sidecar_cleanup)
+{
+    char verify[WSEED_MAX_MNEMONIC];
+    int vr = storage_read_sd_at(verify, sizeof verify, true);
+    int rc = vr != WSEED_OK ? vr
+           : strcmp(verify, words) == 0 ? WSEED_OK : WSEED_ERR_VERIFY;
+    wally_bzero(verify, sizeof verify);
+    if (rc == WSEED_OK && platform_sd_drop_backup(SDSEED_FILENAME) != 0 &&
+        sidecar_cleanup)
+        *sidecar_cleanup = true;
+    return rc;
+}
+
+// *published: the new file took the card file's name, so whatever the result,
+// the card may now hold these words.
+static int storage_write_sd(const char *words, bool *sidecar_cleanup,
+                            bool *published)
 {
     if (!words || kiss_seed_validate(words) != 0) return WSEED_ERR_INVALID;
     if (sidecar_cleanup) *sidecar_cleanup = false;
+    if (published) *published = false;
     if (platform_sd_mount() != 0) return WSEED_ERR_SD_MISSING;
 
     uint8_t blob[SDSEED_MAX_BLOB], key[32];
@@ -921,17 +949,12 @@ static int storage_write_sd(const char *words, bool *sidecar_cleanup)
     int rc = WSEED_ERR_SD_IO;
     if (sd_seed_device_key(key) != 0) goto out;
     if (sd_seed_seal(key, words, blob, sizeof blob, &blob_len) != 0) goto out;
-    int wr = platform_sd_write_atomic(SDSEED_FILENAME, blob, blob_len);
+    int wr = platform_sd_write_atomic_keep(SDSEED_FILENAME, blob, blob_len);
     if (wr < 0) goto out;
+    if (published) *published = true;
     if (sidecar_cleanup && wr == PLATFORM_SD_ATOMIC_CLEANUP)
         *sidecar_cleanup = true;
-
-    // Verify through the full public read path: file I/O, MAC, decrypt, BIP39.
-    char verify[WSEED_MAX_MNEMONIC];
-    int vr = storage_read_sd(verify, sizeof verify);
-    rc = vr != WSEED_OK ? vr
-       : strcmp(verify, words) == 0 ? WSEED_OK : WSEED_ERR_VERIFY;
-    wally_bzero(verify, sizeof verify);
+    rc = storage_verify_sd(words, sidecar_cleanup);
 out:
     wally_bzero(blob, sizeof blob);
     wally_bzero(key, sizeof key);
@@ -1040,6 +1063,9 @@ static int storage_publish_sd(void)
 // cancelling Replace Wallet has to reveal the old session unchanged.
 static char s_pending[WSEED_MAX_MNEMONIC];
 static bool s_has_pending;
+// The staged words are on the card under its file name, the previous file is
+// kept beside them, and no read has proved them yet (WSEED_ERR_UNVERIFIED).
+static bool s_sd_unverified;
 static char s_active_ram[WSEED_MAX_MNEMONIC];
 static bool s_has_active_ram;
 
@@ -1150,6 +1176,7 @@ int kiss_seed_stage(const char *mnemonic)
     }
     snprintf(s_pending, sizeof s_pending, "%s", mnemonic);
     s_has_pending = true;
+    s_sd_unverified = false;        // other words: the next commit writes them
     return WSEED_OK;
 }
 
@@ -1159,6 +1186,7 @@ static void clear_staged(void)
 {
     wally_bzero(s_pending, sizeof s_pending);
     s_has_pending = false;
+    s_sd_unverified = false;
     s_pending_mode = -1;
 }
 
@@ -1199,9 +1227,27 @@ static int commit_words(void)
     }
     if (mode == WSEED_MODE_SD) {
         bool sidecar_cleanup = false;
-        int rc = storage_write_sd(s_pending, &sidecar_cleanup);
-        if (rc != WSEED_OK)
-            return rc;
+        int rc;
+        if (s_sd_unverified && prior_mode == WSEED_MODE_SD) {
+            // The file is already in place: read it again, never write it
+            // again, since a write would first remove the previous file.
+            rc = storage_verify_sd(s_pending, &sidecar_cleanup);
+            if (rc != WSEED_OK)
+                return WSEED_ERR_UNVERIFIED;
+            s_sd_unverified = false;
+        } else {
+            bool published = false;
+            rc = storage_write_sd(s_pending, &sidecar_cleanup, &published);
+            // SD to SD keeps one mode and one key, so a published file IS
+            // the wallet now, read back or not. Staging and the previous
+            // file stay until a read proves it.
+            if (rc != WSEED_OK && published && prior_mode == WSEED_MODE_SD) {
+                s_sd_unverified = true;
+                return WSEED_ERR_UNVERIFIED;
+            }
+            if (rc != WSEED_OK)
+                return rc;
+        }
         // Replacing one SD wallet with another already committed when the
         // authenticated atomic card replacement verified; mode/key are unchanged.
         if (prior_mode == WSEED_MODE_SD) {
@@ -1316,12 +1362,15 @@ static int commit_words(void)
 // that already reports a cleanup, AMNESIC to KEEP) can skip it. Moving the
 // same words between storages is kiss_seed_move_to, which keeps them. A
 // failure is reported as a cleanup: the new wallet is committed either way.
+//
+// UNVERIFIED counts as a commit here: the card may already hold the new words.
 int kiss_seed_commit(void)
 {
     const bool new_words = s_has_pending && !s_has_temp;
     int rc = commit_words();
-    if (new_words && (rc == WSEED_OK || rc == WSEED_ERR_CLEANUP) &&
-        kiss_duress_forget() != 0)
+    if (new_words && (rc == WSEED_OK || rc == WSEED_ERR_CLEANUP ||
+                      rc == WSEED_ERR_UNVERIFIED) &&
+        kiss_duress_forget() != 0 && rc == WSEED_OK)
         rc = WSEED_ERR_CLEANUP;
     return rc;
 }
@@ -1526,7 +1575,7 @@ int kiss_seed_move_to(int mode)
     if (mode == WSEED_MODE_SD) {
         // Sealed destination first, including decrypt+MAC+BIP39+byte compare.
         bool sidecar_cleanup = false;
-        rc = storage_write_sd(words, &sidecar_cleanup);
+        rc = storage_write_sd(words, &sidecar_cleanup, NULL);
         if (rc != WSEED_OK) goto out;
         rc = storage_publish_sd();
         if (rc == WSEED_ERR_CLEANUP) {

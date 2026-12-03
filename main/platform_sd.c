@@ -535,13 +535,14 @@ static int recover_atomic(const char *name)
     return 0;
 }
 
-int platform_sd_read(const char *name, uint8_t *buf, size_t max, size_t *len)
+static int read_file(const char *name, uint8_t *buf, size_t max, size_t *len,
+                     int recover)
 {
     if (!name_ok(name) || !buf || !len || max == 0) return -3;
 #ifndef ESP_PLATFORM
     if (test_fail(PLATFORM_SD_TEST_FAIL_READ)) return -3;
 #endif
-    (void)recover_atomic(name);
+    if (recover) (void)recover_atomic(name);
     char p[SD_PATH_MAX];
     if (full_path(p, sizeof p, name) != 0) return -3;
     FILE *f = fopen(p, "rb");
@@ -562,6 +563,17 @@ int platform_sd_read(const char *name, uint8_t *buf, size_t max, size_t *len)
     }
     if (fclose(f) != 0) io = 1;
     return io ? -3 : (*len == 0 || full) ? -2 : 0;
+}
+
+int platform_sd_read(const char *name, uint8_t *buf, size_t max, size_t *len)
+{
+    return read_file(name, buf, max, len, 1);
+}
+
+int platform_sd_read_as_is(const char *name, uint8_t *buf, size_t max,
+                           size_t *len)
+{
+    return read_file(name, buf, max, len, 0);
 }
 
 int platform_sd_write(const char *name, const uint8_t *buf, size_t len)
@@ -628,7 +640,8 @@ static void scrub_tmp(const char *tmp)
     (void)remove(tmp);
 }
 
-int platform_sd_write_atomic(const char *name, const uint8_t *buf, size_t len)
+static int write_atomic(const char *name, const uint8_t *buf, size_t len,
+                        int keep_bak)
 {
     if (!name_ok(name) || !buf || len == 0) return -3;
 #ifndef ESP_PLATFORM
@@ -671,15 +684,32 @@ int platform_sd_write_atomic(const char *name, const uint8_t *buf, size_t len)
         scrub_tmp(tmp);
         return -2;
     }
-    if (had_target) {
-#ifndef ESP_PLATFORM
-        if (test_fail(PLATFORM_SD_TEST_FAIL_BAK_DELETE))
-            return PLATFORM_SD_ATOMIC_CLEANUP;
-#endif
-        if (remove(bak) != 0 && errno != ENOENT)
-            return PLATFORM_SD_ATOMIC_CLEANUP;
-    }
+    if (had_target && !keep_bak)
+        return platform_sd_drop_backup(name);
     return 0;
+}
+
+int platform_sd_write_atomic(const char *name, const uint8_t *buf, size_t len)
+{
+    return write_atomic(name, buf, len, 0);
+}
+
+int platform_sd_write_atomic_keep(const char *name, const uint8_t *buf,
+                                  size_t len)
+{
+    return write_atomic(name, buf, len, 1);
+}
+
+int platform_sd_drop_backup(const char *name)
+{
+    char bak[SD_PATH_MAX];
+    if (!name_ok(name) || side_path(bak, sizeof bak, name, ".bak") != 0)
+        return -3;
+#ifndef ESP_PLATFORM
+    if (test_fail(PLATFORM_SD_TEST_FAIL_BAK_DELETE))
+        return PLATFORM_SD_ATOMIC_CLEANUP;
+#endif
+    return remove(bak) == 0 || errno == ENOENT ? 0 : PLATFORM_SD_ATOMIC_CLEANUP;
 }
 
 // Only identical exports may replace an existing destination. The digest in
