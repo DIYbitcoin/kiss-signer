@@ -47,11 +47,20 @@ KISS_SIM_PATH_FN(owed_file_path, "kiss_seed_owed.txt")
 #define ENTS_FILE ents_file_path()
 #define OWED_FILE owed_file_path()
 static unsigned s_seed_test_fail;
+static unsigned s_seed_test_fail_again;
 void kiss_seed_test_fail_next(unsigned flags) { s_seed_test_fail = flags; }
+void kiss_seed_test_fail_twice(unsigned flags)
+{
+    s_seed_test_fail = flags;
+    s_seed_test_fail_again = flags;
+}
 static int seed_test_fail(unsigned flag)
 {
     if (!(s_seed_test_fail & flag)) return 0;
-    s_seed_test_fail &= ~flag;
+    if (s_seed_test_fail_again & flag)
+        s_seed_test_fail_again &= ~flag;
+    else
+        s_seed_test_fail &= ~flag;
     return 1;
 }
 #endif
@@ -198,6 +207,10 @@ static int storage_write_keep(const char *words)
         return WSEED_ERR_SD_IO;
     }
     int rc;
+    // NVS writes each key as it is set, so a failure reported after "wblob"
+    // went in may have left the new words as the wallet. Those failures are
+    // judged by reading back below, never reported as "nothing was saved".
+    bool maybe_landed = false;
     if (old_mode == WSEED_MODE_SD) {
         // NVS commit is not a multi-key transaction. Persist and verify the
         // destination words while SD remains authoritative, then flip mode.
@@ -212,20 +225,33 @@ static int storage_write_keep(const char *words)
         if (rc == WSEED_OK &&
             (nvs_set_u8(h, "smode", WSEED_MODE_KEEP) != ESP_OK ||
              nvs_commit(h) != ESP_OK)) {
-            esp_err_t er = nvs_erase_key(h, "wblob");
-            rc = (er == ESP_OK || er == ESP_ERR_NVS_NOT_FOUND) &&
-                 nvs_commit(h) == ESP_OK
-               ? WSEED_ERR_SD_IO : WSEED_ERR_ROLLBACK;
+            // Which mode stands decides what the new blob is. Still SD: only
+            // a candidate, so it comes off. KEEP, or no answer: it may be the
+            // wallet, and the card may be gone after it, so it stays.
+            int m = -1;
+            if (storage_mode_read_checked(&m) == 0 && m == WSEED_MODE_SD) {
+                esp_err_t er = nvs_erase_key(h, "wblob");
+                rc = (er == ESP_OK || er == ESP_ERR_NVS_NOT_FOUND) &&
+                     nvs_commit(h) == ESP_OK
+                   ? WSEED_ERR_SD_IO : WSEED_ERR_ROLLBACK;
+            } else {
+                rc = WSEED_ERR_SD_IO;
+                maybe_landed = true;
+            }
         }
     } else {
-        rc = nvs_set_blob(h, "wblob", blob, blen) == ESP_OK &&
+        const bool blob_set =
+            nvs_set_blob(h, "wblob", blob, blen) == ESP_OK;
+        rc = blob_set &&
              nvs_set_u8(h, "smode", WSEED_MODE_KEEP) == ESP_OK &&
              nvs_commit(h) == ESP_OK ? WSEED_OK : WSEED_ERR_SD_IO;
+        maybe_landed = blob_set && rc != WSEED_OK;
     }
     nvs_close(h);
 #else
     // Build the host destination in a temp first. It is promoted in the order
     // appropriate to its source, with rollback on every injected failure.
+    bool maybe_landed = false;
     FILE *f = fopen(SEED_TMP, "wb");
     if (!f) {
         wally_bzero(blob, sizeof blob);
@@ -271,13 +297,21 @@ static int storage_write_keep(const char *words)
             return WSEED_ERR_SD_IO;
         }
     }
+    // The device's late failure: both writes went through and a step after
+    // them reported an error anyway.
+    if (seed_test_fail(WSEED_TEST_FAIL_KEEP_LATE)) {
+        rc = WSEED_ERR_SD_IO;
+        maybe_landed = true;
+    }
 #endif
     wally_bzero(blob, sizeof blob);
-    if (rc != WSEED_OK)
+    if (rc != WSEED_OK && !maybe_landed)
         return rc;
 
     // Verify through the full public read path, tag included, the way SD
-    // already does. A blob that cannot be opened must never be published as a
+    // already does. After a late failure this read is the verdict: the new
+    // words under KEEP is a save, anything else may be half of one (VERIFY,
+    // which the caller keeps the staging for). A blob that cannot be opened must never be published as a
     // wallet, whatever the write layer reported.
     char verify[WSEED_MAX_MNEMONIC];
     int mode = -1;
@@ -320,6 +354,11 @@ static const char *const KEEP_KEYS[] = { "testnet", "script", "accent", "lang",
 // amnesic mode's whole promise is that a device which gets searched holds no
 // wallet bytes at all. A logical delete does not deliver that, so erase the
 // flash sectors themselves and put the preferences back afterwards.
+//
+// 0 on success. -1 only when nothing was erased; ERASE_BEGUN when a failure
+// came after the erase started, so the stored wallet may already be gone and
+// the caller's copy in RAM may be the last one.
+#define ERASE_BEGUN (-2)
 static int storage_erase(int mode_after)
 {
     if (mode_after != WSEED_MODE_KEEP && mode_after != WSEED_MODE_AMNESIC)
@@ -350,12 +389,14 @@ static int storage_erase(int mode_after)
     esp_err_t err = nvs_flash_deinit();
     if (err != ESP_OK && err != ESP_ERR_NVS_NOT_INITIALIZED)
         return -1;
+    // From here on the erase may have begun: an erase that reports an error
+    // may still have gone part way, as the scrub below says.
     if (nvs_flash_erase() != ESP_OK) {
         (void)nvs_flash_init();             // leave NVS usable if erase failed
-        return -1;
+        return ERASE_BEGUN;
     }
     if (nvs_flash_init() != ESP_OK)
-        return -1;
+        return ERASE_BEGUN;
 
     if (nvs_open("kiss", NVS_READWRITE, &h) != ESP_OK)
         return -1;                         // blank partition, which is safe
@@ -397,15 +438,15 @@ static int storage_erase(int mode_after)
         rc = storage_mode_write(mode_after);
 #endif
     if (rc != 0)
-        return -1;
+        return ERASE_BEGUN;
     // The partition erase above already took the flash key on device. Say so
     // explicitly so the host build ends in the same state and the tests can
     // see the seed become unreadable rather than merely absent.
     if (sd_seed_forget_flash_key() != 0)
-        return -1;
+        return ERASE_BEGUN;
     int verify = -1;
     return storage_mode_read_checked(&verify) == 0 && verify == mode_after
-         ? 0 : -1;
+         ? 0 : ERASE_BEGUN;
 }
 
 // Residue scrub, after one KEEP wallet has replaced another.
@@ -1115,6 +1156,10 @@ static bool s_keep_staged;
 static bool s_recover_landed;
 static char s_active_ram[WSEED_MAX_MNEMONIC];
 static bool s_has_active_ram;
+// A move to AMNESIC whose erase began and could not finish: the stored
+// copy may be gone whatever the mode reads, so the RAM copy is the wallet
+// until the session ends.
+static bool s_ram_is_wallet;
 
 // Staged storage mode, or -1 for "no choice pending". The setup wizard asks
 // KEEP vs NOTHING SAVED on its FIRST screen, before a single word of the new
@@ -1245,6 +1290,7 @@ static void clear_active_ram(void)
 {
     wally_bzero(s_active_ram, sizeof s_active_ram);
     s_has_active_ram = false;
+    s_ram_is_wallet = false;
 }
 
 static int commit_words(void)
@@ -1271,7 +1317,14 @@ static int commit_words(void)
     if (prior_mode == WSEED_MODE_INVALID)
         return WSEED_ERR_VERIFY;
     if (mode == WSEED_MODE_AMNESIC) {
-        if (storage_erase(WSEED_MODE_AMNESIC) != 0)
+        const int er = storage_erase(WSEED_MODE_AMNESIC);
+        if (er == ERASE_BEGUN) {
+            // The old wallet may be gone and the staged words are the only
+            // copy: they stay, for a retry that finishes the erase.
+            s_recover_landed = true;
+            return WSEED_ERR_RECOVER;
+        }
+        if (er != 0)
             return WSEED_ERR_SD_IO;
         int key_cleanup = sd_seed_forget_device_key();
         int card_cleanup = storage_delete_sd();
@@ -1570,6 +1623,8 @@ int kiss_seed_exists(void)
 {
     if (s_has_temp || s_has_pending)
         return 1;
+    if (s_ram_is_wallet && s_has_active_ram)
+        return 1;
     int mode = storage_mode_read();
     // A configured SD wallet still exists when its card is in the user's
     // pocket. Returning false here would send boot into first-time setup and
@@ -1627,6 +1682,8 @@ int kiss_seed_load(char *out, size_t out_len)
         return WSEED_OK;
     }
     int mode = storage_mode_read();
+    if (s_ram_is_wallet && s_has_active_ram)
+        mode = WSEED_MODE_AMNESIC;
     if (mode == WSEED_MODE_AMNESIC) {
         if (!s_has_active_ram)
             return WSEED_ERR_NO_SEED;
@@ -1683,7 +1740,9 @@ void kiss_seed_forget(void)
     clear_temp();                      // a temporary wallet ends with its session
     // During Replace Wallet, closing a failed candidate session must not erase
     // the pre-existing AMNESIC wallet. The candidate is discarded separately.
-    if (storage_mode_read() == WSEED_MODE_AMNESIC && !s_has_pending)
+    // A RAM copy kept as the wallet after an unfinished erase ends here too.
+    if ((storage_mode_read() == WSEED_MODE_AMNESIC || s_ram_is_wallet) &&
+        !s_has_pending)
         clear_active_ram();
     kiss_usage_forget_session();
     kiss_payee_forget_session();
@@ -1809,7 +1868,20 @@ int kiss_seed_move_to(int mode)
     snprintf(s_active_ram, sizeof s_active_ram, "%s", words);
     s_has_active_ram = true;
     s_pending_mode = -1;
-    if (storage_erase(WSEED_MODE_AMNESIC) != 0) {
+    int er = storage_erase(WSEED_MODE_AMNESIC);
+    // Once begun, the erase is finished rather than undone: the words are
+    // in RAM, and the stored copy may already be gone.
+    if (er == ERASE_BEGUN)
+        er = storage_erase(WSEED_MODE_AMNESIC);
+    if (er == ERASE_BEGUN) {
+        // Still unfinished. The RAM copy stays as the wallet of this
+        // session, whatever the mode reads. CLEANUP: the move happened, and
+        // the old copy may not have left.
+        s_ram_is_wallet = true;
+        rc = WSEED_ERR_CLEANUP;
+        goto out;
+    }
+    if (er != 0) {
         clear_active_ram();
         rc = WSEED_ERR_SD_IO;
         goto out;

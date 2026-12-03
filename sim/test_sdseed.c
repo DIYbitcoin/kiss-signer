@@ -1141,6 +1141,60 @@ int test_sdseed_layer(void) {
     dchk("storage: the retry of a first save commits",
          kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS_ALT));
 
+    // A KEEP save that went through and then reported a late failure (an NVS
+    // commit error on device) is judged by reading it back.
+    {
+        gw_template_t t;
+        memset(&t, 0, sizeof t);
+        t.strokes = 2;
+        t.set = 1;
+        dchk("storage: late: a word before", gw_stored_set(&t) == 0);
+        dchk("storage: late: stage a KEEP replacement",
+             kiss_seed_stage(SD_WORDS) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_KEEP_LATE);
+        dchk("storage: late: a failure that reads back is a save",
+             kiss_seed_commit() == WSEED_OK && !kiss_seed_must_keep() &&
+             seed_loads_as(SD_WORDS));
+        dchk("storage: late: and the replaced word goes", !gw_stored_any());
+        dchk("storage: late: stage another",
+             kiss_seed_stage(SD_WORDS_ALT) == WSEED_OK);
+        kiss_seed_test_fail_next(WSEED_TEST_FAIL_KEEP_LATE |
+                                 WSEED_TEST_FAIL_VERIFY);
+        dchk("storage: late: a failure that does not read back keeps the words",
+             kiss_seed_commit() == WSEED_ERR_RECOVER && kiss_seed_must_keep());
+        dchk("storage: late: the retry commits",
+             kiss_seed_commit() == WSEED_OK && seed_loads_as(SD_WORDS_ALT));
+    }
+
+    // Into AMNESIC, an erase that began and then failed: the stored wallet
+    // may be gone, so the words are kept, never dropped as "nothing moved".
+    kiss_seed_stage_mode(WSEED_MODE_AMNESIC);
+    dchk("storage: erase begun: stage AMNESIC setup words",
+         kiss_seed_stage(SD_WORDS) == WSEED_OK);
+    kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_WRITE);
+    dchk("storage: erase begun: setup keeps the words",
+         kiss_seed_commit() == WSEED_ERR_RECOVER && kiss_seed_must_keep() &&
+         seed_loads_as(SD_WORDS));
+    dchk("storage: erase begun: the retry finishes it",
+         kiss_seed_commit() == WSEED_OK &&
+         kiss_seed_mode() == WSEED_MODE_AMNESIC && seed_loads_as(SD_WORDS));
+    dchk("storage: erase begun: back to KEEP",
+         kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
+    kiss_seed_test_fail_next(WSEED_TEST_FAIL_MODE_WRITE);
+    dchk("storage: erase begun: a move finishes it",
+         kiss_seed_move_to(WSEED_MODE_AMNESIC) == WSEED_OK &&
+         kiss_seed_mode() == WSEED_MODE_AMNESIC && seed_loads_as(SD_WORDS));
+    dchk("storage: erase begun: back to KEEP again",
+         kiss_seed_move_to(WSEED_MODE_KEEP) == WSEED_OK);
+    kiss_seed_test_fail_twice(WSEED_TEST_FAIL_MODE_WRITE);
+    dchk("storage: erase begun: a move that cannot finish says it moved",
+         kiss_seed_move_to(WSEED_MODE_AMNESIC) == WSEED_ERR_CLEANUP);
+    dchk("storage: erase begun: and keeps the RAM copy",
+         kiss_seed_exists() && seed_loads_as(SD_WORDS));
+    kiss_seed_forget();
+    dchk("storage: erase begun: which goes when the session ends",
+         !seed_loads_as(SD_WORDS));
+
     // Hand the file back the state it had before this block: an SD wallet with
     // its card present, which is what the wipe cases below start from.
     dchk("storage: restore the SD wallet after the RECOVER case",

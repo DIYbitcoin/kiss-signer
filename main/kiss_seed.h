@@ -233,7 +233,12 @@ int kiss_seed_diff_word(const char *typed, const char *stored);
 // The mode read that confirms an SD publish, failing after the mode write and
 // the drop of the internal copy both went through.
 #define WSEED_TEST_FAIL_PUBLISH_READ (1u << 4)
+// storage_write_keep: both writes went through, then a step after them
+// reported an error, the way an NVS commit can on device.
+#define WSEED_TEST_FAIL_KEEP_LATE   (1u << 5)
 void kiss_seed_test_fail_next(unsigned flags);
+// The same faults, each firing on its first two chances.
+void kiss_seed_test_fail_twice(unsigned flags);
 // What a power cut takes: everything this layer holds in RAM (the staging,
 // the RAM wallet, the flags), as if the device had just booted.
 void kiss_seed_test_reboot(void);
