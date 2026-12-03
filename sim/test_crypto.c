@@ -1110,6 +1110,16 @@ int main(int argc, char **argv) {
     fails += test_seed_layer();
     fails += test_backup_layer();
     fails += test_sdseed_layer();
+    // KISS_TEST_ONLY=storage stops here: the seed, backup and card storage
+    // suites in a few seconds, for a storage change being reworked. The full
+    // run is still what CI and the commit hook's full lane use.
+    {
+        const char *only = getenv("KISS_TEST_ONLY");
+        if (only && strcmp(only, "storage") == 0) {
+            printf("storage only: %d failure(s)\n", fails);
+            return fails ? 1 : 0;
+        }
+    }
     fails += test_kef();
     fails += test_satocard();
     fails += test_ccid();
