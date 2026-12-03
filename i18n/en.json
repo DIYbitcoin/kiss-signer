@@ -327,7 +327,6 @@
   "L_CANCEL_SETUP_T": "CANCEL SETUP?",
   "L_COUNT_FMT": "characters: %d",
   "L_COUNT_SP_FMT": "characters: %d (spaces: %d)",
-  "L_CREATE_PASS_BTN": "CREATE PASSPHRASE",
   "L_CREATE_YOUR_PASS": "CREATE YOUR PASSPHRASE",
   "L_DISCARD": "DISCARD",
   "L_FAIL_OPEN_B": "something went wrong. try again from the menu.",
