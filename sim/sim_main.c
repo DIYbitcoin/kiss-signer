@@ -7674,7 +7674,7 @@ int main(void) {
   // The screen has ONE way forward now, so this is a claim about the whole
   // band rather than about which of two buttons won: nothing here tells
   // someone whose passphrase already exists to invent one.
-  must_not_show("setup/restore-no-create-verb", tr(STR_L_CREATE_PASS_BTN));
+  must_not_show("setup/restore-no-create-verb", "CREATE PASSPHRASE");
   must_not_show("setup/restore-no-peer-choice", tr(STR_L_NO_PASSPHRASE));
   tap_str(STR_L_PP_TYPE_IT, 3, 8);                  // TYPE IT -> keyboard
 
@@ -9615,7 +9615,7 @@ int main(void) {
   // an instruction into a different set of keys; TYPE IT is right for both,
   // which is what retired the branch.
   if (!act_for(STR_L_PP_TYPE_IT, "restore offers")) { /* counted */ }
-  must_not_show("restore/no create verb", tr(STR_L_CREATE_PASS_BTN));
+  must_not_show("restore/no create verb", "CREATE PASSPHRASE");
   must_not_show("restore/words make no backup claim", tr(STR_L_PPINTRO_B_KEF));
   // The same intro after an encrypted backup opened, which no walk reaches:
   // the KEF door stops at its keyboard. Forced from the source the open
