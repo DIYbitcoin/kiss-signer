@@ -36,6 +36,10 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
                 echo "pre-push: the full desktop CI check on $short is still running (${state#running } of about 9 minutes)."
                 echo "A Mac notification says when it is done; push again then."
                 exit 1 ;;
+            queued)
+                echo "pre-push: the full desktop CI check on $short starts when the one running now is done."
+                echo "A Mac notification says when it is done; push again then."
+                exit 1 ;;
             *)
                 (unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE; \
                  nohup sh tools/fullcheck.sh --notify "$local_sha" >/dev/null 2>&1 &)

@@ -4,7 +4,7 @@
 #
 #   sh tools/fullcheck.sh <commit>            # run it now and wait
 #   sh tools/fullcheck.sh --notify <commit>   # what the commit hook starts
-#   sh tools/fullcheck.sh --status <commit>   # ok, fail, none, or running <minutes>
+#   sh tools/fullcheck.sh --status <commit>   # ok, fail, none, queued, or running <minutes>
 #
 # It runs on a clean checkout of the commit, never the working tree, in its
 # own scratch, so it cannot be swayed by work in progress or collide with a
@@ -12,9 +12,10 @@
 # <git common dir>/fullcheck/<sha>.ok or <sha>.fail (the failed step names),
 # with the failed steps' logs in <sha>.logs/.
 #
-# One run at a time: a newer commit stops the run for an older one, because
-# only the commit about to be pushed matters and two preflights at once
-# slow each other down to no purpose.
+# One run at a time, and a run is never stopped: when sessions commit every
+# few minutes, stopping the older run for each new commit meant no run ever
+# finished (2026-12-03). A commit made while a run is going waits in
+# <sha>/next instead, newest wins, and the run takes it up when it is done.
 set -u
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 NOTIFY=0; STATUS=0
@@ -38,6 +39,7 @@ if [ "$STATUS" = 1 ]; then
     elif alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then
         start=$(cut -d' ' -f3 "$LOCK"); [ -n "$start" ] || start=$(date +%s)
         echo "running $(( ($(date +%s) - start) / 60 ))"
+    elif [ "$(cat "$DIR/next" 2>/dev/null)" = "$SHA" ]; then echo queued
     else echo none
     fi
     exit 0
@@ -52,10 +54,11 @@ if alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then
     while alive; do sleep 5; done
     exec sh "$0" "$SHA"
 fi
-# A run for an older commit: stop it and everything it started.
+# Another commit's run is going: wait in line behind it, newest wins.
 if alive; then
-    kill -TERM -- "-$(cut -d' ' -f1 "$LOCK")" 2>/dev/null
-    sleep 1
+    echo "$SHA" > "$DIR/next"
+    echo "fullcheck: $SHORT will run after the check on $(git rev-parse --short "$(cut -d' ' -f2 "$LOCK")") finishes"
+    exit 0
 fi
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/kiss-fullcheck.XXXXXX")
@@ -69,6 +72,17 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+# Done: give up the lock, then take up the commit that waited, if any.
+finish() {
+    cleanup; trap - EXIT
+    if [ -f "$DIR/next" ]; then
+        n=$(cat "$DIR/next"); rm -f "$DIR/next"
+        if [ ! -f "$DIR/$n.ok" ] && [ ! -f "$DIR/$n.fail" ]; then
+            (nohup sh "$TOP/tools/fullcheck.sh" --notify "$n" >/dev/null 2>&1 &)
+        fi
+    fi
+    exit "$1"
+}
 git worktree add -q --detach "$T/tree" "$SHA" || exit 2
 # managed_components/ (LVGL and the board drivers) is gitignored and filled
 # by a device build, so a clean checkout has none and every sim build dies on
@@ -93,12 +107,12 @@ if [ "$RC" = 0 ]; then
     if [ "$NOTIFY" = 1 ]; then
         osascript -e "display notification \"Commit $SHORT passed the full desktop CI check. It can be pushed.\" with title \"kiss-signer\"" >/dev/null 2>&1
     fi
-    exit 0
+    finish 0
 fi
 # Stopped by a newer commit, or killed: no verdict, nothing kept.
 if [ -z "$FAILS" ]; then
     echo "fullcheck: the run for $SHORT stopped before it finished"
-    exit 2
+    finish 2
 fi
 printf '%s\n' "$FAILS" > "$DIR/$SHA.fail"
 mkdir -p "$DIR/$SHA.logs"
@@ -111,4 +125,4 @@ echo "Logs: $DIR/$SHA.logs"
 if [ "$NOTIFY" = 1 ]; then
     osascript -e "display notification \"Commit $SHORT fails $N desktop CI step(s). It will not push until fixed.\" with title \"kiss-signer\" sound name \"Basso\"" >/dev/null 2>&1
 fi
-exit 1
+finish 1
