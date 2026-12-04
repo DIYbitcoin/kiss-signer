@@ -58,18 +58,59 @@ def boards(meta: dict) -> list:
     return out
 
 
+# The changelog sections a device owner reads on the release page. The rest
+# (Improvements, Under the hood) stay in CHANGELOG.md and are only counted
+# here: on beta11 they were 171 of 199 lines, mostly docs and test work, and
+# they buried the three sections that say what changed on the device.
+SHOWN = ("Security", "New features", "Bug fixes")
+
+
+def changelog_summary(version: str) -> str:
+    """The changelog entry cut to its prose, the SHOWN sections and a count
+    of the rest, with a link to the whole entry."""
+    body = changelog_section(version)
+    parts = re.split(r"^### ", body, flags=re.M)
+    # The prose runs up to the counts table or the first section.
+    prose = re.split(r"^\| ", parts[0], maxsplit=1, flags=re.M)[0].strip()
+    out = [prose] if prose else []
+    hidden = 0
+    for part in parts[1:]:
+        head, _, rest = part.partition("\n")
+        items = [l for l in rest.splitlines() if l.startswith("- ")]
+        if any(head.endswith(name) for name in SHOWN):
+            out.append(f"### {head}\n\n" + "\n".join(items))
+        else:
+            hidden += len(items)
+    full = (f"https://github.com/DIYbitcoin/kiss-signer/blob/v{version}/"
+            "CHANGELOG.md")
+    if hidden:
+        out.append(f"Plus {hidden} smaller changes to screens, docs and tests, "
+                   f"listed in the [full changelog]({full}).")
+    else:
+        out.append(f"The [full changelog]({full}) has every release.")
+    return "\n\n".join(out)
+
+
+def board_label(name: str, model: str) -> str:
+    """'Guition 4.3in (JC4880P443C)': the model without the maker twice."""
+    maker = name.split()[0]
+    if model.startswith(maker + " "):
+        model = model[len(maker) + 1:]
+    return f"{name} ({model})"
+
+
 def render(version: str) -> str:
     meta = release_meta()
     auth = meta.get("authenticity", {})
     fingerprint = auth.get("gpgFingerprint", "REPLACE-WITH-RELEASE-KEY-FINGERPRINT")
     commit = meta.get("commit", "unknown")
     images = boards(meta)
-    # A release with one board reads exactly as every release before the
-    # second board did; with more, each image is named beside its board.
-    single = len(images) == 1
-    filename, sha256, update = images[0][2], images[0][3], images[0][4]
-
     offline = f"kiss-signer-{version}-offline.zip"
+    site = "https://diybitcoin.github.io/kiss-signer"
+
+    names = [name for name, *_ in images]
+    which = (names[0] if len(names) == 1
+             else ", ".join(names[:-1]) + " and " + names[-1])
 
     verify_cmds = code_block(
         "sh",
@@ -80,95 +121,63 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS
 # Linux: sha256sum --ignore-missing -c SHA256SUMS
 
-# the offline installer carries its own signature
+# the offline zip carries its own signature
 gpg --verify {offline}.asc {offline}""",
     )
 
-    if single:
-        intro = f"Beta firmware for the {images[0][1]} ESP32-P4 device."
-        assets = (f"- `{filename}`: merged firmware image, for flashing over USB\n"
-                  f"- `{update}`: the same firmware as an SD card update (see FIRMWARE below)")
-        hashes = f"Main firmware SHA256:\n\n`{sha256}`"
-        card = f"`{update}`"
-        page_route = "anyone. Plug in, tick the box, press the button"
-    else:
-        intro = ("Beta firmware for ESP32-P4 boards, one image per board: "
-                 + ", ".join(f"the {model} ({name})" for name, model, *_ in images[:-1])
-                 + f" and the {images[-1][1]} ({images[-1][0]}). "
-                 "Take the files for your board: each image carries only its "
-                 "own board's display driver.")
-        assets = "\n".join(
-            f"- `{merged}` and `{card_}`: {name}, merged image for USB and the "
-            f"same firmware as an SD card update (see FIRMWARE below)"
-            for name, _, merged, _, card_ in images)
-        hashes = "Main firmware SHA256, per board:\n\n" + "\n".join(
-            f"- {name}: `{digest}`" for name, _, _, digest, _ in images)
-        card = " or ".join(f"`{card_}`" for *_, card_ in images) + " (your board's)"
-        page_route = "anyone. Plug in, pick your board, tick the box, press the button"
+    files = "\n".join(
+        ["| Board | Flash over USB | SD card update |",
+         "| --- | --- | --- |"]
+        + [f"| {board_label(name, model)} | `{merged}` | `{card}` |"
+           for name, model, merged, _, card in images])
+    hashes = "\n".join(f"- {name}: `{digest}`"
+                       for name, _, _, digest, _ in images)
 
     return f"""# KISS Signer {version}
 
-{intro}
+> **Beta:** do not trust this release with meaningful funds yet.
 
-**Chip compatibility: every firmware image in this release is for ESP32-P4
-v1.x chips only. None of these release images runs on v3.x chips.**
+Firmware for the {which}. Every image here is for ESP32-P4 v1.x chips; a board
+with a v3.x chip needs the [test installer]({site}/test/) instead.
 
-For available v3.x development builds, see the
-[test installer](https://diybitcoin.github.io/kiss-signer/test/). Those builds
-are unsigned test firmware, not part of this release, and the page lists
-the supported chip revisions for each board.
+## Install
 
-> **Beta warning:** do not trust this release with meaningful funds yet.
+Easiest: open the [install page]({site}/) in Chrome or Brave, plug the board in
+over USB, pick your board and press the button.
 
-## Download
+Already on beta8 or later? Copy your board's SD card update file (table below)
+to the root of a card, then on the device open SETTINGS → FIRMWARE and hold to
+install. This keeps your seed words and settings.
 
-Download these assets from this release into one folder:
+Coming from beta7 or earlier? Use the install page. It erases the whole chip,
+seed words included, so have your seed words and passphrase on paper first.
 
-{assets}
-- `SHA256SUMS`: firmware hashes
-- `SHA256SUMS.asc`: GPG signature for `SHA256SUMS`
-- `kiss_signer_pgp.asc`: KISS release public key
-- `release.json`: release metadata for tools
+The guide also covers flashing from a computer with
+[no internet]({site}/guide.html#offline) and from the
+[command line]({site}/guide.html#esptool).
 
-Flashing on a machine with no network? Take these two instead:
+## Files
 
-- `{offline}`: the install page, the firmware and the signed hashes in one file
-- `{offline}.asc`: GPG signature for the zip
+{files}
+
+Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key
+`kiss_signer_pgp.asc`, `release.json` for tools, and `{offline}` with its
+`.asc`, the install page and firmware in one file for a computer with no
+internet.
 
 ## Verify
 
 {verify_cmds}
 
+SHA256 of each Flash over USB file:
+
 {hashes}
 
-Release commit:
+Release commit: `{commit}`
 
-`{commit}`
+## What changed
 
-## Install
-
-**Four ways in, easiest first.** Each is written out with pictures on the
-install page and in the guide — this is the map, not the manual.
-
-| | Route | Cable? | Who it suits |
-| --- | --- | --- | --- |
-| 🖱️ | **[Install page](https://diybitcoin.github.io/kiss-signer/)** | yes, USB | {page_route} |
-| 💾 | **[SD card update](https://diybitcoin.github.io/kiss-signer/guide.html#sdupdate)** | no | already on beta8 or later, and no computer to hand |
-| 📦 | **[Offline zip](https://diybitcoin.github.io/kiss-signer/guide.html#offline)** | yes, USB | the machine you flash from has no internet |
-| ⌨️ | **[Command line](https://diybitcoin.github.io/kiss-signer/guide.html#esptool)** | yes, USB | Safari or Firefox, or you would rather use a terminal |
-
-The SD card route is the only one that needs no computer at all, and it keeps
-your keys and settings: put {card} in the root of a card, then SETTINGS →
-FIRMWARE on the device and hold to install. Use that file, not the merged image.
-
-> ⚠️ **Coming from beta7 or earlier?** SD card updates did not exist yet, so you
-> have to use the install page, and **that erases the whole chip — including
-> your keys.** Have your seed words and passphrase on paper first. Anyone on
-> beta8 or later can ignore this.
-
-## Changelog
-
-{changelog_section(version)}
+{changelog_summary(version)}
 """
 
 
