@@ -2116,22 +2116,22 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             keeps a red border.
           </li>
           <li>
-            Write <strong>YOUR WORD</strong>: anything you can draw the same
-            way twice with your finger, like your initials or a short word;
+            Draw <strong>YOUR DRAWING</strong>: anything you can draw the same
+            way twice with your finger, like 1337, your initials or a shape;
             setup refuses one that reads as KISS, holds it, or reads as
             KISS with a tap to its right. From then on, KISS opens decoy keys with no
-            passphrase, and your word, then one tap to its right, asks for
+            passphrase, and your drawing, then one tap to its right, asks for
             your passphrase and opens your real keys. If
             someone forces you to open the signer, draw KISS and show them
             the decoy. Put a little bitcoin in the decoy so it looks real.
-            Forgot your word? Draw KISS and write a new one in
+            Forgot your drawing? Draw KISS and draw a new one in
             <strong>SETTINGS &rarr; SECURITY &rarr; WAYS IN</strong>.
           </li>
         </ol>
         <p>
-          <strong>Every day after that:</strong> draw your word, tap once to its right (a tap somewhere else can make
+          <strong>Every day after that:</strong> make your drawing, tap once to its right (a tap somewhere else can make
           it read as KISS and open the decoy) and
-          type your passphrase. A stroke went wrong? Wait about three seconds and write it
+          type your passphrase. A stroke went wrong? Wait about three seconds and draw it
           again. Your backup is the two pieces of paper.
         </p>
         <h3 id="restore">Already have seed words</h3>
@@ -2202,7 +2202,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           signer and opens nowhere else.
         </p>
         <p>
-          <strong>Getting back in:</strong> with FLASH, draw your word, tap
+          <strong>Getting back in:</strong> with FLASH, make your drawing, tap
           once, then type your passphrase. With SD CARD, the same with the card in. With
           AMNESIC, the signer first asks for the seed words:
           <strong>TYPE MY SEED WORDS</strong> from paper,
@@ -2450,7 +2450,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <p>
           Someone who picks up your signer and draws KISS gets the decoy, a
           working signer that holds a little. Reaching your real funds needs
-          your own word and your passphrase, and with a YubiKey set, your
+          your own drawing and your passphrase, and with a YubiKey set, your
           YubiKey too.
         </p>
         <p>
@@ -2518,7 +2518,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <p>
           Keeping nothing does have one real strength: there is nothing on the
           device to steal. KISS-signer gets close to that with the decoy, your
-          own word, a passphrase that is never stored and, once they ship,
+          own drawing, a passphrase that is never stored and, once they ship,
           flash encryption with secure boot. If you want nothing stored at all,
           choose <strong>AMNESIC</strong>.
         </p>

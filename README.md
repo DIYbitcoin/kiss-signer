@@ -38,8 +38,8 @@ word you write yourself opens your real keys.
 
 ## What it is
 
-- **Your own way in.** After setup, KISS opens a decoy, and a word you write
-  with your finger at setup asks for your passphrase.
+- **Your own way in.** After setup, KISS opens a decoy, and a drawing of your
+  own, made with your finger at setup, asks for your passphrase.
 - **BIP39 seed plus passphrase.** 12 or 24 words. The passphrase is typed or
   scanned every session and never stored.
 - **Single-sig:** native SegWit (BIP84, the default), nested SegWit (BIP49) and
@@ -210,19 +210,19 @@ Do these steps in order.
 7. Tap **VERIFY FULL BACKUP** and type every seed word from your paper and the
    exact passphrase again. This proves your two papers bring back the same
    keys, so do it before you put any bitcoin on them.
-8. Write **YOUR WORD**: anything you can draw the same way twice with your
-   finger, like your initials or a short word. Setup refuses one that reads
+8. Draw **YOUR DRAWING**: anything you can draw the same way twice with your
+   finger, like 1337, your initials or a shape. Setup refuses one that reads
    as KISS, holds it, or reads as KISS with a tap to its right. From then
-   on KISS opens decoy keys with no passphrase, and your word, then one tap
+   on KISS opens decoy keys with no passphrase, and your drawing, then one tap
    to its right, asks for your passphrase and opens
    your real keys. If someone forces you to open the signer, draw KISS and
    show them the decoy. Put a little bitcoin in the decoy so it looks real.
-   Forgot your word? Draw KISS and write a new one in **SETTINGS > SECURITY >
+   Forgot your drawing? Draw KISS and draw a new one in **SETTINGS > SECURITY >
    WAYS IN**.
 
-Every day: draw your word, tap once to its right, type your passphrase (a tap
+Every day: make your drawing, tap once to its right, type your passphrase (a tap
 somewhere else can make the drawing read as KISS and open the decoy). A stroke went wrong? Wait
-about three seconds and write it again. Your backup is the two pieces of paper.
+about three seconds and draw it again. Your backup is the two pieces of paper.
 
 **What goes where**
 
@@ -297,8 +297,8 @@ link your addresses, tiny change, and change your coordinator cannot see.
 **🕵️ Duress**
 - Drawing KISS alone opens decoy keys, with no passphrase. Keep a little in them
   to hand over.
-- Your real keys sit behind a word you write yourself and your passphrase.
-- Optional: a YubiKey. With it set, your word opens your real keys only while
+- Your real keys sit behind a drawing of your own and your passphrase.
+- Optional: a YubiKey. With it set, your drawing opens your real keys only while
   your YubiKey is plugged in; without it, the decoy.
 
 **💾 Where your seed words live**

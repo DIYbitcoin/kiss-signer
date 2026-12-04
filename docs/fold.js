@@ -17,7 +17,7 @@
 
   // The demos on See it work that show what a topic explains.
   var WATCH = {
-    firstboot: [["seed", "Seed words"], ["word", "Your word"]],
+    firstboot: [["seed", "Seed words"], ["word", "Your drawing"]],
     storage: [["storage", "Storage"], ["backup", "Backup"]],
     roundtrip: [["pair", "Pair"], ["receive", "Receive"], ["sign", "Sign"]],
     cautions: [["checks", "Checks"], ["sign", "Sign"]]

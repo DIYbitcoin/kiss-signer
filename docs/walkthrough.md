@@ -14,7 +14,7 @@ Three rules first. Everything below assumes them.
 2. The fingerprint on the home screen is how you tell which keys you opened.
 3. This signer is never online. Your coordinator does all the talking to the network.
 
-Setup in order: draw K I S S, choose NEW SEED WORDS, choose where the signer keeps them (FLASH, SD CARD or AMNESIC), make them with CAMERA AND TAPS, write them on paper, set a passphrase and write it on a second paper kept apart, check both papers with VERIFY FULL BACKUP, then write YOUR WORD. Every day after that: draw your word, type your passphrase. DICE OR COIN and BLIND DRAW are optional, and [the guide](guide.html#firstboot) says what each choice means.
+Setup in order: draw K I S S, choose NEW SEED WORDS, choose where the signer keeps them (FLASH, SD CARD or AMNESIC), make them with CAMERA AND TAPS, write them on paper, set a passphrase and write it on a second paper kept apart, check both papers with VERIFY FULL BACKUP, then draw YOUR DRAWING. Every day after that: make your drawing, tap once, type your passphrase. DICE OR COIN and BLIND DRAW are optional, and [the guide](guide.html#firstboot) says what each choice means.
 
 ## Returning from Fruit Island
 
@@ -26,7 +26,7 @@ This is everything an onlooker sees: a fruit game. No button for it, no lock ico
 
 ![KISS screen: kiss login](shots/02-kiss-login.png)
 
-Draw your own word anywhere on the menu and the passphrase login opens. K, I, S, S opens the spare signer instead, with no login.
+Draw your own drawing anywhere on the menu and the passphrase login opens. K, I, S, S opens the spare signer instead, with no login.
 
 ![KISS screen: signer home](shots/03-signer-home.png)
 
@@ -52,7 +52,7 @@ SETTINGS itself, the page both of those are reached from. Five section groups, o
 
 ## Two ways in: the spare signer
 
-A passphrase field on screen is itself a tell. It proves there is something to leave out of it, and you can never show that the passphrase you gave was the last one. So the obvious gesture opens a real, working signer that asks for nothing, and the passphrase lives behind a word you write yourself.
+A passphrase field on screen is itself a tell. It proves there is something to leave out of it, and you can never show that the passphrase you gave was the last one. So the obvious gesture opens a real, working signer that asks for nothing, and the passphrase lives behind a drawing of your own.
 
 ![KISS screen: duress intro](shots/02a-duress-intro.png)
 
@@ -64,11 +64,11 @@ Put a small amount in it. An empty signer looks exactly like one with something 
 
 ![KISS screen: word write](shots/02c-word-write.png)
 
-Then write your own word with your finger, twice, before anything is saved: initials, a short word, anything you can draw the same way again. Drawn on the menu, it asks for your passphrase, and the passphrase opens your real signer. Nobody else knows what to draw.
+Then draw your own with your finger, twice, before anything is saved: 1337, initials, a shape, anything you can draw the same way again. Drawn on the menu, it asks for your passphrase, and the passphrase opens your real signer. Nobody else knows what to draw.
 
 ![KISS screen: word refuse](shots/02d-word-refuse.png)
 
-A word that reads as KISS is refused, so the two can never be mistaken for each other. Forgot your word? Draw KISS and write a new one in SETTINGS, SECURITY, WAYS IN.
+A drawing that reads as KISS is refused, so the two can never be mistaken for each other. Forgot yours? Draw KISS and draw a new one in SETTINGS, SECURITY, WAYS IN.
 
 ## Pairing with Sparrow
 

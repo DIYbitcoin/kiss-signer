@@ -58,7 +58,7 @@ SECTIONS = [
           "This is everything an onlooker sees: a fruit game. No button for "
           "it, no lock icon, no hint that anything else is installed."),
          ("02-kiss-login", "sim_login",
-          "Draw your own word anywhere on the menu and the passphrase login "
+          "Draw your own drawing anywhere on the menu and the passphrase login "
           "opens. K, I, S, S opens the spare signer instead, with no login."),
          # Rules 1 and 2 are stated at the top of the page now, so this
          # caption states them once more only where they turn into something
@@ -110,7 +110,7 @@ SECTIONS = [
      "something to leave out of it, and you can never show that the "
      "passphrase you gave was the last one. So the obvious gesture opens a "
      "real, working signer that asks for nothing, and the passphrase lives "
-     "behind a word you write yourself.",
+     "behind a drawing of your own.",
      [
          ("02a-duress-intro", "sim_duress_intro",
           "Drawing KISS on its own opens a spare signer: the same recovery "
@@ -121,13 +121,13 @@ SECTIONS = [
           "Put a small amount in it. An empty signer looks exactly like one "
           "with something hidden behind it."),
          ("02c-word-write", "sim_word_setup",
-          "Then write your own word with your finger, twice, before anything "
-          "is saved: initials, a short word, anything you can draw the same "
+          "Then draw your own with your finger, twice, before anything "
+          "is saved: 1337, initials, a shape, anything you can draw the same "
           "way again. Drawn on the menu, it asks for your passphrase, and the "
           "passphrase opens your real signer. Nobody else knows what to draw."),
          ("02d-word-refuse", "sim_word_refuse_kiss",
-          "A word that reads as KISS is refused, so the two can never be "
-          "mistaken for each other. Forgot your word? Draw KISS and write a "
+          "A drawing that reads as KISS is refused, so the two can never be "
+          "mistaken for each other. Forgot yours? Draw KISS and draw a "
           "new one in SETTINGS, SECURITY, WAYS IN."),
      ]),
 
@@ -794,8 +794,8 @@ def write_md():
            "the signer keeps them (FLASH, SD CARD or AMNESIC), make them with "
            "CAMERA AND TAPS, write them on paper, set a passphrase and write "
            "it on a second paper kept apart, check both papers with VERIFY "
-           "FULL BACKUP, then write YOUR WORD. Every day after "
-           "that: draw your word, type your "
+           "FULL BACKUP, then draw YOUR DRAWING. Every day after "
+           "that: make your drawing, tap once, type your "
            "passphrase. DICE OR COIN and BLIND DRAW are optional, and "
            "[the guide](guide.html#firstboot) says what each choice means.",
            ""]

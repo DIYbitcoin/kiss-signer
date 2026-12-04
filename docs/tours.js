@@ -30,7 +30,7 @@
 //
 // The keys are the published test words every bitcoin library is tested
 // against (fingerprint 73C5DA0A), on testnet. Nothing here is worth anything.
-// The owner's word in the demo: an L, then an O, written on the word screen
+// The owner's drawing in the demo: an L, then an O, drawn on its screen
 // the way a finger is sampled, about 14 points apart.
 var WORD_L = [];
 for (var u = 0; u <= 10; u++) WORD_L.push([300, 160 + u * 14]);
@@ -146,8 +146,8 @@ window.KISS_TOURS = [
   },
   {
     id: "word",
-    tab: "4 Your word",
-    title: "Your word opens the passphrase keyboard",
+    tab: "4 Your drawing",
+    title: "Your drawing opens the passphrase keyboard",
     poster: "media/signer-home.png",
     prep: [["signer"], ["wait", 2400]],
     steps: [
@@ -158,7 +158,7 @@ window.KISS_TOURS = [
               ["type", "Wn4!pZ7@cL3h"], ["wait", 500], ["tap", 734, 437], ["wait", 1400],
               ["type", "Wn4!pZ7@cL3h"], ["wait", 500], ["tap", 734, 437], ["wait", 3200],
               ["tap", 120, 432], ["wait", 2400], ["tap", 660, 432], ["wait", 2000]] },
-      { h: "Write your word", p: "With a finger, twice. Anything that does not read as, or hold, K, I, S, S, even with a tap after it.",
+      { h: "Draw your own", p: "With a finger, twice: 1337, a shape, anything that does not read as, or hold, K, I, S, S, even with a tap after it.",
         run: [["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600],
               ["stroke", WORD_L], ["stroke", WORD_O], ["wait", 1400], ["tap", 80, 432], ["wait", 1600]] },
       { h: "Slide to save it", p: "Drawn on the game screen, then one tap: the passphrase keyboard.",

@@ -79,20 +79,21 @@ recovery words with an empty passphrase. It is a real, working, funded signer.
 It pairs with a coordinator and it signs, because a wallet that cannot do those
 things is not a story anyone would believe. It asks for **no passphrase at all**.
 
-The owner's real wallet is behind **a word the owner writes** with a finger
-at setup, and only that word ever draws the passphrase keyboard. The word is
+The owner's real wallet is behind **a drawing of the owner's own**, made with a
+finger at setup (1337, initials, a shape), and only that drawing ever brings up
+the passphrase keyboard. It is
 matched by its shape and its exact number of strokes, and only when the owner
-taps the screen once after it. Shape alone cannot tell a finished word from
+taps the screen once after it. Shape alone cannot tell a finished drawing from
 KISS paused partway, so without the tap a pause in KISS could reach the
 keyboard; nobody drawing KISS taps after it. KISS opens the decoy whatever
-word is set, and a drawing that could read as both opens the decoy; KISS is
-read on the whole drawing, the tap included. Setup refuses a word that reads
+drawing is set, and a drawing that could read as both opens the decoy; KISS is
+read on the whole drawing, the tap included. Setup refuses a drawing that reads
 as KISS, holds KISS in any run of its strokes, or reads as KISS with one tap
 to its right (K, I, S and a dot where the last S goes). That tap is a
-sample: a word that reads as KISS only with a tap placed elsewhere passes
+sample: a drawing that reads as KISS only with a tap placed elsewhere passes
 setup and, tapped there, opens the decoy, which fails safe. A
 drawing is judged whole: a stroke that went wrong spoils it, and the owner
-waits about three seconds for the cover to forget it and writes the word again.
+waits about three seconds for the cover to forget it and draws it again.
 
 The reasoning: a passphrase field on screen is itself a tell. It proves there is
 something being left out of it, and you can never demonstrate that the
@@ -101,25 +102,25 @@ does nothing is also more suspicious than one that opens a modest wallet. So the
 obvious gesture, the one a researched attacker would try, lands somewhere
 plausible and complete.
 
-The word is a door, not a key. Drawing it only shows the keyboard, and the
-passphrase typed there decides which keys open. So writing a new word, which
+The owner's drawing is a door, not a key. Drawing it only shows the keyboard, and the
+passphrase typed there decides which keys open. So drawing a new one, which
 anyone in the decoy can do from SETTINGS > SECURITY > WAYS IN, opens nothing
-new, and an owner who forgets their word draws KISS and writes another. That
+new, and an owner who forgets theirs draws KISS and draws another. That
 page is the same in both signers and never says which one it is in.
 
 On a signer with seed words, a drawing it recognises waits a short quiet
-moment after the finger lifts before anything opens, the same whether or not a
-word is set, so how fast a screen arrives does not say whether there is one.
+moment after the finger lifts before anything opens, the same whether or not an
+owner's drawing is set, so how fast a screen arrives does not say whether there is one.
 (The two tap shortcut on testnet opens at once, and an SD card being checked
 can add its own delay.) The decoy's keys start deriving as soon as either drawing is seen, so
 the decoy opens on the same beat whichever one it was.
 
-**A YubiKey, optional.** With one set, the word opens the passphrase keyboard
+**A YubiKey, optional.** With one set, the owner's drawing opens the passphrase keyboard
 only when the owner's YubiKey proved itself when it was plugged in and was
 still there at the signer's last look, about four times a second, so a key
 pulled out can still count for that moment; without it the
-word opens the decoy, on the same beat as KISS, and no screen mentions a
-YubiKey. Someone who learned the word, or forced the owner to draw it, still
+drawing opens the decoy, on the same beat as KISS, and no screen mentions a
+YubiKey. Someone who learned the drawing, or forced the owner to draw it, still
 lands in the decoy. It chooses which signer opens and encrypts nothing: a lost
 YubiKey is removed with the passphrase backup, and the seed words plus the
 passphrase restore everything anywhere.
@@ -130,18 +131,18 @@ The limits are worth stating:
   the design. It does not defend against an attacker who has read this page,
   knows there is a second way in, and is willing to keep asking. Nothing on a
   device can.
-- With a YubiKey set, someone in the decoy can write a new word and draw it:
+- With a YubiKey set, someone in the decoy can set a new drawing and draw it:
   landing in the decoy instead of on the keyboard tells them a YubiKey is set.
-  Without one they learn nothing, since any word shows the keyboard.
-- Without flash encryption, a read of the flash shows a word is stored. A
-  device that keeps its seed words in flash or on SD and has no word of its
+  Without one they learn nothing, since any drawing shows the keyboard.
+- Without flash encryption, a read of the flash shows a drawing is stored. A
+  device that keeps its seed words in flash or on SD and has no drawing of its
   own writes a randomly generated stand-in, at boot when its storage takes the
-  write, so the presence of a word alone does not show the owner set one. A
+  write, so the presence of a drawing alone does not show the owner set one. A
   count of 1 or 6 to 12 strokes shows that someone enrolled it (a stand-in has
   2 to 5). A readable YubiKey record shows that a YubiKey was enrolled, until
   flash encryption is on.
-- An update from a build with the old swipe erases the swipe and any drawn
-  word once, at its first boot, and shows a one time notice in whichever
+- An update from a build with the old swipe erases the swipe and any stored
+  drawing once, at its first boot, and shows a one time notice in whichever
   signer opens first: under the old rule a drawn word opened the decoy.
 
 ## Phase 1, flash and NVS encryption, secure boot in the same burn
@@ -367,8 +368,8 @@ stands between a dump and the coins.
 ### Without a passphrase, KISS is the front door
 
 On a device with no passphrase the decoy is the only signer, so KISS opens the
-funded keys straight from the game, with no login screen. There is no word step
-then: setup asks for a word only after a passphrase is chosen. Matching is
+funded keys straight from the game, with no login screen. There is no drawing
+step then: setup asks for one only after a passphrase is chosen. Matching is
 geometric, so timing tells an attacker nothing, and the drawing is replayable
 by anyone who watched it once. There is deliberately no attempt counter and no
 failure message, because either would prove a second way in exists. An owner
