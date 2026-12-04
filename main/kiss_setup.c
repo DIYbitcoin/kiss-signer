@@ -143,6 +143,7 @@ static void cards_intro_screen(void);
 // helpers it borrows its evidence from.
 static void check_screen(bool degenerate);
 static void slips_forget(void);
+static void stage_fail_screen(void);
 static void goto_method_cb(lv_event_t *e);
 static void cards_cksum_open(void);
 static void cards_cksum_screen(void);
@@ -388,8 +389,15 @@ static void store_and_finish(void)
         else if (s_restore) kiss_seed_set_source(WSEED_SRC_RESTORE);
         s_typed_restore = s_restore && !s_cards && !s_verify;
     }
-    if (rc != 0) {                          // restore path: checksum failed
-        check_screen(false);
+    if (rc != 0) {
+        // Words that fail validation are a paper problem, with repairs.
+        // Valid words refused for another reason are not, and saying "a
+        // word is wrong" would send the owner to a paper that is right.
+        join_words(words, sizeof words);
+        const bool valid = kiss_seed_validate(words) == 0;
+        kiss_wipe(words, sizeof words);
+        if (valid) stage_fail_screen();
+        else       check_screen(false);
         return;
     }
     void (*cb)(void) = s_done;
@@ -3574,6 +3582,18 @@ static void check_screen(bool degenerate)
     check_draw(degenerate);
 }
 
+// Valid seed words the staging refused (store_and_finish): nothing is wrong
+// with the paper, so this screen does not say so.
+static void stage_fail_screen(void)
+{
+    slips_forget();
+    mk_screen(tr(STR_W_STAGE_FAIL_T), NULL);
+    mk_body(tr(STR_W_STAGE_FAIL_B), SX(48), SY(96), SX(704),
+            WT_CONTENT_BOTTOM - SY(96), STOP_COL);
+    wt_arrow_action(s_scr, tr(STR_W_START_OVER), true, false, SX(48),
+                    WT_ACTION_Y, SX(240), false, goto_restore_cb, NULL);
+}
+
 static void check_draw(bool degenerate)
 {
     const int nslip = degenerate ? 0 : s_nslip;
@@ -5086,6 +5106,23 @@ void kiss_setup_test_check_screen(lv_obj_t *parent, void (*done_cb)(void))
         snprintf(s_w[s_nw], sizeof s_w[0], "%s", w ? w : "");
     }
     check_screen(false);
+}
+
+// The same words, handed to store_and_finish as a typed restore would.
+void kiss_setup_test_store_words(lv_obj_t *parent, void (*done_cb)(void))
+{
+    s_parent = parent;
+    s_done = done_cb;
+    s_restore = true;
+    s_verify = false;
+    s_cards = false;
+    s_count = 12;
+    for (s_nw = 0; s_nw < 12; s_nw++) {
+        const char *w = NULL;
+        kiss_seed_word(s_nw, &w);
+        snprintf(s_w[s_nw], sizeof s_w[0], "%s", w ? w : "");
+    }
+    store_and_finish();
 }
 #endif
 

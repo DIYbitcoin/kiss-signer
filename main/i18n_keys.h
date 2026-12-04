@@ -746,6 +746,8 @@ enum {
     STR_W_CHECK_B,
     STR_W_CHECK_S,
     STR_W_CHECK_T,
+    STR_W_STAGE_FAIL_B,
+    STR_W_STAGE_FAIL_T,
     STR_W_SLIP_B,
     STR_W_SLIP_FMT,
     STR_W_CHOOSE_CARDS,

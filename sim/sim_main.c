@@ -247,7 +247,11 @@ int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
 }
 int kiss_seed_degenerate(const char *m) { (void)m; return 0; }
 int kiss_seed_degenerate_checked(const char *m) { return m && *m ? 0 : -1; }
+// One-shot: the next staging refuses valid words, as a flash that cannot
+// read its mode does. Opens the SEED WORDS NOT TAKEN screen.
+static int g_sim_stage_fail;
 int kiss_seed_stage(const char *m) {
+  if (g_sim_stage_fail) { g_sim_stage_fail = 0; return -1; }
   snprintf(s_sim_pending, sizeof s_sim_pending, "%s", m);
   s_sim_has_pending = 1;
   return 0;
@@ -7963,6 +7967,19 @@ int main(void) {
       extern void kiss_setup_close_for_test(void);
       kiss_setup_close_for_test(); pump(4);
     }
+  }
+  // Valid seed words the staging refuses are not a paper problem: their own
+  // screen, never "a word is wrong", and no repairs.
+  {
+    extern void kiss_setup_test_store_words(lv_obj_t *, void (*)(void));
+    g_sim_stage_fail = 1;
+    kiss_setup_test_store_words(lv_screen_active(), NULL); pump(8);
+    save("/tmp/sim_restore_stage_fail.ppm");
+    must_show("restore/stage fail: its own title", tr(STR_W_STAGE_FAIL_T));
+    must_not_show("restore/stage fail: not a paper problem", tr(STR_W_CHECK_B));
+    tap_str(STR_W_START_OVER, 3, 3);
+    extern void kiss_setup_close_for_test(void);
+    if (kiss_setup_active()) { kiss_setup_close_for_test(); pump(4); }
   }
   kiss_begin_setup(); pump(20);
   must_show("setup/new-chooser", tr(STR_W_SETUP_T));

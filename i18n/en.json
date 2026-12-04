@@ -743,6 +743,8 @@
   "W_CHECK_B": "a word is wrong or out of order.\ncheck your paper and try again.",
   "W_CHECK_S": "that is not a valid set of BIP39 seed words",
   "W_CHECK_T": "CHECK YOUR SEED WORDS",
+  "W_STAGE_FAIL_B": "these seed words are valid, but this signer could not take them. nothing was saved.\n\nstart over, or restart the signer and try again.",
+  "W_STAGE_FAIL_T": "SEED WORDS NOT TAKEN",
   "W_SLIP_B": "one may be written as a look alike. tap the one whose code is under your seed words.",
   "W_SLIP_FMT": "word #%d: %s  %s",
   "W_CHOOSE_CARDS": "BLIND DRAW",
