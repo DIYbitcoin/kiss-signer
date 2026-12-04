@@ -241,8 +241,8 @@ OFFLINE_INDEX = """<!doctype html>
         <label class="ack-row">
           <input id="ack" type="checkbox">
           <span>
-            I understand this replaces whatever firmware is on the device, and
-            I&rsquo;m starting with a wallet that holds nothing.
+            This erases the device. I&rsquo;m starting with keys that hold
+            nothing.
           </span>
         </label>
 

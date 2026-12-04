@@ -267,7 +267,7 @@ what each one costs.
 ## Day to day
 
 Under **KEYS > PAIR COORDINATOR**, export the watch-only output descriptor to
-Sparrow (or the zpub to BlueWallet). The coordinator tracks your UTXOs, builds
+Sparrow (or the zpub to BlueWallet). The coordinator tracks your coins, builds
 the PSBT and broadcasts it; KISS-signer verifies and signs.
 
 <table>

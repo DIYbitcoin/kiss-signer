@@ -561,12 +561,10 @@ DOCS_ALLOW = {
     "no wallet will accept": "no BIP39 implementation, not this one",
 }
 
-# NOTE: the WALLET rule is `\bwallet\b`, so it does not see the plural. The
-# three plural uses in docs/index.html ("test wallets only", "disposable
-# wallets only") are all the coordinator sense and correct, so widening it
-# today would buy one ALLOW entry per correct sentence and nothing else.
-# Written down rather than fixed, so the next person deciding knows it was a
-# decision.
+# NOTE: the WALLET rule is `\bwallet\b`, so it does not see the plural.
+# docs/index.html used it in the coordinator sense ("test wallets only"),
+# and that badge now reads "test funds only", so no plural use is left to
+# allow. Widen the rule if one comes back.
 
 
 def _blank(m):
