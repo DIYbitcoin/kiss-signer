@@ -382,6 +382,31 @@ int test_seed_layer(void) {
              kiss_seed_degenerate_checked(ALT_WORDS) == 1
              && kiss_seed_degenerate_checked(good12) == 0
              && kiss_seed_degenerate_checked(DEV_WORDS) == 0);
+        // Every BIP39 length is judged, not only 12 and 24; 27 words decode
+        // in the vendored libwally but no signer makes them: not judged, so
+        // an encrypted backup holding them is refused, never taken unjudged.
+        {
+            static const char *w15 = "frozen protect account local hawk pencil "
+                "rescue grid swallow receive spin device notice father salon";
+            static const char *w18 = "web mind puzzle material infant kitchen "
+                "vehicle guilt annual hope route boring lawn bottom tone forest "
+                "object direct";
+            static const char *w21 = "lake potato obey update small brother "
+                "object stone spin grant palace gun omit remain meadow memory "
+                "please camp romance since service";
+            static const char *w27 = "truck tuition property agree there fiber "
+                "final alert life hybrid album merit orient okay zero capable "
+                "potato dial income easy slim light blur tag diary culture fossil";
+            char out27[WSEED_MAX_MNEMONIC];
+            schk("degen checked: 15, 18 and 21 words are judged",
+                 kiss_seed_degenerate_checked(w15) == 0
+                 && kiss_seed_degenerate_checked(w18) == 0
+                 && kiss_seed_degenerate_checked(w21) == 0);
+            schk("degen checked: 27 words are not judged",
+                 kiss_seed_degenerate_checked(w27) == -1);
+            schk("plaintext: 27 seed words refused",
+                 kiss_seed_from_plaintext(w27, strlen(w27), out27, sizeof out27) != 0);
+        }
 
         // The two facts ABOUT a seed die with it. They are not settings and
         // are deliberately absent from KEEP_KEYS, so a wipe takes them -- and

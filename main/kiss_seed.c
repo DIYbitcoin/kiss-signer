@@ -2219,8 +2219,16 @@ int kiss_seed_degenerate_checked(const char *mnemonic)
         wally_bzero(ent, sizeof ent);
         return -1;                // not judged, whatever the reason
     }
+    // Every BIP39 length is judged: 12, 15, 18, 21 and 24 words. The vendored
+    // libwally also decodes 27 and 30 word phrases, which no signer makes and
+    // whose entropy does not fit here; those, like anything else not judged,
+    // answer -1, so a path that takes words refuses them.
+    if (n != 16 && n != 20 && n != 24 && n != 28 && n != 32) {
+        wally_bzero(ent, sizeof ent);
+        return -1;
+    }
     int bad = 0;
-    if (n == 16 || n == 32) {
+    {
         bad = entropy_degenerate(ent, n);
         if (!bad) {
             // BIP39's encoding run backwards. The first (words - 1) indices are
@@ -2231,7 +2239,7 @@ int kiss_seed_degenerate_checked(const char *mnemonic)
             // all of them instead would let the canonical "abandon" x11 + about
             // read as a set with one different word in it, which is the one
             // vector this has to keep refusing.
-            unsigned words = (unsigned)(n * 3 / 4);      // 16 -> 12, 32 -> 24
+            unsigned words = (unsigned)(n * 3 / 4);      // 16 -> 12 ... 32 -> 24
             uint16_t idx[WC_MAX];
             for (unsigned i = 0; i + 1 < words; i++) {
                 unsigned bit = i * 11, v = 0;
