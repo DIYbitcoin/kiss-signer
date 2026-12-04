@@ -20,7 +20,7 @@ static lv_obj_t *s_scr;
 static char s_words[WSEED_MAX_MNEMONIC];
 static char s_code[9];
 static int s_ncode;
-static void (*s_found_cb)(const char *m);
+static bool (*s_found_cb)(const char *m);
 static void (*s_back_cb)(void);
 static lv_obj_t *s_code_lbl, *s_go, *s_pct, *s_fill, *s_left;
 static lv_timer_t *s_timer;
@@ -228,18 +228,7 @@ static bool code_bytes(uint8_t fp[4])
 
 // -- the answer ----------------------------------------------------------------
 
-static void use_cb(lv_event_t *e)
-{
-    (void)e;
-    char m[WSEED_MAX_MNEMONIC];
-    void (*cb)(const char *) = s_found_cb;
-    const bool ok = !running() && s_fs.found
-                    && kiss_fpsearch_words(&s_fs, m, sizeof m) == 0;
-    s_found_cb = NULL;                 // close runs neither callback
-    kiss_fpfind_close();
-    if (ok && cb) cb(m);
-    kiss_wipe(m, sizeof m);
-}
+static void use_cb(lv_event_t *e);
 
 static void answer_back_cb(lv_event_t *e) { (void)e; stop_search(); entry_draw(); }
 
@@ -296,6 +285,22 @@ static void none_draw(const char *title, const char *body)
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     wt_arrow_action(scr, tr(STR_C_BACK), true, false, WT_BACK_X, WT_ACTION_Y,
                     SX(140), true, answer_back_cb, NULL);
+}
+
+// The answer goes to the screen that opened this, these screens still up:
+// taken, they close (the callback may have closed them already); refused,
+// the owner is told so here, and the answer stays to go BACK from.
+static void use_cb(lv_event_t *e)
+{
+    (void)e;
+    char m[WSEED_MAX_MNEMONIC];
+    bool (*cb)(const char *) = s_found_cb;
+    const bool ok = !running() && s_fs.found
+                    && kiss_fpsearch_words(&s_fs, m, sizeof m) == 0;
+    const bool taken = ok && cb && cb(m);
+    kiss_wipe(m, sizeof m);
+    if (taken) kiss_fpfind_close();
+    else if (s_active) none_draw(tr(STR_W_STAGE_FAIL_T), tr(STR_W_FIND_NOT_TAKEN_B));
 }
 
 // -- the search ----------------------------------------------------------------
@@ -366,7 +371,10 @@ static void tick_cb(lv_timer_t *t)
     if (s_pending) {
         if (running()) return;           // the stopped one is still ending
         s_pending = false;
-        if (!search_begin()) { entry_draw(); return; }
+        if (!search_begin()) {
+            none_draw(tr(STR_W_FIND_ERR_T), tr(STR_W_FIND_ERR_B));
+            return;
+        }
     }
     if (running()) { progress_show(); return; }
     if (s_fs.found) found_draw();
@@ -410,13 +418,14 @@ static void run_draw(void)
 static void go_cb(lv_event_t *e)
 {
     (void)e;
-    uint8_t fp[4], have[4];
+    uint8_t fp[4];
     if (!code_bytes(fp)) return;
-    // The typed seed words may give the code already: nothing to search for.
-    const bool same = kiss_seed_words_fp(s_words, have) == 0 && !memcmp(fp, have, 4);
+    // The typed seed words may give the fingerprint already: nothing to
+    // search for. Seed words that could not be judged are not searched past.
+    const int typed = kiss_fpsearch_typed(s_words, fp);
     kiss_wipe(fp, sizeof fp);
-    kiss_wipe(have, sizeof have);
-    if (same) { none_draw(tr(STR_W_FIND_SAME_T), tr(STR_W_FIND_SAME_B)); return; }
+    if (typed < 0) { none_draw(tr(STR_W_FIND_ERR_T), tr(STR_W_FIND_ERR_B)); return; }
+    if (typed) { none_draw(tr(STR_W_FIND_SAME_T), tr(STR_W_FIND_SAME_B)); return; }
     s_pending = true;
     run_draw();
 }
@@ -452,7 +461,7 @@ static void entry_draw(void)
 bool kiss_fpfind_test_running(void) { return running(); }
 #endif
 
-void kiss_fpfind_open(const char *mnemonic, void (*found)(const char *m),
+void kiss_fpfind_open(const char *mnemonic, bool (*found)(const char *m),
                       void (*back)(void))
 {
     kiss_fpfind_close();

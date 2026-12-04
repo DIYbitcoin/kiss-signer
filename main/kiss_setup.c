@@ -3570,9 +3570,11 @@ static int slips_find(int page)
 
 // FIND BY CODE took seed words: they go in place of the typed ones and on
 // the way a repair goes, so the degenerate gate and the staging judge them.
-static void find_found(const char *m)
+// Taken whenever the seed words fit: store_and_finish says itself what came
+// of them, on the setup screens under the search.
+static bool find_found(const char *m)
 {
-    if (!s_restore || s_verify || s_cards) return;
+    if (!s_restore || s_verify || s_cards) return false;
     char w[24][sizeof s_w[0]] = {{0}};   // copied whole: nothing stale rides along
     int n = 0;
     bool fits = true;
@@ -3587,13 +3589,15 @@ static void find_found(const char *m)
         n++;
         p += l;
     }
-    if (fits && n == s_nw) {
+    const bool take = fits && n == s_nw;
+    if (take) {
         memcpy(s_w, w, sizeof w < sizeof s_w ? sizeof w : sizeof s_w);
         slip_rows_scrub();
         slips_forget();
         store_and_finish();
     }
     kiss_wipe(w, sizeof w);
+    return take;
 }
 
 static void find_cb(lv_event_t *e)

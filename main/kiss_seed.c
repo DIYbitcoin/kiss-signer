@@ -2417,7 +2417,9 @@ static int word_index(const char *w)
 }
 
 // The BIP39 checksum straight from the indices: no string, no lookup.
-static bool idx_checksum_ok(const uint16_t *idx, int n)
+// 1 the checksum holds, 0 it does not, -1 the hash itself failed: a
+// candidate that could not be judged is not a candidate that failed.
+static int idx_checksum(const uint16_t *idx, int n)
 {
     uint8_t b[33] = {0}, h[SHA256_LEN];
     for (int i = 0; i < n; i++)
@@ -2428,8 +2430,8 @@ static bool idx_checksum_ok(const uint16_t *idx, int n)
         }
     const size_t ent = n == 24 ? 32 : 16;
     const unsigned cs = n == 24 ? 8 : 4;
-    bool ok = wally_sha256(b, ent, h, sizeof h) == WALLY_OK
-              && (h[0] >> (8 - cs)) == (b[ent] >> (8 - cs));
+    int ok = wally_sha256(b, ent, h, sizeof h) != WALLY_OK ? -1
+           : (h[0] >> (8 - cs)) == (b[ent] >> (8 - cs));
     wally_bzero(b, sizeof b);
     wally_bzero(h, sizeof h);
     return ok;
@@ -2504,7 +2506,9 @@ static int fpsearch_try(kiss_fpsearch_t *s, uint32_t t, int *derived)
     if (f.kind == KISS_FIX_SWAP) { c[f.pos] = s->idx[f.pos + 1]; c[f.pos + 1] = s->idx[f.pos]; }
     else c[f.pos] = f.word;
     int r = 1;
-    if (idx_checksum_ok(c, n)) {
+    const int cs = idx_checksum(c, n);
+    if (cs < 0) r = -1;
+    else if (cs) {
         char m[WSEED_MAX_MNEMONIC];
         uint8_t got[4];
         (*derived)++;
@@ -2536,6 +2540,20 @@ int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget)
     }
     s->derived += (uint32_t)derived;
     return s->done ? 1 : 0;
+}
+
+int kiss_fpsearch_typed(const char *mnemonic, const uint8_t fp[4])
+{
+    kiss_fpsearch_t t;
+    if (!fp || kiss_fpsearch_init(&t, mnemonic, fp) != 0) return -1;
+    int r = idx_checksum(t.idx, t.n);
+    if (r == 1) {                       // valid: its own code may be the one
+        uint8_t have[4];
+        r = kiss_seed_words_fp(mnemonic, have) != 0 ? -1 : !memcmp(have, fp, 4);
+        wally_bzero(have, sizeof have);
+    }
+    kiss_fpsearch_wipe(&t);
+    return r;
 }
 
 int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n)

@@ -766,6 +766,7 @@
   "W_FIND_NONE_B": "no single wrong word or swapped pair gives this code. check the code, then your paper.",
   "W_FIND_ERR_T": "SEARCH STOPPED",
   "W_FIND_ERR_B": "the signer could not finish this search. try it again.",
+  "W_FIND_NOT_TAKEN_B": "these seed words could not be taken. nothing was changed.",
   "W_FIND_SAME_T": "ALREADY MATCHES",
   "W_FIND_SAME_B": "your seed words already give this code. if your paper shows another code, type that one.",
   "W_STAGE_FAIL_T": "SEED WORDS NOT TAKEN",

@@ -418,6 +418,16 @@ int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget) {
   }
   return s->done ? 1 : 0;
 }
+// The typed seed words before a search, by the words_fp stand in above. The
+// walk's failed judgement of them: SEARCH STOPPED, no search started.
+static bool g_sim_find_typed_fail;
+bool kiss_fpfind_test_running(void);
+int kiss_fpsearch_typed(const char *m, const uint8_t fp[4]) {
+  uint8_t have[4];
+  if (g_sim_find_typed_fail || !m || !fp) return -1;
+  if (kiss_seed_words_fp(m, have) != 0) return 0;
+  return !memcmp(have, fp, 4);
+}
 int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n) {
   if (!s || !out || !s->found) return -1;
   size_t o = 0;
@@ -8020,6 +8030,27 @@ int main(void) {
     must_show("restore/fp find: already a match", tr(STR_W_FIND_SAME_B));
     tap_str(STR_C_BACK, 3, 8);
     must_show("restore/fp find: BACK to the code", tr(STR_W_FIND_S));
+    // Found, but the staging refuses it: the owner is told, nothing moved.
+    {
+      char was[sizeof s_sim_pending];
+      snprintf(was, sizeof was, "%s", s_sim_pending);
+      for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
+      fpfind_type("5EED0C0D");
+      tap_str(STR_W_FIND_GO, 3, 8);
+      pump(300);
+      must_show("restore/fp find: found", tr(STR_W_FIND_OK_T));
+      g_sim_stage_fail = WSEED_ERR_STAGE_BUSY;
+      tap_str(STR_W_FIND_USE, 3, 8);
+      g_sim_stage_fail = 0;
+      save("/tmp/sim_find_not_taken.ppm");
+      must_show("restore/fp find: a refusal says so", tr(STR_W_FIND_NOT_TAKEN_B));
+      if (strcmp(was, s_sim_pending) != 0) {
+        printf("FAIL: restore/fp find: a refused answer changed the staging\n");
+        g_walk_fails++;
+      }
+      tap_str(STR_C_BACK, 3, 8);
+      must_show("restore/fp find: BACK from a refusal", tr(STR_W_FIND_S));
+    }
     // A search outlives the login's two minute deadline: on the device it
     // takes minutes with nobody touching. The deadline still takes the
     // passphrase on time; the answer is staged, and the login asks for the
@@ -8255,6 +8286,17 @@ int main(void) {
     must_not_show("find: a failed search is not NOT FOUND", tr(STR_W_FIND_NONE_B));
     tap_str(STR_C_BACK, 3, 8);
     must_show_exact("find: BACK after a failure keeps the code", "1234 5679");
+    // The typed seed words could not be judged: no search past them.
+    g_sim_find_typed_fail = true;
+    tap_str(STR_W_FIND_GO, 3, 24);
+    g_sim_find_typed_fail = false;
+    must_show("find: typed words not judged says so", tr(STR_W_FIND_ERR_B));
+    if (kiss_fpfind_test_running()) {
+      printf("FAIL: find: a search started past typed words not judged\n");
+      g_walk_fails++;
+    }
+    tap_str(STR_C_BACK, 3, 8);
+    must_show_exact("find: BACK after that keeps the code", "1234 5679");
     for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
     // STOP once a search runs, back to the code. The stopped search must end
     // there: one left running would answer the next SEARCH with its own code.

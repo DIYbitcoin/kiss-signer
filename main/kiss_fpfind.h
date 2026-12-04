@@ -16,12 +16,15 @@
 #include "lvgl.h"
 
 // `mnemonic`: the typed seed words, 12 or 24 list words, checksum or not.
-// `found(m)`: the owner took the seed words that give the code; `m` is wiped
-// after the call. `back()`: the owner left with nothing. Either one runs once,
-// after these screens are gone.
-void kiss_fpfind_open(const char *mnemonic, void (*found)(const char *m),
+// `found(m)`: the owner took the seed words that give the fingerprint; it
+// runs with these screens still up and returns whether it took them. Taken,
+// the screens close (if `found` has not closed them); refused, they say the
+// seed words were not taken. `m` is wiped after the call. `back()`: the owner
+// left with nothing, run after these screens are gone.
+void kiss_fpfind_open(const char *mnemonic, bool (*found)(const char *m),
                       void (*back)(void));
-// Gone at once, with a search under way stopped and every copy wiped, and
-// neither callback run: the idle wipe, a lock, a torn down setup.
+// The screens go at once and neither callback runs: the idle wipe, a lock, a
+// torn down setup. A search under way is stopped; its worker wipes the search
+// state on its way out, a moment later, and every other copy goes here.
 void kiss_fpfind_close(void);
 bool kiss_fpfind_active(void);

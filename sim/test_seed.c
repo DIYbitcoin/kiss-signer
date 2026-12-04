@@ -261,6 +261,20 @@ int test_seed_layer(void) {
             schk("find: a refused start leaves nothing behind",
                  fs.n == 0 && fs.idx[0] == 0 && fs.idx[5] == 0);
             kiss_fpsearch_wipe(&fs);
+            // The typed seed words, judged before any search.
+            schk("find: the true code again", kiss_seed_words_fp(orig, fp) == 0);
+            memcpy(bad, fp, 4);
+            bad[3] ^= 1;
+            schk("find: typed seed words that give the fingerprint match",
+                 kiss_fpsearch_typed(orig, fp) == 1);
+            schk("find: typed seed words with another fingerprint do not",
+                 kiss_fpsearch_typed(orig, bad) == 0);
+            schk("find: typed seed words failing the checksum are searched",
+                 kiss_fpsearch_typed("legal winner thank year wave sausage "
+                                     "music useful legal winner thank yellow", fp) == 0);
+            schk("find: typed seed words off the list are not judged",
+                 kiss_fpsearch_typed("legal winner thank year wave sausage "
+                                     "wurth useful legal winner thank yellow", fp) == -1);
         }
         schk("slips from: a negative skip refused",
              kiss_seed_slips_from(DEV_WORDS, -1, sl, 1) == -1);

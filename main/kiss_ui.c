@@ -1343,6 +1343,9 @@ static void fp_tap_cb(lv_event_t *e) {
   // A tap that reaches a fingerprint screen already retired does nothing.
   // The RECOVER retry calls in with no event and no screen, on purpose.
   if (e && !s_fpscr) return;
+  // Nor from a button of a retired one, still waiting to be deleted: the
+  // live screen's state would answer for words it did not show.
+  if (e && !wt_obj_within(lv_event_get_current_target(e), s_fpscr)) return;
   // Nor while the OTHER CODE list covers it: the owner is still comparing
   // codes, and TAP TO OPEN commits on a plain tap.
   if (e && s_slipscr) return;
@@ -1508,10 +1511,11 @@ void kiss_ui_idle_wipe(void) {
   // the wipe would redraw the fingerprint under the empty passphrase. Its
   // repairs go too, so a tap already on its way finds nothing to stage.
   //
-  // A FIND BY CODE search stays. It takes minutes with nobody touching, it
-  // works on the seed words alone, and its answer is staged with the owner
-  // asked for the passphrase again (fp_find_found). The passphrase still
-  // goes on time, here.
+  // A FIND BY CODE search stays, whatever page of it is up. It takes
+  // minutes with nobody touching and works on the seed words alone, which
+  // are staged and have no deadline in setup; its answer is staged with the
+  // owner asked for the passphrase again (fp_find_found). The passphrase
+  // still goes on time, here.
   if (kiss_fpfind_active()) { fp_slips_close(false); fp_slips_forget(); }
   else fp_slips_close(true);
   wipe_login_secrets();
@@ -2397,12 +2401,17 @@ static void fp_slips_more_cb(lv_event_t *e) {
 // wipe may have taken the passphrase and this screen during the search: the
 // words are staged all the same, and the login under the search asks for the
 // passphrase before any code is shown.
-static void fp_find_found(const char *m) {
-  if (kiss_seed_stage_gen() != s_fp_gen) { fp_redraw_restaged(); return; }
+//
+// Refused (other seed words staged since, the weak seed check, the staging
+// itself) it returns false, and the search screens say so: the owner must
+// not go on believing the seed words were corrected.
+static bool fp_find_found(const char *m) {
+  if (kiss_seed_stage_gen() != s_fp_gen) return false;
   const bool ok = kiss_seed_degenerate_checked(m) == 0 && kiss_seed_stage(m) == 0;
-  if (ok) kiss_seed_mark_typed();
-  if (!ok || !s_fpscr) return;           // the screen under it stays true
-  fp_redraw_restaged();
+  if (!ok) return false;                 // the screen under it stays true
+  kiss_seed_mark_typed();
+  if (s_fpscr) fp_redraw_restaged();
+  return true;
 }
 
 static void fp_find_open(void) {

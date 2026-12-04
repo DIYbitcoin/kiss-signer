@@ -310,6 +310,9 @@ int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t f
 int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget);
 // The seed words with the found fix in them, spaced, into out. 0 on success.
 int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n);
+// The typed seed words themselves, before a search: 1 they already give `fp`,
+// 0 they do not (a failed checksum included), -1 they could not be judged.
+int kiss_fpsearch_typed(const char *mnemonic, const uint8_t fp[4]);
 void kiss_fpsearch_wipe(kiss_fpsearch_t *s);
 
 // The master fingerprint of `mnemonic` with NO passphrase: the code that goes
