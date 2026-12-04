@@ -204,6 +204,14 @@ int kiss_seed_load(char *out, size_t n) {
   snprintf(out, n, "%s", s_sim_seed);
   return 0;
 }
+// The words kiss_seed_load would hand out, without spending its one-shot
+// failure seam.
+static int s_sim_seed_words_are(const char *m) {
+  const char *w = s_sim_temp ? s_sim_temp_words
+                : s_sim_has_pending ? s_sim_pending
+                : s_sim_has_seed ? s_sim_seed : NULL;
+  return w && strcmp(w, m) == 0;
+}
 // One-shot failure seam: NVS erase/commit CAN fail on the device, and the
 // COULD NOT ERASE screen is only reachable through that failure -- with no
 // seam it is a titled screen the walk never opens, which is exactly the
@@ -239,7 +247,15 @@ int kiss_seed_slips_from(const char *m, int skip, kiss_slip_t out[], int max) {
 int kiss_seed_slips(const char *m, kiss_slip_t out[], int max) {
   return kiss_seed_slips_from(m, 0, out, max);
 }
+// The seed words alone give 73C5DA0A, as kiss_fingerprint(NULL) says in the
+// sim: the words this signer holds (what kiss_seed_load hands out) answer
+// that, and any other words, a repair's, a code of their own.
+static int s_sim_seed_words_are(const char *m);
 int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
+  if (m && s_sim_seed_words_are(m)) {
+    out[0] = 0x73; out[1] = 0xC5; out[2] = 0xDA; out[3] = 0x0A;
+    return 0;
+  }
   unsigned char h = 0;
   for (const char *p = m ? m : ""; *p; p++) h = (unsigned char)((h * 31) ^ *p);
   out[0] = 0x1A ^ h; out[1] = 0x2B ^ h; out[2] = 0x3C ^ h; out[3] = 0x4D ^ h;
@@ -6721,8 +6737,12 @@ int main(void) {
   save("/tmp/sim_words.ppm");                       // 3x4, dim numbers, WARN band
   // The code under the seed words is theirs alone (73C5DA0A in the sim),
   // never the open session's passphrase code.
-  must_show("words/the paper's code is the seed words alone",
-            "UNDER THEM: 73C5DA0A");
+  // find_label_text: must_show passes on half a needle, so wrong digits
+  // after "UNDER THEM: " would slip by.
+  if (!find_label_text(lv_screen_active(), "UNDER THEM: 73C5DA0A")) {
+    printf("FAIL: words/the paper's code is the seed words alone\n");
+    g_walk_fails++;
+  }
   // Leaving must zero the words in the grid's own label memory before LVGL
   // frees it: DONE is sent straight to its button, and the label is read
   // before the async delete has run.
