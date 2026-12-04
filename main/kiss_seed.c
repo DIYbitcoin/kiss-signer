@@ -2508,8 +2508,11 @@ static int fpsearch_try(kiss_fpsearch_t *s, uint32_t t, int *derived)
         char m[WSEED_MAX_MNEMONIC];
         uint8_t got[4];
         (*derived)++;
-        if (idx_words(c, n, m, sizeof m) == 0 && kiss_seed_words_fp(m, got) == 0
-            && !memcmp(got, s->fp, 4)) {
+        // A derivation that fails judged nothing: the search cannot go on to
+        // say that no correction gives the code.
+        if (idx_words(c, n, m, sizeof m) != 0 || kiss_seed_words_fp(m, got) != 0)
+            r = -1;
+        else if (!memcmp(got, s->fp, 4)) {
             s->fix = f;
             r = 2;
         }
@@ -2529,6 +2532,7 @@ int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget)
         const int r = fpsearch_try(s, s->next++, &derived);
         looked++;
         if (r == 2) { s->found = true; s->done = true; }
+        if (r < 0) { s->failed = true; s->done = true; }
     }
     s->derived += (uint32_t)derived;
     return s->done ? 1 : 0;

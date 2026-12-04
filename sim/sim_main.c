@@ -397,9 +397,12 @@ int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *m, const uint8_t fp[4]) {
 }
 // Tries a step: the walk slows it to hold a search past the login deadline.
 static uint32_t g_sim_find_stride = 1024;
+// The walk's failed key derivation: the search ends with nothing judged.
+static bool g_sim_find_fail;
 int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget) {
   static const uint8_t hit[4] = { 0x5E, 0xED, 0x0C, 0x0D };
   if (!s || !s->n) return 1;
+  if (g_sim_find_fail) { s->failed = s->done = true; return 1; }
   const uint32_t last = (uint32_t)(s->n - 1) + (uint32_t)s->n * 2048u;
   const uint32_t at = last + (uint32_t)s->n * 2048u * 6u / 10u;
   for (int i = 0; i < budget && !s->done; i++) {
@@ -8211,6 +8214,16 @@ int main(void) {
     must_show("find: not found", tr(STR_W_FIND_NONE_B));
     tap_str(STR_C_BACK, 3, 8);
     must_show_exact("find: BACK keeps the code", "1234 5679");
+    // A key derivation that failed: not a NOT FOUND, and BACK keeps the code.
+    g_sim_find_fail = true;
+    tap_str(STR_W_FIND_GO, 3, 24);
+    pump(40);
+    g_sim_find_fail = false;
+    save("/tmp/sim_find_err.ppm");
+    must_show("find: a failed search says so", tr(STR_W_FIND_ERR_B));
+    must_not_show("find: a failed search is not NOT FOUND", tr(STR_W_FIND_NONE_B));
+    tap_str(STR_C_BACK, 3, 8);
+    must_show_exact("find: BACK after a failure keeps the code", "1234 5679");
     for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
     // STOP once a search runs, back to the code. The stopped search must end
     // there: one left running would answer the next SEARCH with its own code.

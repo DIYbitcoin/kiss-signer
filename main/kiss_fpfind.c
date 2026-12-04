@@ -323,6 +323,7 @@ static void tick_cb(lv_timer_t *t)
     }
     if (running()) { progress_show(); return; }
     if (s_fs.found) found_draw();
+    else if (s_fs.failed) none_draw(tr(STR_W_FIND_ERR_T), tr(STR_W_FIND_ERR_B));
     else none_draw(tr(STR_W_FIND_NONE_T), tr(STR_W_FIND_NONE_B));
 }
 

@@ -299,6 +299,7 @@ typedef struct {
     uint32_t next, total;   // tries looked at, and how many there are
     uint32_t derived;       // tries that reached the key derivation
     bool done, found;
+    bool failed;            // a key derivation failed: ended, nothing judged
     kiss_fix_t fix;         // valid when found
 } kiss_fpsearch_t;
 // 0, or -1 when `mnemonic` is not 12 or 24 list words. The words need not
