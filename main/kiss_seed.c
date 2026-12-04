@@ -2314,31 +2314,33 @@ int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max)
 {
     if (!mnemonic || (max > 0 && !out))
         return -1;
+    // The words are copied out, so every exit after the first copy runs
+    // through `out:` and its wipe, a refusal as much as an answer.
     char w[24][12];
-    int n = 0;
+    char m[WSEED_MAX_MNEMONIC];
+    int n = 0, found = -1;
     for (const char *p = mnemonic; *p;) {
         while (*p == ' ') p++;
         if (!*p) break;
         size_t l = 0;
         while (p[l] && p[l] != ' ') l++;
-        if (n == 24 || l >= sizeof w[0]) return -1;
+        if (n == 24 || l >= sizeof w[0]) goto out;
         memcpy(w[n], p, l);
         w[n][l] = 0;
         n++;
         p += l;
     }
     if (n != 12 && n != 24)
-        return -1;
+        goto out;
     for (int i = 0; i < n; i++) {
         bool on = false;
         for (int k = 0; k < BIP39_WORDLIST_LEN && !on; k++)
             on = !strcmp(w[i], bip39_get_word_by_index(NULL, (size_t)k));
-        if (!on) return -1;
+        if (!on) goto out;
     }
     // Each word, each of its twins: rebuild the mnemonic with that one word
     // swapped in and let the real validator judge the checksum.
-    char m[WSEED_MAX_MNEMONIC];
-    int found = 0;
+    found = 0;
     for (int i = 0; i < n; i++) {
         for (int k = 0; k < BIP39_WORDLIST_LEN; k++) {
             const char *t = bip39_get_word_by_index(NULL, (size_t)k);
@@ -2356,6 +2358,7 @@ int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max)
             found++;
         }
     }
+out:
     wally_bzero(m, sizeof m);
     wally_bzero(w, sizeof w);
     return found;

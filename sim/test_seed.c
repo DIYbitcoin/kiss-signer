@@ -174,6 +174,31 @@ int test_seed_layer(void) {
         schk("slips: 11 words refused",
              kiss_seed_slips("legal winner thank year wave sausage worth "
                              "useful legal winner thank", sl, 1) == -1);
+        schk("slips: 13 words refused",
+             kiss_seed_slips("legal winner thank year wave sausage worth "
+                             "useful legal winner thank yellow yellow", sl, 1) == -1);
+        schk("slips: an overlong last word refused",
+             kiss_seed_slips("legal winner thank year wave sausage worth "
+                             "useful legal winner thank yellowyellow", sl, 1) == -1);
+        // Spaces between words are not a word: the same one repair.
+        n = kiss_seed_slips("  legal  dinner thank year wave sausage worth "
+                            "useful legal winner thank yellow  ", sl, KISS_SLIP_MAX);
+        schk("slips: extra spaces give the same repair",
+             n == 1 && sl[0].pos == 1 && kiss_seed_word(sl[0].word, &w) == 0
+             && !strcmp(w, "winner"));
+        // 24 words, the 8 bit checksum: "wage" for the second "wave" breaks
+        // it, and word #13 back to wave is among the repairs.
+        n = kiss_seed_slips("legal winner thank year wave sausage worth useful "
+                            "legal winner thank year wage sausage worth useful "
+                            "legal winner thank year wave sausage worth title",
+                            sl, KISS_SLIP_MAX);
+        {
+            bool back = false;
+            for (int i = 0; i < n && i < KISS_SLIP_MAX; i++)
+                back |= sl[i].pos == 12 && kiss_seed_word(sl[i].word, &w) == 0
+                        && !strcmp(w, "wave");
+            schk("slips: 24 words, word #13 back to wave is offered", n >= 1 && back);
+        }
         // The code a slip's words give, so the owner can match the paper:
         // the "abandon ... about" vector's is the well known 73C5DA0A.
         uint8_t f1[4] = {0}, f2[4] = {0};
