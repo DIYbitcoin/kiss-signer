@@ -68,6 +68,10 @@ static int s_nw;                // words collected so far
 static int s_count;             // 12 or 24
 static int s_wpage;             // which 12-word page the reveal is showing
 static bool s_restore;
+// The words staged last were typed in by hand from a paper (not drawn, not
+// an encrypted backup). Kept in RAM with the staging, for OTHER CODE on the
+// fingerprint screen: the stored source tag is a write that can fail.
+static bool s_typed_restore;
 static bool s_verify;           // reuse the restore keypad to CHECK the paper backup
 static bool s_verify_ok;        // result returned to the caller after this check
 static bool s_verify_pass;      // ...and the passphrase leg was asked for
@@ -382,6 +386,7 @@ static void store_and_finish(void)
             kiss_seed_set_entropy_note(WSEED_ENTQ_NONE);
         if (s_cards)        kiss_seed_set_source(WSEED_SRC_CARDS);
         else if (s_restore) kiss_seed_set_source(WSEED_SRC_RESTORE);
+        s_typed_restore = s_restore && !s_cards && !s_verify;
     }
     if (rc != 0) {                          // restore path: checksum failed
         check_screen(false);
@@ -4051,6 +4056,7 @@ static void storage_screen(void)
 
 // ---- entry ----
 bool kiss_setup_restoring(void) { return s_restore; }
+bool kiss_setup_typed_restore(void) { return s_typed_restore; }
 
 static void new_cb(lv_event_t *e)     { (void)e; s_restore = false; storage_screen(); }
 static void restore_cb(lv_event_t *e) { (void)e; s_restore = true;  storage_screen(); }
@@ -4353,6 +4359,7 @@ static int kef_open_cb(const char *pass, size_t len)
     if (rc == 0) {
         kiss_seed_set_entropy_note(WSEED_ENTQ_NONE);   // as qr_text_cb, and why
         kiss_seed_set_source(WSEED_SRC_KEF);
+        s_typed_restore = false;
     }
     kiss_wipe(words, sizeof words);
     kiss_wipe(plain, sizeof plain);

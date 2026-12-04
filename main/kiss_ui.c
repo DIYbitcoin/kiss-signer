@@ -2223,8 +2223,10 @@ static void show_fingerprint(void) {
   //
   // Typed restores only. Words out of an encrypted backup are not a copy in
   // somebody's hand, and an edited set would still be called the backup's.
+  // Asked of setup's own RAM state, not the stored source tag: that is a
+  // write which can fail and leave an older restore's tag behind.
   fp_slips_close(true);
-  if (s_setup_mode && s_restore_mode && kiss_seed_source() == WSEED_SRC_RESTORE) {
+  if (s_setup_mode && s_restore_mode && kiss_setup_typed_restore()) {
     char m[WSEED_MAX_MNEMONIC];
     if (kiss_seed_load(m, sizeof m) == 0) {
       int n = kiss_seed_slips(m, NULL, 0);      // how many; pages fill later
