@@ -2142,7 +2142,7 @@ static void show_fingerprint(void) {
     // it, and the second one is the branch where something has gone wrong:
     // every passphrase is valid, so a code that does not match the paper is
     // the ONLY signal a typo ever gets.
-    wt_fact_t facts[2] = {
+    wt_fact_t facts[3] = {
       { .cap = tr(nopass ? STR_L_NO_PASSPHRASE : STR_D_PASSPHRASE),
         .val = tr(nopass ? STR_L_FP_NOTE_NOPASS : STR_L_FP_NOTE),
         .icon = nopass ? WT_ICON_KEY : WT_ICON_LOCK },
@@ -2150,7 +2150,44 @@ static void show_fingerprint(void) {
         .val = tr(nopass ? STR_L_FP_NOTE2_NOPASS : STR_L_FP_NOTE2),
         .icon = LV_SYMBOL_WARNING, .icon_col = WT_WARN },
     };
-    wt_facts(s_fpscr, SY(232), facts, 2);
+    int nf = 2;
+    // SEED WORDS, in setup only: the fingerprint of the seed words alone goes
+    // on the paper under them. A seed word miswritten as another list
+    // word passes the checksum 1 time in 16 on 12 words and restores other
+    // keys with no error; this code is what catches it. Writing it changes
+    // nothing for whoever finds the paper, who can derive it from the words.
+    //
+    // Making the seed it says write; restoring one it says what the paper
+    // should read, so a slip in the copy shows here, before any bitcoin moves.
+    // With a passphrase it is a second derivation and a second code, the
+    // decoy's: the code in the box above belongs with the passphrase, kept
+    // away from the seed words, and never on this paper.
+    char paper[64];
+    if (s_setup_mode) {
+      uint8_t sfp[4] = {0};
+      const bool have = nopass ? (memcpy(sfp, fp, 4), true)
+                               : kiss_fingerprint(NULL, sfp) == 0;
+      if (have && kiss_fp_known(sfp)) {
+        // Without a passphrase it is the code in the box itself. "write it"
+        // there, because "write this code under them" took two lines.
+        char code[24];
+        if (nopass)
+          snprintf(code, sizeof code, "%s", tr(STR_L_FP_THIS_CODE));
+        else
+          snprintf(code, sizeof code, "%02X%02X%02X%02X",
+                   sfp[0], sfp[1], sfp[2], sfp[3]);
+        if (nopass && !s_restore_mode)
+          snprintf(paper, sizeof paper, "%s", tr(STR_L_FP_PAPER_NEW_NOPASS));
+        else
+          snprintf(paper, sizeof paper,
+                   tr(s_restore_mode ? STR_L_FP_PAPER_OLD_FMT
+                                     : STR_L_FP_PAPER_NEW_FMT), code);
+        facts[nf++] = (wt_fact_t){ .cap = tr(STR_L_FP_PAPER_CAP),
+                                   .val = paper, .icon = LV_SYMBOL_EDIT };
+      }
+      kiss_wipe(sfp, sizeof sfp);
+    }
+    wt_facts(s_fpscr, SY(232), facts, nf);
   }
 
   // The action bar every other screen has. This one holds the screen's real

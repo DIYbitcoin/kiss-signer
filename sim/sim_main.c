@@ -7721,6 +7721,11 @@ int main(void) {
   touch(46, 278); pump(3); release(); pump(3);      // retype the wiped 'a'
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint, once
   must_show("setup/restore-fingerprint", tr(STR_L_TAP_TO_OPEN));
+  // Restoring, the seed paper's own code: the seed words alone, never the
+  // passphrase's code in the box. The sim's seed words alone are 73C5DA0A.
+  save("/tmp/sim_restore_fp_paper.ppm");
+  must_show("setup/restore-fp says what the seed paper reads",
+            "under them: 73C5DA0A");
   tap_str(STR_L_TAP_TO_OPEN, 3, 8);                 // commit -> warning
   must_show("setup/restore-warning", tr(STR_L_WARN_T));
   must_show("setup/restore-warning keeps the passphrase",
@@ -8082,6 +8087,8 @@ int main(void) {
   tap_str(STR_L_PP_TYPE_IT, 3, 8);        // TYPE IT -> the keyboard
   touch(725, 430); pump(3); release(); pump(25);    // OK on an EMPTY field
   save("/tmp/sim_setup_fp_nopass.ppm");             // no passphrase: your words alone open it
+  must_show("setup/fp-nopass tells the seed paper to take this code",
+            tr(STR_L_FP_PAPER_NEW_NOPASS));
   tap_str(STR_C_BACK, 3, 6);     // BACK (48..188) -> the keyboard
   save("/tmp/sim_setup_pass.ppm");                  // CREATE YOUR PASSPHRASE
 
@@ -8165,6 +8172,11 @@ int main(void) {
   touch(696, 38); pump(3); release(); pump(3);      // SHOW: make the LVGL copy explicit
   type_pass9();                                     // the same, again
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
+  // Making the seed with a passphrase: the seed paper gets the seed words
+  // alone, the decoy's code, and not the one in the box.
+  save("/tmp/sim_setup_fp_paper.ppm");
+  must_show("setup/fp tells the seed paper its own code",
+            "write 73C5DA0A under them");
   // The fingerprint this wallet is called, read off the glass BEFORE the
   // idle deadline below. The retry must land on the SAME one: the login's
   // 120-second wipe is suppressed while the RECOVER screen holds the staged
