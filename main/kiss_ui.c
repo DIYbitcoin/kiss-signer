@@ -878,7 +878,12 @@ static void show_cancel_confirm(void) {
 
   // y=82 down to the button row (300 - 22 - 58 = 220) leaves 138px, so 23 fits
   // on four lines. wt_note takes it and drops to 14 only if it cannot.
-  lv_obj_t *s = wt_note(card, tr(STR_L_CANCEL_SETUP_B), SX(30), SY(82),
+  // A restore made nothing: its seed words came off the owner's paper or
+  // backup. This is also the way out when the restore's SEED WORDS code does
+  // not match the paper, so it must not tell that owner they lose a new seed.
+  lv_obj_t *s = wt_note(card, tr(s_restore_mode ? STR_L_CANCEL_SETUP_B_RESTORE
+                                                : STR_L_CANCEL_SETUP_B),
+                        SX(30), SY(82),
                         KISS_NARROW ? 420 - 2 * SX(30) : SX(500), SY(124));
   lv_obj_set_style_text_color(s, MUT_COL, 0);
   lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);

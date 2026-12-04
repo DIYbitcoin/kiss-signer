@@ -333,6 +333,7 @@
   "L_BACKUP_WORDS_USED": "RESTORED FROM YOUR SEED WORDS",
   "L_BACKUP_VERIFIED": "FULL BACKUP VERIFIED",
   "L_CANCEL_SETUP_B": "the seed words you just made will be lost.\nyou would have to start over from the menu.",
+  "L_CANCEL_SETUP_B_RESTORE": "the seed words you restored will be dropped.\nyou would have to start over from the menu.",
   "L_CANCEL_SETUP_T": "CANCEL SETUP?",
   "L_COUNT_FMT": "characters: %d",
   "L_COUNT_SP_FMT": "characters: %d (spaces: %d)",
