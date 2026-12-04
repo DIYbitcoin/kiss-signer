@@ -162,7 +162,9 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 > [!TIP]
 > **No internet on that computer?** Download `kiss-signer-VERSION-offline.zip`
 > and its `.asc` instead. Verify the zip with `gpg --verify`, unzip it, run the
-> serve script inside, and use the install page offline.
+> serve script inside, and use the install page offline. The
+> [guide](https://diybitcoin.github.io/kiss-signer/guide.html#offline) has the
+> steps.
 
 ### 🔴 Hard: build it from source
 
@@ -181,7 +183,8 @@ Each writes its image to its own `build-release*` folder; hash it with
 ## 🔄 Updating
 
 Copy your board's `-update.bin` from the latest release to an SD card, then
-**SETTINGS > FIRMWARE**. Your keys stay.
+**SETTINGS > DEVICE > FIRMWARE**, slide to install and tap **RESTART**. Your
+keys stay.
 
 ## First boot
 
@@ -211,8 +214,8 @@ Do these steps in order.
    exact passphrase again. This proves your two papers bring back the same
    keys, so do it before you put any bitcoin on them.
 8. Draw **YOUR DRAWING**: anything you can draw the same way twice with your
-   finger, like 1337, your initials or a shape. Setup refuses one that reads
-   as KISS, holds it, or reads as KISS with a tap to its right. From then
+   finger, like 1337, your initials or a shape. Anything that reads as KISS,
+   even in part or with the tap after it, is refused. From then
    on KISS opens decoy keys with no passphrase, and your drawing, then one tap
    to its right, asks for your passphrase and opens
    your real keys. If someone forces you to open the signer, draw KISS and
@@ -270,7 +273,7 @@ the PSBT and broadcasts it; KISS-signer verifies and signs.
 <table>
 <tr>
 <td align="center"><img src="docs/readme/use-1-receive.png" alt="Receive screen with address QR" width="400"></td>
-<td align="center"><img src="docs/readme/use-2-sign.png" alt="Sign screen showing amounts, fee, and hold to sign" width="400"></td>
+<td align="center"><img src="docs/readme/use-2-sign.png" alt="Sign screen showing amounts, fee, and slide to sign" width="400"></td>
 </tr>
 <tr>
 <td align="center">Verify the receive address on the device</td>
@@ -322,7 +325,7 @@ link your addresses, tiny change, and change your coordinator cannot see.
   post quantum SLH-DSA, and roll back by themselves if the new firmware fails
   to start.
 
-**🌍 20 languages**, and a **?** on any bitcoin term opens a plain words card.
+**🌍 14 languages**, and a **?** on any bitcoin term opens a plain words card.
 
 **🎨 Four themes:** MONO, GREEN, CYPHERPINK and ORANGE. Tap the theme's name on
 the home page to switch, or the colour swatch at the top of Settings.

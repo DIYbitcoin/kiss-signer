@@ -44,7 +44,7 @@ Setup asks what remains after you power off, before the recovery words are commi
 
 ![KISS screen: settings storage](shots/03b-settings-storage.png)
 
-SETTINGS → BACKUP states the current mode on the row and opens this to change it: three modes, each saying where the seed words end up, with the one in force ticked. Moving between them still requires a deliberate hold and verifies the destination before removing the source.
+SETTINGS → BACKUP states the current mode on the row and opens this to change it: three modes, each saying where the seed words end up, with the one in force ticked. Moving between them still requires a deliberate slide and verifies the destination before removing the source.
 
 ![KISS screen: settings](shots/03c-settings.png)
 
@@ -80,7 +80,7 @@ KEYS is one page about one thing: how a coordinator comes to watch these keys. P
 
 ![KISS screen: pair sparrow](shots/05-pair-sparrow.png)
 
-PAIR COORDINATOR with DESKTOP selected shows the descriptor Sparrow reads. Scan it with Sparrow's webcam, or export to SD. Tap the + beside any QR to enlarge it.
+PAIR COORDINATOR with Sparrow selected shows the descriptor Sparrow reads. Scan it with Sparrow's webcam, or export to SD. Tap the + beside any QR to enlarge it.
 
 ![KISS screen: pair explained](shots/06-pair-explained.png)
 
@@ -148,7 +148,7 @@ Handing the signature back by animated QR when there is no SD card. Point Sparro
 
 ## Checking the signer itself
 
-Two questions you can ask this device about its own keys, at any time, with nothing leaving it. SETTINGS > BACKUP > AUDIT, or the same row on SECURITY.
+Two questions you can ask this device about its own keys, at any time, with nothing leaving it. SETTINGS > SECURITY > AUDIT.
 
 ![KISS screen: audit](shots/17-audit.png)
 

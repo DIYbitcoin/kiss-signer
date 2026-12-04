@@ -169,9 +169,11 @@
       <div class="card" style="margin-top:18px">
         <h2>2. Is the release signed</h2>
         <p class="mut" style="margin-top:0">
-          One command, in a terminal, in the folder you downloaded:
+          Download <b>SHA256SUMS</b>, <b>SHA256SUMS.asc</b> and
+          <b>kiss_signer_pgp.asc</b> from the release, then run two commands in
+          a terminal, in that folder:
         </p>
-        <div class="mono" style="margin:10px 0">gpg --verify SHA256SUMS.asc SHA256SUMS</div>
+        <div class="mono" style="margin:10px 0">gpg --import kiss_signer_pgp.asc<br>gpg --verify SHA256SUMS.asc SHA256SUMS</div>
         <p class="mut">
           It must say <b>Good signature</b> and show this fingerprint:
         </p>

@@ -1534,7 +1534,7 @@
           <li>
             <h3>Verify and sign here</h3>
             <span class="step-where here"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>On this device</span>
-            <p>Move the PSBT to the signer by QR or microSD. KISS-signer works out every amount itself, shows you, and signs only when you hold the sign button.</p>
+            <p>Move the PSBT to the signer by QR or microSD. KISS-signer works out every amount itself, shows you, and signs only when you slide to sign.</p>
           </li>
           <li>
             <h3>Broadcast from the coordinator</h3>
@@ -1594,7 +1594,7 @@
             <p>The signer works out every amount, the fee and the change itself instead of trusting the coordinator. Anything risky turns amber before you can sign.</p>
           </article>
           <article>
-            <div class="feat-head"><svg class="feat-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4"/><path d="M12 2.8a15 15 0 0 1 0 18.4"/><path d="M12 2.8a15 15 0 0 0 0 18.4"/></svg><span>22 LANGUAGES</span></div>
+            <div class="feat-head"><svg class="feat-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4"/><path d="M12 2.8a15 15 0 0 1 0 18.4"/><path d="M12 2.8a15 15 0 0 0 0 18.4"/></svg><span>14 LANGUAGES</span></div>
             <h3>Including CJK and Cyrillic</h3>
             <p>Each with its own font, and buttons resize so no word gets cut off.</p>
           </article>
@@ -1646,9 +1646,10 @@
           by itself.
         </p>
         <p>
-          You can check it yourself. The home screen and Settings show
-          <code>radio: held in reset</code>, read live from the chip every
-          time. With a multimeter, pin&nbsp;GPIO54, the radio&rsquo;s off
+          You can check it yourself:
+          <strong>SETTINGS &rarr; DEVICE &rarr; THIS DEVICE</strong> shows
+          <strong>RADIO</strong> <strong>HELD</strong>, read live from the
+          chip every time. With a multimeter, pin&nbsp;GPIO54, the radio&rsquo;s off
           switch, reads zero volts.
         </p>
         <h3>Flip the camera (one-time, required for QR scanning)</h3>
@@ -1709,7 +1710,7 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
         </p>
         <h3>Windows</h3>
         <p>
-          Hash with <code>Get-FileHash firmware\kiss-signer-&lt;version&gt;.bin</code>
+          Hash with <code>Get-FileHash kiss-signer-&lt;version&gt;.bin</code>
           (<code>-ws35.bin</code> on the Waveshare 3.5in, <code>-jc1060.bin</code>
           on the Guition 7in)
           in PowerShell and compare against <code>SHA256SUMS</code> by eye. Verify the
@@ -1726,45 +1727,60 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
         <p class="eyebrow">05 / no cable, no computer</p>
         <h2>Update from an SD card</h2>
         <p class="lede">
-          On beta8 or later this is the easiest way to update: the signer
-          installs new firmware from an SD card, with no cable and no
-          computer.
+          Once the signer runs beta8 or later, this is the easiest way to
+          update: no cable, no computer, and your keys and settings stay.
         </p>
 
-        <h3>What to put on the card</h3>
-        <p>
-          From the <a href="https://github.com/DIYbitcoin/kiss-signer/releases/latest">latest
-          release</a>, drop the file ending <strong>-update.bin</strong> in the
-          top level of an SD card. That is the whole preparation.
-        </p>
-        <p>
-          Each board has its own file: <code>-ws35-update.bin</code> for the
-          Waveshare 3.5in, <code>-jc1060-update.bin</code> for the Guition 7in,
-          and the one with no board name for the Guition 4.3in. From beta11 on,
-          the signer refuses another board&rsquo;s file. Beta10 does not check,
-          so take care; if the screen stays dark after a wrong one, turn it off
-          and on and it goes back to its old firmware.
-        </p>
-        <div class="note">
-          Use the <code>-update.bin</code> file, not the plain
-          <code>.bin</code>. The plain one is for flashing over USB, and with it
-          the signer says there is nothing to install.
-        </div>
+        <ol class="steps">
+          <li>
+            <h3>Put the update file on a card</h3>
+            <p>
+              From the newest release on the
+              <a href="https://github.com/DIYbitcoin/kiss-signer/releases">Releases
+              page</a>, copy your board&rsquo;s file ending
+              <strong>-update.bin</strong> to the top level of an SD card:
+              <code>-ws35-update.bin</code> for the Waveshare 3.5in,
+              <code>-jc1060-update.bin</code> for the Guition 7in, and the one
+              with no board name for the Guition 4.3in. Not the plain
+              <code>.bin</code>: that one is for flashing over USB.
+            </p>
+          </li>
+          <li>
+            <h3>Install it</h3>
+            <p>
+              Put the card in the signer, open
+              <strong>SETTINGS &rarr; DEVICE &rarr; FIRMWARE</strong> and slide
+              to install.
+            </p>
+          </li>
+          <li>
+            <h3>Restart</h3>
+            <p>
+              When it says <strong>FIRMWARE REPLACED</strong>, tap
+              <strong>RESTART</strong>.
+            </p>
+          </li>
+        </ol>
 
-        <h3>Install it from the device</h3>
-        <p>
-          Put the card in, then on the signer go to
-          <strong>SETTINGS &rarr; FIRMWARE</strong> and hold to install.
-        </p>
+        <h3>What the signer checks</h3>
         <p>
           Before writing anything, it checks the file&rsquo;s two signatures
-          against keys built into the signer, so a file we did not sign is
-          refused. If the new firmware fails to start, the signer goes back to
-          the old one by itself.
+          against keys built into the signer, so a file the release keys did
+          not sign is refused. If the new firmware fails to start, the signer
+          goes back to the old one by itself.
+        </p>
+        <p>
+          Beta11 and later refuse another board&rsquo;s file. Beta10 does not
+          check, so take care there: if the screen stays dark after a wrong
+          file, turn it off and on and it goes back to its old firmware.
+        </p>
+        <p>
+          A card holding only the plain <code>.bin</code> gets
+          <strong>nothing to install</strong>.
         </p>
         <p class="power-note">
-          This way keeps your keys and settings. The browser install erases
-          everything, so use it only for a new device.
+          The browser install erases everything, so use it only for a new
+          device.
         </p>
       </section>
 <section class="doc-card reveal" id="esptool" aria-label="Flash from the command line">
@@ -1812,49 +1828,91 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <p class="eyebrow">07 / nothing reaches the network</p>
         <h2>Flash on a machine with no internet</h2>
         <p class="lede">
-          The normal install page downloads the firmware while it flashes, so
-          it needs the internet the whole time. This is the same install as
-          one download you can carry to a computer that never goes online.
+          One signed zip holds the install page, the firmware for every board
+          and this guide. Check it, unzip it, turn the network off, and flash
+          the same way as on the normal install page.
         </p>
 
-        <h3>Get the one file</h3>
+        <ol class="steps">
+          <li>
+            <h3>Download three files</h3>
+            <p>
+              On the <a href="https://github.com/DIYbitcoin/kiss-signer/releases">Releases
+              page</a>, in the newest release at the top, take
+              <code>kiss-signer-&lt;version&gt;-offline.zip</code> (about
+              12&nbsp;MB), its signature
+              <code>kiss-signer-&lt;version&gt;-offline.zip.asc</code>, and the
+              key <code>kiss_signer_pgp.asc</code>.
+            </p>
+          </li>
+          <li>
+            <h3>Check the signature</h3>
+            <p>
+              In a terminal, in the folder you downloaded to, before you unzip.
+              It must say <code>Good signature</code>, with the fingerprint shown
+              in <a href="#verify">Check the download</a>.
+            </p>
+<pre><code>gpg --import kiss_signer_pgp.asc
+gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
+             kiss-signer-&lt;version&gt;-offline.zip</code></pre>
+          </li>
+          <li>
+            <h3>Unzip, then turn the network off</h3>
+            <p>
+              Nothing from here on needs a connection. The folder also has a
+              <code>00-START-HERE.txt</code> with these same steps.
+            </p>
+          </li>
+          <li>
+            <h3>Start the page</h3>
+            <p>
+              Double click <code>serve.command</code> on macOS or
+              <code>serve.bat</code> on Windows, or run <code>./serve.sh</code>
+              on Linux. A window opens with an address that begins
+              <code>http://localhost</code>. Leave that window open while you
+              flash.
+            </p>
+          </li>
+          <li>
+            <h3>Flash in Chrome or Brave</h3>
+            <p>
+              Open that address, choose your board, tick the box and press
+              <strong>Connect and install</strong>. When it finishes, unplug,
+              wait three seconds and plug back in.
+            </p>
+          </li>
+        </ol>
+
+        <h3>Why a zip</h3>
         <p>
-          From the <a href="https://github.com/DIYbitcoin/kiss-signer/releases/latest">latest
-          release</a>, take <strong>kiss-signer-&lt;version&gt;-offline.zip</strong>,
-          under 10&nbsp;MB. It holds the firmware for every board the release
-          carries, the install page and this guide. Nothing in it connects to the internet.
-        </p>
-        <p>
-          Check it first: the zip has its own signature, checked the same way
-          as in <a href="#verify">Check the download</a>. The folder also has
-          a <code>00-START-HERE.txt</code> with these steps.
+          The normal install page fetches the firmware from the internet while
+          it flashes. The zip carries everything, so the computer that flashes
+          never needs to go online.
         </p>
 
-        <h3>Unzip it, then turn the network off</h3>
+        <h3>If something stops you</h3>
         <p>
-          Nothing past this point needs a connection. Disconnect here if you want
-          to.
+          <strong>Your computer warns about serve.command or serve.bat.</strong>
+          It is right to: those files carry no Apple or Microsoft signature,
+          and this project does not buy one. Open Terminal in the unzipped folder
+          and run <code>python3 serve.py</code> instead (on Windows, Command
+          Prompt and <code>py serve.py</code>), which raises no warning.
         </p>
-
-        <h3>Start the page</h3>
         <p>
-          The install page does not work if you just double-click it. A small
-          program in the folder runs it for your own computer only:
-          <code>serve.command</code> on macOS, <code>serve.bat</code> on Windows,
-          <code>./serve.sh</code> on Linux. It prints an address beginning
-          <code>http://localhost</code>. Open that in Chrome or Brave and
-          flash as normal.
+          <strong>It says Python 3 is missing.</strong> The page needs Python 3
+          to start, and the window says how to get it for your computer.
         </p>
-        <div class="note">
-          Your computer may warn you about those files, and it is right to: they
-          carry no Apple or Microsoft signature, and this project does not buy
-          one. To raise no warning at all, run <code>python3 serve.py</code> in
-          the folder instead.
-        </div>
-        <p class="power-note">
-          Safari and Firefox cannot reach USB at all, so on those use
-          <a href="#esptool">the command line</a> instead. The firmware is in
-          the same folder, under <code>site/installer/firmware</code>.
+        <p>
+          <strong>Opening the install page file directly does not work.</strong>
+          The browser only lets the page reach USB at the
+          <code>http://localhost</code> address, so always start it with a
+          serve file.
+        </p>
+        <p>
+          <strong>You only have Safari or Firefox.</strong> They cannot reach
+          USB at all, so use <a href="#esptool">the command line</a> instead.
+          The firmware is in the same folder, under
+          <code>site/installer/firmware</code>.
         </p>
       </section>
 <section class="doc-card reveal" id="encryption">
@@ -1863,14 +1921,16 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <p>
           On today&rsquo;s beta, someone who steals the device and has the right
           equipment can read your seed words off the chip. The hardened build
-          closes that by turning two locks on its first boot.
+          closes that by turning two locks on its first boot. It is not
+          released yet: nothing on the Releases page or the install page turns
+          these locks on today.
         </p>
 
         <h3>Lock one: flash encryption</h3>
         <p>
           The chip scrambles everything it stores. It makes a key by itself
           and keeps it where <em>nothing</em> can read it back: not your
-          computer, not us, not you. Everything saved after that is encrypted
+          computer, not the project, not you. Everything saved after that is encrypted
           with it, so prying the memory open reads noise. Seed words are kept
           in a separate area this lock does not cover, so that area gets its
           own lock at the same time.
@@ -1914,18 +1974,21 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           </ul>
         </div>
         <p>
-          The home screen and Settings show an encryption line, read live from
-          the chip. Amber <strong>OFF</strong> means you are not protected yet.
-          Once it stops showing amber, both locks are on, and that is the
-          moment to create keys you care about.
+          While the locks are off, the home screen shows
+          <strong>encryption OFF</strong> in amber, read live from the chip,
+          and <strong>SETTINGS &rarr; DEVICE &rarr; THIS DEVICE</strong> shows
+          <strong>ENCRYPTION</strong> <strong>DISABLED</strong>. Once that
+          line is gone from the home screen, both locks are on, and that is
+          the moment to create keys you care about.
         </p>
       </section>
 <section class="doc-card reveal" id="firstboot">
         <p class="eyebrow">09 / seed words and passphrase</p>
         <h2>Create your keys</h2>
         <p class="lede">
-          The signer has no button. You open it by drawing
-          <strong>K&nbsp;I&nbsp;S&nbsp;S</strong> on the game menu, every time, so learn this
+          The signer has no button. You open it by drawing on the game menu:
+          <strong>K&nbsp;I&nbsp;S&nbsp;S</strong> at first, and after setup a
+          drawing of your own for your real keys. Learn K&nbsp;I&nbsp;S&nbsp;S
           first.
         </p>
         <figure class="gesture" aria-labelledby="gesture-cap">
@@ -1955,8 +2018,76 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           </figcaption>
         </figure>
 
+        <ol class="steps">
+          <li>
+            <h3>Start setup</h3>
+            <p>Draw <strong>K&nbsp;I&nbsp;S&nbsp;S</strong> on the game menu,
+            then <strong>SET UP THIS SIGNER</strong> &rarr;
+            <strong>NEW SEED WORDS</strong>.</p>
+          </li>
+          <li>
+            <h3>Choose where the seed words are kept</h3>
+            <p>So you do not type them every day: <strong>FLASH</strong>
+            (inside the signer), <strong>SD CARD</strong> (on a card only this
+            signer can read) or <strong>AMNESIC</strong> (nowhere, you enter
+            them each time). Either way, your paper is the backup.
+            <a href="#storage">What each one costs</a>.</p>
+          </li>
+          <li>
+            <h3>Make the seed words</h3>
+            <p>Choose <strong>CAMERA AND TAPS</strong>. The camera and your
+            taps are two random sources, and the signer adds two of its own:
+            the chip's hardware noise and tiny timing delays inside the board.
+            All four are mixed together, so one bad source cannot decide your
+            seed words. To check it yourself later, open
+            <strong>SETTINGS &rarr; SECURITY &rarr; AUDIT</strong>:
+            <strong>RANDOMNESS AUDIT</strong> tests the chip's random numbers,
+            and <strong>HOW YOUR KEYS WERE MADE</strong> shows which sources
+            made yours.</p>
+            <p>Optional: <strong>DICE OR COIN</strong> makes them from your own
+            rolls instead. It is not more random, but you can check the result
+            on any computer. <strong>BLIND DRAW</strong> makes them from paper
+            word cards you draw by hand.</p>
+          </li>
+          <li>
+            <h3>Write them down</h3>
+            <p>Write the seed words on paper, then pass the quiz.</p>
+          </li>
+          <li>
+            <h3>Set a passphrase</h3>
+            <p>At least 12 characters, mixing capitals, numbers and symbols
+            like &amp; % ! $ @. It guards your real funds and is never stored
+            on the signer. Write it on a second piece of paper, kept away from
+            the seed words. You can also unlock by scanning it from a QR, but
+            anyone who sees that QR can open your keys, so guard it like the
+            paper.</p>
+          </li>
+          <li>
+            <h3>Check your backup</h3>
+            <p>Tap <strong>VERIFY FULL BACKUP</strong> and type every seed word
+            from your paper and the exact passphrase again. This proves your
+            two papers bring back the same keys, so do it before you put any
+            bitcoin on them. Until it passes, <strong>I UNDERSTAND</strong>
+            keeps a red border.</p>
+          </li>
+          <li>
+            <h3>Make your own drawing</h3>
+            <p>At <strong>YOUR DRAWING</strong>, draw anything you can draw the
+            same way twice with your finger, like 1337, your initials or a
+            shape. Anything that reads as KISS, even in part or with the tap
+            after it, is refused. From then on, KISS opens decoy keys with no
+            passphrase, and your drawing, then one tap to its right, asks for
+            your passphrase and opens your real keys. If someone forces you to
+            open the signer, draw KISS and show them the decoy. Put a little
+            bitcoin in the decoy so it looks real.</p>
+            <p>Forgot your drawing? Draw KISS and draw a new one in
+            <strong>SETTINGS &rarr; SECURITY &rarr; WAYS IN</strong>.</p>
+          </li>
+        </ol>
+
+
         <p>
-          Three things to know before you start.
+          Three things to know.
         </p>
 
         <ul>
@@ -2069,65 +2200,6 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <a href="sim/index.html">Try it in the simulator</a>
           Try the setup here first. It works exactly like the signer.
         </p>
-        <h3>Set it up</h3>
-        <p>Do these steps in order.</p>
-        <ol>
-          <li>Draw <strong>K&nbsp;I&nbsp;S&nbsp;S</strong> on the game menu.</li>
-          <li><strong>SET UP THIS SIGNER</strong> &rarr;
-            <strong>NEW SEED WORDS</strong>.</li>
-          <li>
-            Choose where the signer keeps your seed words, so you do not type
-            them every day: <strong>FLASH</strong> (inside the signer),
-            <strong>SD CARD</strong> (on a card only this signer can read) or
-            <strong>AMNESIC</strong> (nowhere, you enter them each time).
-            Either way, your paper is the backup.
-            <a href="#storage">What each one costs</a>.
-          </li>
-          <li>
-            Choose <strong>CAMERA AND TAPS</strong> to make your seed words.
-            The camera and your taps are two random sources, and the signer
-            adds two of its own: the chip's hardware noise and tiny timing
-            delays inside the board. All four are mixed together, so one bad
-            source cannot decide your seed words. To check it yourself later,
-            open <strong>SETTINGS &rarr; SECURITY &rarr; AUDIT</strong>:
-            <strong>RANDOMNESS AUDIT</strong> tests the chip's random numbers,
-            and <strong>HOW YOUR KEYS WERE MADE</strong> shows which sources
-            made yours.
-            <br>
-            Optional: <strong>DICE OR COIN</strong> makes them from your own
-            rolls instead. It is not more random, but you can check the result
-            on any computer. <strong>BLIND DRAW</strong> makes them from paper
-            word cards you draw by hand.
-          </li>
-          <li>Write the seed words on paper, then pass the quiz.</li>
-          <li>
-            Set a <strong>passphrase</strong>: at least 12 characters, mixing
-            capitals, numbers and symbols like &amp; % ! $ @. It guards your
-            real funds and is never stored on the signer. Write it on a
-            second piece of paper, kept away from the seed words. You can
-            also unlock by scanning it from a QR, but anyone who sees that QR
-            can open your keys, so guard it like the paper.
-          </li>
-          <li>
-            Tap <strong>VERIFY FULL BACKUP</strong> and type every seed word
-            from your paper and the exact passphrase again. This proves your
-            two papers bring back the same keys, so do it before you put any
-            bitcoin on them. Until it passes, <strong>I UNDERSTAND</strong>
-            keeps a red border.
-          </li>
-          <li>
-            Draw <strong>YOUR DRAWING</strong>: anything you can draw the same
-            way twice with your finger, like 1337, your initials or a shape;
-            setup refuses one that reads as KISS, holds it, or reads as
-            KISS with a tap to its right. From then on, KISS opens decoy keys with no
-            passphrase, and your drawing, then one tap to its right, asks for
-            your passphrase and opens your real keys. If
-            someone forces you to open the signer, draw KISS and show them
-            the decoy. Put a little bitcoin in the decoy so it looks real.
-            Forgot your drawing? Draw KISS and draw a new one in
-            <strong>SETTINGS &rarr; SECURITY &rarr; WAYS IN</strong>.
-          </li>
-        </ol>
         <p>
           <strong>Every day after that:</strong> make your drawing, tap once to its right (a tap somewhere else can make
           it read as KISS and open the decoy) and
@@ -2139,9 +2211,11 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>Draw <strong>K&nbsp;I&nbsp;S&nbsp;S</strong>, then <strong>SET UP THIS
             SIGNER</strong> &rarr; <strong>RESTORE SEED WORDS</strong>.</li>
           <li>Choose where to keep them, as above.</li>
-          <li>Choose <strong>12 WORDS</strong> or <strong>24 WORDS</strong>
-            and type each one, or choose <strong>SCAN MY BACKUP</strong> for an
-            encrypted backup QR made by KISS-signer, Krux or Kern.</li>
+          <li>Say where your seed words are:
+            <strong>TYPE MY SEED WORDS</strong> (then <strong>12 WORDS</strong> or
+            <strong>24 WORDS</strong>), <strong>SCAN A QR</strong> for an
+            encrypted backup QR made by KISS-signer, Krux or Kern, or
+            <strong>SD CARD</strong> for an encrypted backup file.</li>
         </ol>
         <p>
           A SeedQR does not load: a seed a camera can read is a seed a photo
@@ -2154,8 +2228,8 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             coordinator to scan back.</li>
           <li><strong>RECEIVE &rarr; VERIFY:</strong> an address QR, to check
             it belongs to these keys.</li>
-          <li><strong>SCAN MY BACKUP:</strong> an encrypted backup QR, and
-            nothing else.</li>
+          <li><strong>SCAN A QR</strong>, when you restore or load your
+            seed words: an encrypted backup QR, and nothing else.</li>
           <li><strong>KEYS:</strong> nothing to scan. The signer shows a QR
             and your coordinator scans it.</li>
         </ul>
@@ -2209,7 +2283,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           once, then type your passphrase. With SD CARD, the same with the card in. With
           AMNESIC, the signer first asks for the seed words:
           <strong>TYPE MY SEED WORDS</strong> from paper,
-          <strong>SCAN MY BACKUP</strong> for the encrypted QR, or
+          <strong>SCAN A QR</strong> for the encrypted QR, or
           <strong>SD CARD</strong> for a .kef file.
         </p>
         <h3>Then</h3>
@@ -2248,7 +2322,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <figure>
             <img src="media/export-descriptor.png" alt="KISS-signer descriptor QR for Sparrow">
             <figcaption><b>02</b>Pair Sparrow: KEYS &rarr; PAIR COORDINATOR
-              &rarr; DESKTOP. In Sparrow, create an Airgapped Hardware Wallet
+              &rarr; Sparrow. In Sparrow, create an Airgapped Hardware Wallet
               and scan this descriptor.</figcaption>
           </figure>
           <figure>
@@ -2267,7 +2341,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             <figcaption><b>05</b>Practice spending: in Sparrow, send the coins
               back. Move the PSBT to the signer by QR or SD card, check that
               RECIPIENT GETS, NETWORK FEE, TOTAL LEAVING and the change are what
-              you meant, then hold to sign. Move the signed PSBT back to
+              you meant, then slide to sign. Move the signed PSBT back to
               Sparrow and <strong>broadcast it there</strong>.</figcaption>
           </figure>
         </div>
@@ -2283,8 +2357,8 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <h2>What KISS-signer checks before you sign</h2>
         <p class="lede">
           KISS-signer works out the whole transaction itself and shows it
-          before you sign. Anything odd comes up as a
-          <strong>CAUTION</strong> you have to confirm, never a silent
+          before you sign. Anything odd turns amber with a warning sign, and
+          you confirm it before you can sign, so nothing is a silent
           surprise.
         </p>
         <figure class="pins" aria-labelledby="pins-cap">
@@ -2338,11 +2412,12 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <strong>RECEIVE</strong> gives you a fresh address every time.
         </p>
         <p>
-          Several cautions show together in one summary. Tap
-          <strong>?</strong> for a <em>WHY FLAGGED</em> card that says how to
-          fix it, usually by freezing or labeling the coin in your
-          coordinator. With any caution, you tap <strong>I UNDERSTAND</strong>
-          before you can sign.
+          One warning has its own <strong>I UNDERSTAND</strong> on the sign
+          screen. Several show as a count with <strong>REVIEW</strong>, which
+          lists them, and you tap <strong>I UNDERSTAND</strong> on each before
+          you can sign. Tap <strong>?</strong> for a <em>WHY FLAGGED</em> card
+          that says how to fix it, usually by freezing or labeling the coin in
+          your coordinator.
         </p>
         <h3>Small things worth knowing</h3>
         <ul>
@@ -2355,18 +2430,20 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>Four colour themes: MONO, GREEN, CYPHERPINK and ORANGE. Tap the
             theme's name on the home page to switch, or the swatch at the
             top of Settings.</li>
-          <li>The bottom left of Settings shows which firmware is installed,
-            as <code>KISS &lt;version&gt; (&lt;commit&gt;)</code>, and says
-            when flash encryption is off.</li>
+          <li><strong>SETTINGS &rarr; DEVICE</strong> shows which firmware is
+            installed, on the <strong>FIRMWARE</strong> row, and
+            <strong>THIS DEVICE</strong> adds the commit it was built from.</li>
         </ul>
       </section>
 <section class="doc-card reveal" id="storage">
         <p class="eyebrow">12 / three storage modes</p>
         <h2>Where your seed words are kept</h2>
         <p class="lede">
-          Setup asks once, and you can change it later in Settings. The
-          difference is what a thief gets if they take the device, the SD card,
-          or both.
+          Setup asks where the signer keeps a working copy of your seed words,
+          and you can change it later under
+          <strong>SETTINGS &rarr; BACKUP &rarr; STORAGE</strong>. Whichever
+          you pick, your passphrase is never stored, and your paper stays the
+          only real backup.
         </p>
 
         <figure class="shot-wide">
@@ -2406,124 +2483,77 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             </tbody>
           </table>
           <figcaption>
-            This assumes a thief with the right tools. With flash encryption
-            on, the FLASH row reads nothing too.
+            What a thief with the right tools gets if they take the device,
+            the card, or both. With flash encryption on, the FLASH row reads
+            nothing too.
           </figcaption>
         </figure>
 
-        <div class="note">
-          None of these include your passphrase. It is never stored in any
-          mode, and it is what guards your real funds.
-        </div>
-
-        <p>
-          <strong>The default is FLASH, with a passphrase.</strong> On this
-          beta FLASH is not encrypted, so whoever takes the device can read the
-          seed words. But on their own those seed words only open the decoy;
-          your real keys also need the passphrase, which is never stored. That
-          only works if your real funds are behind a passphrase and the decoy
-          holds a little. With no passphrase, the seed words on the chip are
-          your keys.
-        </p>
-        <p>
-          Choose <strong>SD CARD</strong> if you want the device alone to hold
-          nothing; you then need the card with you. Choose
-          <strong>AMNESIC</strong> if you want nothing stored at all; you then
-          load your seed words every time, by typing them or scanning an
-          encrypted backup.
-        </p>
-
-        <p class="try">
-          <a href="sim/index.html">Try it in the simulator</a>
-          Change modes under SETTINGS; in the simulator it costs nothing to try.
-        </p>
+        <h3>Which to pick</h3>
+        <ul>
+          <li>
+            <strong>FLASH, the default:</strong> nothing to carry. On this beta
+            the chip is not encrypted, so someone with the right tools can read
+            the seed words off it. Those open only the decoy, as long as your
+            real funds sit behind a passphrase and the decoy holds a little.
+            With no passphrase, they are your keys.
+          </li>
+          <li>
+            <strong>SD CARD:</strong> the card alone opens nothing, and the
+            device alone holds only the key that opens the card. You need the
+            card with you. On this beta that key is not encrypted on the chip,
+            so someone with the right tools and both pieces can open the card:
+            keep the card away from the signer.
+          </li>
+          <li>
+            <strong>AMNESIC:</strong> nothing is stored. You load your seed
+            words every time: type them, scan an encrypted backup QR or open a
+            .kef file from a card.
+          </li>
+        </ul>
         <div class="note">
           When you change mode, KISS-signer writes the new copy, checks it, and
           only then erases the old one.
         </div>
 
-        <h3>How KISS-signer keeps your seed, and why</h3>
+        <h3>What protects you in every mode</h3>
+        <ul>
+          <li>
+            <strong>Someone makes you unlock it:</strong> draw KISS and they
+            get the decoy, with no passphrase prompt to give away that there is
+            more. Your real keys need your own drawing and your passphrase, and
+            your YubiKey too if you set one.
+          </li>
+          <li>
+            <strong>Someone gets everything, even your seed words:</strong>
+            your real funds still need your passphrase, which was never on the
+            signer or the card. Keep it apart from the seed words.
+          </li>
+          <li>
+            <strong>The SD card is not a backup:</strong> it only works in the
+            signer that wrote it.
+          </li>
+        </ul>
+
+        <h3>What comes later</h3>
         <p>
-          KISS-signer can keep your 12 seed words on its SD card, locked with
-          a key that never leaves the signer, or in its own memory. On this
-          beta the copy in its own memory is not locked, so someone with the
-          right tools can read the 12 seed words off the chip. It never stores
-          your passphrase: you enter it every time.
-        </p>
-        <p>
-          Someone who picks up your signer and draws KISS gets the decoy, a
-          working signer that holds a little. Reaching your real funds needs
-          your own drawing and your passphrase, and with a YubiKey set, your
-          YubiKey too.
-        </p>
-        <p>
-          Two more locks are planned for release builds; this beta has
-          neither. The first locks the chip&rsquo;s memory so nobody can read
-          it (flash encryption). The second lets the signer run only our
-          signed software, so nobody can load their own to make it read the
-          seed words out for them (secure boot). With both, getting at the
-          stored seed words takes a lab and special equipment working on the
-          chip itself, not a stolen signer and a card reader.
+          <a href="#encryption">Flash encryption and secure boot</a> are not
+          on this beta. With both on, reading the stored seed words takes a lab
+          working on the chip itself, not a stolen signer and a card reader.
         </p>
 
-        <h3>What this protects you from</h3>
+        <h3>Why not keep nothing at all?</h3>
         <p>
-          <strong>Your SD card alone is lost or copied:</strong> they get
-          nothing. The key that opens it stays in the signer, never on the
-          card.
-        </p>
-        <p>
-          <strong>Your signer alone is taken:</strong> with SD CARD storage it
-          holds only that key, which opens nothing without the card. With
-          FLASH on this beta, someone with the right tools can read the 12
-          seed words off the chip, and those open only the decoy if your real
-          funds are behind a passphrase. Once the two locks ship, they cannot
-          read the chip at all.
-        </p>
-        <p>
-          <strong>Your signer and your SD card are taken together:</strong>
-          this is the gap on this beta. The key that opens the card sits in
-          the signer&rsquo;s memory unlocked, so someone with the right tools
-          and both pieces can read the key off the chip and open the card.
-          Keeping the key off the card only fully pays off once flash
-          encryption and secure boot are on. Until then, store the card away
-          from the signer, and let your passphrase guard your real funds.
-        </p>
-        <p>
-          <strong>Someone makes you unlock it:</strong> draw KISS and they get
-          the decoy, with no passphrase prompt to give away that there is
-          more.
-        </p>
-        <p>
-          <strong>Someone gets everything, even your 12 seed words:</strong>
-          your real funds still need your passphrase, which was never on the
-          signer or the card. Keep it apart from the 12 seed words.
+          Signers that keep nothing make you show your seed backup to a camera
+          every time you use them, and every time is a chance for it to be
+          seen or photographed. KISS-signer keeps a copy so your backup can
+          stay locked away. If you still want nothing stored, choose
+          <strong>AMNESIC</strong>.
         </p>
 
-        <p>
-          Your paper backup stays your only real backup. The SD card is not
-          one: it only works in the signer that wrote it.
-        </p>
-
-        <h3>Why not keep nothing on the signer?</h3>
-        <p>
-          Some signers can keep nothing at all (a stateless mode): you scan
-          your seed in from a QR backup every time you use it. That means
-          taking your most valuable thing, your seed backup, out of its safe
-          place and showing it to a camera on every single use. Each time is a
-          chance to lose it, have it seen or have it photographed.
-        </p>
-        <p>
-          KISS-signer keeps your backup locked away. Day to day you need only
-          the signer and your passphrase, so it is faster and your backup is
-          out less often.
-        </p>
-        <p>
-          Keeping nothing does have one real strength: there is nothing on the
-          device to steal. KISS-signer gets close to that with the decoy, your
-          own drawing, a passphrase that is never stored and, once they ship,
-          flash encryption with secure boot. If you want nothing stored at all,
-          choose <strong>AMNESIC</strong>.
+        <p class="try">
+          <a href="sim/index.html">Try it in the simulator</a>
+          Change modes under SETTINGS; in the simulator it costs nothing to try.
         </p>
       </section>
 <section class="doc-card reveal" id="simulator">

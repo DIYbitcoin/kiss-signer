@@ -92,7 +92,7 @@ SECTIONS = [
           "to change it: three modes, each saying where the seed words end up, "
           "with "
           "the one in force ticked. Moving between them still requires a "
-          "deliberate hold and verifies the destination before removing the "
+          "deliberate slide and verifies the destination before removing the "
           "source."),
          # SETTINGS itself, which the walkthrough sent people to twice without
          # ever showing. The simulator has captured this frame all along.
@@ -144,7 +144,7 @@ SECTIONS = [
           "pairing landed on the right keys. The [ ? ] mark explains the "
           "page."),
          ("05-pair-sparrow", "sim_pair",
-          "PAIR COORDINATOR with DESKTOP selected shows the descriptor "
+          "PAIR COORDINATOR with Sparrow selected shows the descriptor "
           "Sparrow reads. Scan it with Sparrow's webcam, or export to SD. "
           "Tap the + beside any QR to enlarge it."),
          ("06-pair-explained", "sim_pair_help",
@@ -231,8 +231,7 @@ SECTIONS = [
     # SECURITY or BACKUP; the page names whichever tab you came from.
     ("Checking the signer itself",
      "Two questions you can ask this device about its own keys, at any time, "
-     "with nothing leaving it. SETTINGS > BACKUP > AUDIT, or the same row on "
-     "SECURITY.",
+     "with nothing leaving it. SETTINGS > SECURITY > AUDIT.",
      [
          ("17-audit", "sim_audit_choose",
           "HOW YOUR KEYS WERE MADE reads back the source this signer "
