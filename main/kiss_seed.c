@@ -2203,14 +2203,22 @@ bool kiss_seed_is_test_vector(const char *mnemonic)
 
 int kiss_seed_degenerate(const char *mnemonic)
 {
+    const int r = kiss_seed_degenerate_checked(mnemonic);
+    return r < 0 ? 0 : r;         // not judged: this function's callers validate first
+}
+
+int kiss_seed_degenerate_checked(const char *mnemonic)
+{
     if (kiss_seed_is_test_vector(mnemonic))
         return 0;                 // a test build, and this exact seed only
     if (!mnemonic || !mnemonic[0])
-        return 0;                 // not this function's question; validate answers it
+        return -1;
     uint8_t ent[32];
     size_t n = 0;
-    if (bip39_mnemonic_to_bytes(NULL, mnemonic, ent, sizeof ent, &n) != WALLY_OK)
-        return 0;                 // not a mnemonic: validate refuses it first
+    if (bip39_mnemonic_to_bytes(NULL, mnemonic, ent, sizeof ent, &n) != WALLY_OK) {
+        wally_bzero(ent, sizeof ent);
+        return -1;                // not judged, whatever the reason
+    }
     int bad = 0;
     if (n == 16 || n == 32) {
         bad = entropy_degenerate(ent, n);
@@ -2283,7 +2291,8 @@ degen:
     // It is the owner's own backup, so this is a footgun rather than an attack,
     // and it refuses rather than warns for the same reason the dice do: there
     // is nothing on the other side of the warning worth keeping.
-    if (kiss_seed_degenerate(out))
+    // Judged, and clean: a decode that failed here is not a pass.
+    if (kiss_seed_degenerate_checked(out) != 0)
         goto fail;
     return 0;
 fail:

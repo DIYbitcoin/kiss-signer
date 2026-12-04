@@ -183,6 +183,10 @@ int kiss_seed_validate(const char *mnemonic);
 // device already holds and lock the owner out of a wallet at unlock. Refusing
 // to TAKE a seed and refusing to OPEN one are not the same act.
 int kiss_seed_degenerate(const char *mnemonic);
+// The same judgment, telling "could not judge" apart: 1 degenerate, 0 judged
+// clean (or the test seed), -1 not judged (empty, or the words would not
+// decode, for whatever reason). A path that TAKES words acts only on 0.
+int kiss_seed_degenerate_checked(const char *mnemonic);
 
 // THE TEST SEED: "abandon" x11 + about, allowed in every build.
 //

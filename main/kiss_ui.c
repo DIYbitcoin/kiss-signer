@@ -2331,10 +2331,10 @@ static void fp_slip_pick_cb(lv_event_t *e) {
   char m[WSEED_MAX_MNEMONIC];
   // The degenerate gate store_and_finish runs on typed words runs here too:
   // a repair is words the owner is about to take, not words already held.
-  // Valid first, so the gate's "cannot decode" answer can never read as a
-  // pass.
-  const bool ok = fp_slip_words(k, m, sizeof m) && kiss_seed_validate(m) == 0
-                  && !kiss_seed_degenerate(m) && kiss_seed_stage(m) == 0;
+  // Only a judged, clean answer: a decode that failed is not a pass.
+  const bool ok = fp_slip_words(k, m, sizeof m)
+                  && kiss_seed_degenerate_checked(m) == 0
+                  && kiss_seed_stage(m) == 0;
   kiss_wipe(m, sizeof m);
   fp_slips_close(false);
   if (!ok) return;                       // the screen under it stays true

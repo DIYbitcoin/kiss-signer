@@ -246,6 +246,7 @@ int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
   return 0;
 }
 int kiss_seed_degenerate(const char *m) { (void)m; return 0; }
+int kiss_seed_degenerate_checked(const char *m) { return m && *m ? 0 : -1; }
 int kiss_seed_stage(const char *m) {
   snprintf(s_sim_pending, sizeof s_sim_pending, "%s", m);
   s_sim_has_pending = 1;

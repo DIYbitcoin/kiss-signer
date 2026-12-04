@@ -372,6 +372,16 @@ int test_seed_layer(void) {
              kiss_seed_degenerate("") == 0 && kiss_seed_degenerate(NULL) == 0);
         schk("degen: not a mnemonic is not this function's question",
              kiss_seed_degenerate("hello world") == 0);
+        // The checked form tells "not judged" apart, so a path taking words
+        // never reads a failed decode as clean.
+        schk("degen checked: not a mnemonic is not judged",
+             kiss_seed_degenerate_checked("hello world") == -1
+             && kiss_seed_degenerate_checked("") == -1
+             && kiss_seed_degenerate_checked(NULL) == -1);
+        schk("degen checked: judged answers match",
+             kiss_seed_degenerate_checked(ALT_WORDS) == 1
+             && kiss_seed_degenerate_checked(good12) == 0
+             && kiss_seed_degenerate_checked(DEV_WORDS) == 0);
 
         // The two facts ABOUT a seed die with it. They are not settings and
         // are deliberately absent from KEEP_KEYS, so a wipe takes them -- and
