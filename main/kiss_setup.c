@@ -3115,6 +3115,7 @@ static void restore_accept_cb(lv_event_t *e)
 {
     lv_obj_t *act = lv_event_get_current_target(e);
     const char *w = lv_label_get_text(lv_obj_get_child(act, 0));
+    if (s_nw < 0 || s_nw >= (int)(sizeof s_w / sizeof s_w[0])) return;
     snprintf(s_w[s_nw], sizeof s_w[s_nw], "%s", w);
     s_nw++;
     s_prefix[0] = 0;
@@ -5201,6 +5202,15 @@ void kiss_setup_open_verify(lv_obj_t *parent, void (*done_cb)(void),
     int n = 1;                                          // fix the entry length to the
     for (char *p = words; *p; p++) if (*p == ' ') n++;  // stored seed's word count
     kiss_wipe(words, sizeof words);
+    // Entry holds 24 words (s_w). A stored phrase outside 12..24 cannot be
+    // typed here, so there is nothing this screen can check.
+    if (n < 12 || n > 24) {
+        s_verify = false;
+        s_session_owned = false;
+        s_done = NULL;
+        if (done_cb) done_cb();
+        return;
+    }
     s_count = n;
     verify_intro_screen();
 }
