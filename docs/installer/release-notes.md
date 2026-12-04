@@ -2,24 +2,17 @@
 
 > **Beta:** do not trust this release with meaningful funds yet.
 
-Firmware for the Guition 4.3in, Waveshare 3.5in and Guition 7in. Every image here is for ESP32-P4 v1.x chips; a board
-with a v3.x chip needs the [test installer](https://diybitcoin.github.io/kiss-signer/test/) instead.
+Firmware for the Guition 4.3in, Waveshare 3.5in and Guition 7in. Every image here is for ESP32-P4 v1.x chips; a board with a v3.x chip needs the [test installer](https://diybitcoin.github.io/kiss-signer/test/) instead.
 
 ## Install
 
-Easiest: open the [install page](https://diybitcoin.github.io/kiss-signer/) in Chrome or Brave, plug the board in
-over USB, pick your board and press the button.
+Easiest: open the [install page](https://diybitcoin.github.io/kiss-signer/) in Chrome or Brave, plug the board in over USB, pick your board and press the button.
 
-Already on beta8 or later? Copy your board's SD card update file (table below)
-to the root of a card, then on the device open SETTINGS → FIRMWARE and hold to
-install. This keeps your seed words and settings.
+Already on beta8 or later? Copy your board's SD card update file (table below) to the root of a card, then on the device open SETTINGS → FIRMWARE and hold to install. This keeps your seed words and settings.
 
-Coming from beta7 or earlier? Use the install page. It erases the whole chip,
-seed words included, so have your seed words and passphrase on paper first.
+Coming from beta7 or earlier? Use the install page. It erases the whole chip, seed words included, so have your seed words and passphrase on paper first.
 
-The guide also covers flashing from a computer with
-[no internet](https://diybitcoin.github.io/kiss-signer/guide.html#offline) and from the
-[command line](https://diybitcoin.github.io/kiss-signer/guide.html#esptool).
+The guide also covers flashing from a computer with [no internet](https://diybitcoin.github.io/kiss-signer/guide.html#offline) and from the [command line](https://diybitcoin.github.io/kiss-signer/guide.html#esptool).
 
 ## Files
 
@@ -29,10 +22,7 @@ The guide also covers flashing from a computer with
 | Waveshare 3.5in (ESP32-P4-WIFI6-Touch-LCD-3.5) | `kiss-signer-0.1.0-beta11-ws35.bin` | `kiss-signer-0.1.0-beta11-ws35-update.bin` |
 | Guition 7in (JC1060P470C) | `kiss-signer-0.1.0-beta11-jc1060.bin` | `kiss-signer-0.1.0-beta11-jc1060-update.bin` |
 
-Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key
-`kiss_signer_pgp.asc`, `release.json` for tools, and `kiss-signer-0.1.0-beta11-offline.zip` with its
-`.asc`, the install page and firmware in one file for a computer with no
-internet.
+Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key `kiss_signer_pgp.asc`, `release.json` for tools, and `kiss-signer-0.1.0-beta11-offline.zip` with its `.asc`, the install page and firmware in one file for a computer with no internet.
 
 ## Verify
 
@@ -58,17 +48,9 @@ Release commit: `9f63c65c`
 
 ## What changed
 
-Two more boards. The same signer now runs on the Waveshare 3.5in and the
-Guition 7in as well as the Guition 4.3in, from one set of screens scaled to
-each glass, and the install page asks which one you have. Around that, a
-signature that could not get out is kept instead of lost, the sign screen says
-which outputs are yours, a send to yourself shows how much of it the fee takes,
-the device refuses an update built for another board, and Hungarian joins as
-the twenty second language.
+Two more boards. The same signer now runs on the Waveshare 3.5in and the Guition 7in as well as the Guition 4.3in, from one set of screens scaled to each glass, and the install page asks which one you have. Around that, a signature that could not get out is kept instead of lost, the sign screen says which outputs are yours, a send to yourself shows how much of it the fee takes, the device refuses an update built for another board, and Hungarian joins as the twenty second language.
 
-Updating a beta10 device from the card: take your own board's `-update.bin`.
-Beta10 does not check which board a file is for; if the screen stays dark after
-a wrong one, power it off and on and it goes back to beta10.
+Updating a beta10 device from the card: take your own board's `-update.bin`. Beta10 does not check which board a file is for; if the screen stays dark after a wrong one, power it off and on and it goes back to beta10.
 
 ### 🔒 Security
 

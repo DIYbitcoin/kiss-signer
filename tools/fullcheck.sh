@@ -65,6 +65,49 @@ fi
 [ -f "$DIR/$SHA.ok" ] && { echo "fullcheck: $SHORT already passed"; exit 0; }
 [ -f "$DIR/$SHA.fail" ] && { echo "fullcheck: $SHORT already failed:"; sed 's/^/  /' "$DIR/$SHA.fail"; exit 1; }
 
+# Docs only: when everything this commit changed since the nearest commit
+# that passed the whole lane is a docs page (README.md, docs/*.html,
+# docs/*.md), the code under test is that passed commit's, byte for byte. So
+# only the checks that read files run (about a minute), beside any long run
+# rather than queued behind it, and a pass is recorded like any other.
+docs_only() {
+    files=$(git diff --name-only "$1" "$2") || return 1
+    [ -n "$files" ] || return 1
+    ! printf '%s\n' "$files" | grep -qvE '^(README\.md|docs/[^/]+\.(html|md))$'
+}
+BASE=""; c=$SHA; i=0
+while [ "$i" -lt 50 ]; do
+    c=$(git rev-parse -q --verify "$c^1") || break
+    [ -f "$DIR/$c.ok" ] && { BASE=$c; break; }
+    i=$((i + 1))
+done
+if [ -n "$BASE" ] && docs_only "$BASE" "$SHA"; then
+    T=$(mktemp -d "${TMPDIR:-/tmp}/kiss-fullcheck.XXXXXX")
+    trap 'rm -rf "$T"; git -C "$TOP" worktree prune' EXIT
+    trap 'exit 130' INT TERM
+    git worktree add -q --detach "$T/tree" "$SHA" || exit 2
+    # the same borrowed LVGL the full run links in below; two checks read it
+    [ -d "$TOP/managed_components" ] && ln -s "$TOP/managed_components" "$T/tree/managed_components"
+    (cd "$T/tree" && PF_STATIC_ONLY=1 KISS_SIM_TMP="$T/sim" bash tools/preflight.sh -q) \
+        > "$T/out" 2>&1
+    RC=$?
+    BS=$(git rev-parse --short "$BASE")
+    if [ "$RC" = 0 ]; then
+        { echo "docs only since $BASE, which passed the whole lane:"; cat "$T/out"; } > "$DIR/$SHA.ok"
+        echo "fullcheck: $SHORT changes only docs since $BS and passes the docs checks"
+        [ "$NOTIFY" = 1 ] && osascript -e "display notification \"Commit $SHORT passed the docs checks. It can be pushed.\" with title \"kiss-signer\"" >/dev/null 2>&1
+        exit 0
+    fi
+    grep -E ' FAILED$' "$T/out" | sed -E 's/^ +//; s/ +FAILED$//' | awk '!seen[$0]++' > "$DIR/$SHA.fail"
+    [ -s "$DIR/$SHA.fail" ] || echo "the docs checks stopped before they finished" > "$DIR/$SHA.fail"
+    mkdir -p "$DIR/$SHA.logs"; cp "$T/out" "$DIR/$SHA.logs/preflight.txt"
+    cp "$T"/sim/preflight-logs/*.log "$DIR/$SHA.logs/" 2>/dev/null
+    echo "fullcheck: $SHORT (docs only since $BS) fails:"; sed 's/^/  /' "$DIR/$SHA.fail"
+    echo "Logs: $DIR/$SHA.logs"
+    [ "$NOTIFY" = 1 ] && osascript -e "display notification \"Commit $SHORT fails the docs checks. It will not push until fixed.\" with title \"kiss-signer\" sound name \"Basso\"" >/dev/null 2>&1
+    exit 1
+fi
+
 # A run for this same commit is already going: wait for its verdict.
 if alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then
     [ "$NOTIFY" = 1 ] && exit 0

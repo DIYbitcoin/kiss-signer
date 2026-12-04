@@ -72,7 +72,10 @@ def changelog_summary(version: str) -> str:
     parts = re.split(r"^### ", body, flags=re.M)
     # The prose runs up to the counts table or the first section.
     prose = re.split(r"^\| ", parts[0], maxsplit=1, flags=re.M)[0].strip()
-    out = [prose] if prose else []
+    # GitHub shows every newline in a release body as a line break, so the
+    # changelog's 72-column wrap would break each sentence mid-line there.
+    out = [" ".join(para.split("\n")) for para in prose.split("\n\n")
+           if para.strip()]
     hidden = 0
     for part in parts[1:]:
         head, _, rest = part.partition("\n")
@@ -137,33 +140,23 @@ gpg --verify {offline}.asc {offline}""",
 
 > **Beta:** do not trust this release with meaningful funds yet.
 
-Firmware for the {which}. Every image here is for ESP32-P4 v1.x chips; a board
-with a v3.x chip needs the [test installer]({site}/test/) instead.
+Firmware for the {which}. Every image here is for ESP32-P4 v1.x chips; a board with a v3.x chip needs the [test installer]({site}/test/) instead.
 
 ## Install
 
-Easiest: open the [install page]({site}/) in Chrome or Brave, plug the board in
-over USB, pick your board and press the button.
+Easiest: open the [install page]({site}/) in Chrome or Brave, plug the board in over USB, pick your board and press the button.
 
-Already on beta8 or later? Copy your board's SD card update file (table below)
-to the root of a card, then on the device open SETTINGS → FIRMWARE and hold to
-install. This keeps your seed words and settings.
+Already on beta8 or later? Copy your board's SD card update file (table below) to the root of a card, then on the device open SETTINGS → FIRMWARE and hold to install. This keeps your seed words and settings.
 
-Coming from beta7 or earlier? Use the install page. It erases the whole chip,
-seed words included, so have your seed words and passphrase on paper first.
+Coming from beta7 or earlier? Use the install page. It erases the whole chip, seed words included, so have your seed words and passphrase on paper first.
 
-The guide also covers flashing from a computer with
-[no internet]({site}/guide.html#offline) and from the
-[command line]({site}/guide.html#esptool).
+The guide also covers flashing from a computer with [no internet]({site}/guide.html#offline) and from the [command line]({site}/guide.html#esptool).
 
 ## Files
 
 {files}
 
-Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key
-`kiss_signer_pgp.asc`, `release.json` for tools, and `{offline}` with its
-`.asc`, the install page and firmware in one file for a computer with no
-internet.
+Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key `kiss_signer_pgp.asc`, `release.json` for tools, and `{offline}` with its `.asc`, the install page and firmware in one file for a computer with no internet.
 
 ## Verify
 

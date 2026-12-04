@@ -17,6 +17,13 @@
 #
 #   bash tools/preflight.sh              # everything
 #   bash tools/preflight.sh -q           # only the failures, then the table
+#   PF_STATIC_ONLY=1 bash tools/preflight.sh -q
+#                                        # the checks that read files, no builds
+#
+# PF_STATIC_ONLY is what tools/fullcheck.sh runs for a commit that changes
+# only the docs pages since a commit that passed everything: nothing it
+# touched is compiled or walked, so the builds below would rerun 25 minutes
+# of work on identical code.
 #
 # What it deliberately leaves out: the ESP-IDF container build, which needs
 # docker and takes minutes, and the 21-locale sweeps, which the i18n
@@ -85,6 +92,7 @@ RESULTS=()
 FAILED=0
 NOTED=0
 N=0
+STATIC_DONE=0
 
 # A THIRD STATE, because two were not enough to describe what these scripts do.
 #
@@ -110,6 +118,7 @@ run() {
     if [ "$1" = "--note-if" ]; then note_re="$2"; name="$3"; shift 3
     else shift
     fi
+    [ "${PF_STATIC_ONLY:-0}" = 1 ] && [ "$STATIC_DONE" = 1 ] && return 0
     N=$((N + 1))
     local log
     log="$LOGS/$(printf '%02d' "$N")-$(echo "$name" | tr ' /' '__').log"
@@ -219,6 +228,7 @@ run "the offline installer packs what the page loads" "python3 tools/make_offlin
 run --note-if "commits have changed a screen since" \
     "how far the pictures trail the screens" \
     "python3 tools/check_docs_fresh.py --selftest && python3 tools/check_docs_fresh.py"
+STATIC_DONE=1
 
 # --- the things that compile ---------------------------------------------
 run "unit tests" "bash sim/build_test.sh && \"\$KISS_SIM_TMP/kisstest\""
