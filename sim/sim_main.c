@@ -6690,6 +6690,10 @@ int main(void) {
   save("/tmp/sim_words_gate_noop.ppm");             // still the gate
   slide_at(208, 430, 340); release(); pump(10);     // the full slide -> the grid
   save("/tmp/sim_words.ppm");                       // 3x4, dim numbers, WARN band
+  // The code under the seed words is theirs alone (73C5DA0A in the sim),
+  // never the open session's passphrase code.
+  must_show("words/the paper's code is the seed words alone",
+            "UNDER THEM: 73C5DA0A");
   // Leaving must zero the words in the grid's own label memory before LVGL
   // frees it: DONE is sent straight to its button, and the label is read
   // before the async delete has run.

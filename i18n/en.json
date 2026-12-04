@@ -292,6 +292,7 @@
   "I_STORE_FLASH_SUB": "not encrypted",
   "I_STORE_SD_SUB": "encrypted file",
   "I_T": "KEYS",
+  "I_WORDS_FP_FMT": "UNDER THEM: %s",
   "I_TAB_BACKUP": "BACKUP",
   "I_TAB_DEVICE": "DEVICE",
   "I_TAB_SECURITY": "SECURITY",

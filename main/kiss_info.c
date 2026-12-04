@@ -1527,14 +1527,22 @@ static void words_render_page(int page)
     // word list from another by this code. Guarded as every fingerprint is:
     // zero is "no keys open", never a code to copy down.
     {
-        uint8_t fp[4];
-        kiss_ui_last_fp(fp);
-        char trail[64];
-        if (kiss_fp_known(fp))
-            snprintf(trail, sizeof trail, "%s / %02X%02X%02X%02X",
-                     tr(STR_I_T), fp[0], fp[1], fp[2], fp[3]);
-        else
+        // The code of these seed words ALONE, the one that goes on the paper
+        // under them (the setup fingerprint screen's SEED WORDS row). It was
+        // the open session's code, which with a passphrase is the
+        // passphrase's: copied under the seed words it tells whoever finds
+        // the paper that a passphrase exists. A derivation from the stored
+        // seed words, so a page turn costs one; no code if it fails.
+        uint8_t fp[4] = {0};
+        char code[12], trail[64];
+        if (kiss_fingerprint(NULL, fp) == 0 && kiss_fp_known(fp)) {
+            snprintf(code, sizeof code, "%02X%02X%02X%02X",
+                     fp[0], fp[1], fp[2], fp[3]);
+            snprintf(trail, sizeof trail, tr(STR_I_WORDS_FP_FMT), code);
+        } else {
             snprintf(trail, sizeof trail, "%s", tr(STR_I_T));
+        }
+        kiss_wipe(fp, sizeof fp);
         lv_obj_t *tl = wt_trail(s_scr, WT_ICON_KEY, trail, false);
         // The trail gives up the lane the sheet dots and the verdict chip
         // stand in -- the gate reads boxes, not ink.
