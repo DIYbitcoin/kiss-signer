@@ -369,7 +369,7 @@ static const char *SIM_WORDS[] = {
   "attitude", "volume", "fold", "club", "stay", "feature", "office",
   "ecology", "stable", "narrow", "fence", "abandon", "ability", "able",
   "about", "zone", "zoo"};
-// FIND BY CODE's search, in shape: the real one is held to BIP39 by kisstest.
+// FIND WRONG WORD's search, in shape: the real one is held to BIP39 by kisstest.
 // The order's length is the real one's, walked a block a step so the walk sees
 // the progress move. Code 5EED0C0D is found at word #5, "fold" in place of
 // "system", 60% of the way through the last pass; any other code runs out.
@@ -2605,7 +2605,7 @@ static void tap_str(int key, int hold, int settle)
     tap_obj(act_for(key, "tap"), hold, settle);
 }
 
-// FIND BY CODE's keys, one character at a time, by the character on the key.
+// FIND WRONG WORD's keys, one character at a time, by the character on the key.
 static void fpfind_type(const char *code)
 {
     for (const char *p = code; *p; p++) {
@@ -8018,7 +8018,7 @@ int main(void) {
     }
   }
   {
-    // FIND BY CODE from the repair list. The code of the seed words staged
+    // FIND WRONG WORD from the repair list. The code of the seed words staged
     // now is already a match: nothing to search for, and BACK twice comes
     // home to the fingerprint screen.
     tap_str(STR_L_FP_SLIP_ACT, 3, 8);
@@ -8250,7 +8250,7 @@ int main(void) {
       kiss_setup_close_for_test(); pump(4);
     }
   }
-  // FIND BY CODE over the check screen: the code under the seed words finds
+  // FIND WRONG WORD over the check screen: the code under the seed words finds
   // the one wrong seed word, whatever it was written as.
   {
     extern void kiss_setup_test_check_screen(lv_obj_t *, void (*)(void));

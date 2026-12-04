@@ -1,4 +1,4 @@
-// FIND BY CODE screens and the worker that searches (see kiss_fpfind.h).
+// FIND WRONG WORD screens and the worker that searches (see kiss_fpfind.h).
 #include "kiss_fpfind.h"
 
 #include <stdio.h>

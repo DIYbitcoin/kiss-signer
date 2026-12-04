@@ -1,4 +1,4 @@
-// FIND BY CODE: the wrong seed word, found by the code under the seed words.
+// FIND WRONG WORD: the wrong seed word, found by the code under the seed words.
 //
 // A restore whose seed words give another code than the one on the paper has
 // a wrong seed word in it, and the look alike repairs only cover pen slips.
