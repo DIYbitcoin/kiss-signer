@@ -230,11 +230,14 @@ bool kiss_seed_is_test_vector(const char *m) { (void)m; return false; }
 // word #2 and word #6, and a code per repair that differs.
 // g_sim_nslips 4 puts a repair behind MORE, the way "wage" has four.
 static int g_sim_nslips = 2;
-int kiss_seed_slips(const char *m, kiss_slip_t out[], int max) {
-  if (!m) return -1;
+int kiss_seed_slips_from(const char *m, int skip, kiss_slip_t out[], int max) {
+  if (!m || skip < 0) return -1;
   const kiss_slip_t four[4] = { { 1, 6 }, { 5, 9 }, { 8, 12 }, { 10, 15 } };
-  for (int i = 0; i < g_sim_nslips && i < max; i++) out[i] = four[i];
+  for (int i = skip; i < g_sim_nslips && i - skip < max; i++) out[i - skip] = four[i];
   return g_sim_nslips;
+}
+int kiss_seed_slips(const char *m, kiss_slip_t out[], int max) {
+  return kiss_seed_slips_from(m, 0, out, max);
 }
 int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
   unsigned char h = 0;
@@ -7764,6 +7767,7 @@ int main(void) {
   must_show("restore/fp slips: the list opened", tr(STR_W_SLIP_B));
   pump(8200);                                       // 131s > 120s, untouched
   must_not_show("restore/fp slips: idle took the list too", tr(STR_W_SLIP_B));
+  g_sim_nslips = 4;                                 // one more than a page
   touch(46, 278); pump(3); release(); pump(3);      // 'a' again
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
   must_show("restore/fp slips: back at the fingerprint", tr(STR_L_FP_SLIP_ACT));
@@ -7782,6 +7786,22 @@ int main(void) {
       printf("FAIL: restore/fp slips: a tap on the list reached TAP TO OPEN\n");
       g_walk_fails++;
     }
+  }
+  {
+    // The fourth repair is a page on, and MORE comes round to the first.
+    char fourth[32];
+    snprintf(fourth, sizeof fourth, "word #11: %s  ", SIM_WORDS[15 % 24]);
+    if (find_label_text(lv_screen_active(), fourth)) {
+      printf("FAIL: restore/fp slips: four repairs on one page\n");
+      g_walk_fails++;
+    }
+    tap_str(STR_H_MORE, 3, 8);
+    save("/tmp/sim_restore_fp_slips_more.ppm");
+    if (!find_label_text(lv_screen_active(), fourth)) {
+      printf("FAIL: restore/fp slips: the fourth repair is not behind MORE\n");
+      g_walk_fails++;
+    }
+    tap_str(STR_H_MORE, 3, 8);
   }
   save("/tmp/sim_restore_fp_slips.ppm");
   if (!find_label_text(lv_screen_active(), "word #2: filter  ") ||
@@ -7817,6 +7837,7 @@ int main(void) {
       g_walk_fails++;
     }
   }
+  g_sim_nslips = 2;
   must_show("restore/fp slips: back on the fingerprint", tr(STR_L_TAP_TO_OPEN));
   must_not_show("restore/fp slips: the repair list closed", tr(STR_W_SLIP_B));
   snprintf(s_sim_pending, sizeof s_sim_pending, "%s", slip_keep);

@@ -555,7 +555,11 @@ void wt_qr_scrub(lv_obj_t *qr);
 
 // Zero the text of every label in obj and under it, in place, before the
 // screen goes: LVGL frees label text without scrubbing it. For rows that
-// show seed words (the look alike repairs).
+// show seed words (the look alike repairs). Complete only for labels in the
+// default WRAP mode with their own text: a DOT label keeps the characters
+// its ellipsis replaced in a side buffer this does not reach, and static
+// text is never written. Hide the screen first, so no frame draws it half
+// zeroed.
 void wt_label_scrub(lv_obj_t *obj);
 
 // Explainer-card entrance: fade the dim backdrop in, then stagger the card's

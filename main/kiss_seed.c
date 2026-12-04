@@ -2316,7 +2316,12 @@ int kiss_seed_word(int index, const char **out)
 // ---- pen slips (see kiss_seed.h) ----
 int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max)
 {
-    if (!mnemonic || (max > 0 && !out))
+    return kiss_seed_slips_from(mnemonic, 0, out, max);
+}
+
+int kiss_seed_slips_from(const char *mnemonic, int skip, kiss_slip_t out[], int max)
+{
+    if (!mnemonic || (max > 0 && !out) || skip < 0)
         return -1;
     // The words are copied out, so every exit after the first copy runs
     // through `out:` and its wipe, a refusal as much as an answer.
@@ -2355,9 +2360,9 @@ int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max)
                                       j ? " " : "", j == i ? t : w[j]);
             if (o >= sizeof m) continue;
             if (bip39_mnemonic_validate(NULL, m) != WALLY_OK) continue;
-            if (found < max) {
-                out[found].pos = (uint8_t)i;
-                out[found].word = (uint16_t)k;
+            if (found >= skip && found - skip < max) {
+                out[found - skip].pos = (uint8_t)i;
+                out[found - skip].word = (uint16_t)k;
             }
             found++;
         }

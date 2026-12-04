@@ -225,7 +225,7 @@ int kiss_seed_word(int index, const char **out);
 // ---- pen slips: a seed word written as its look alike twin ----
 // One slip found: word `pos` (0 based) should be list word `word`.
 typedef struct { uint8_t pos; uint16_t word; } kiss_slip_t;
-#define KISS_SLIP_MAX 16  // the screens page through them, 3 at a time
+#define KISS_SLIP_PAGE 3   // repairs on one screen; MORE pages through the rest
 // Every way to change ONE word of `mnemonic` (12 or 24 English words) to one
 // of its look alike twins (kiss_lookalike.h) so the whole is checksum valid
 // BIP39. A paper with one such slip on it is always mended by one of these:
@@ -233,6 +233,10 @@ typedef struct { uint8_t pos; uint16_t word; } kiss_slip_t;
 // out[], in word order; returns how many there are in all, -1 when the input
 // is not 12 or 24 list words. SHA256 only, no key derivation.
 int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max);
+// The same search, skipping the first `skip` repairs: out[] gets repairs
+// skip .. skip+max-1, and the return is still how many there are in all.
+// The screens page with it, so no repair is ever out of reach.
+int kiss_seed_slips_from(const char *mnemonic, int skip, kiss_slip_t out[], int max);
 
 // The master fingerprint of `mnemonic` with NO passphrase: the code that goes
 // on the paper under these seed words. 0 on success, nonzero for words that

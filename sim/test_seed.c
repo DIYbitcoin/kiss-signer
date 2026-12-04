@@ -145,10 +145,10 @@ int test_seed_layer(void) {
     // Cases from the "legal winner" BIP39 test vector. "dinner" for "winner"
     // breaks the checksum, and the only twin that mends it is "winner" back.
     {
-        kiss_slip_t sl[KISS_SLIP_MAX];
+        kiss_slip_t sl[8];
         const char *w = NULL;
         int n = kiss_seed_slips("legal dinner thank year wave sausage worth "
-                                "useful legal winner thank yellow", sl, KISS_SLIP_MAX);
+                                "useful legal winner thank yellow", sl, 8);
         schk("slips: dinner for winner has one repair", n == 1);
         schk("slips: it is word #2 back to winner",
              n >= 1 && sl[0].pos == 1 && kiss_seed_word(sl[0].word, &w) == 0
@@ -163,10 +163,18 @@ int test_seed_layer(void) {
              && !strcmp(w, "inner") && sl[1].pos == 3
              && kiss_seed_word(sl[1].word, &w) == 0 && !strcmp(w, "wear"));
         n = kiss_seed_slips("legal winner thank year wage sausage worth "
-                            "useful legal winner thank yellow", sl, KISS_SLIP_MAX);
+                            "useful legal winner thank yellow", sl, 8);
         schk("slips: the true word is among them",
              n == 4 && sl[3].pos == 4 && kiss_seed_word(sl[3].word, &w) == 0
              && !strcmp(w, "wave"));
+        // Paged from an offset: the fourth alone, and the count still all.
+        n = kiss_seed_slips_from("legal winner thank year wage sausage worth "
+                                 "useful legal winner thank yellow", 3, sl, 3);
+        schk("slips from 3: the fourth is wave, the count is all four",
+             n == 4 && sl[0].pos == 4 && kiss_seed_word(sl[0].word, &w) == 0
+             && !strcmp(w, "wave"));
+        schk("slips from: a negative skip refused",
+             kiss_seed_slips_from(DEV_WORDS, -1, sl, 1) == -1);
         schk("slips: NULL refused", kiss_seed_slips(NULL, sl, 1) == -1);
         schk("slips: off list word refused",
              kiss_seed_slips("legal zzzz thank year wave sausage worth useful "
@@ -182,7 +190,7 @@ int test_seed_layer(void) {
                              "useful legal winner thank yellowyellow", sl, 1) == -1);
         // Spaces between words are not a word: the same one repair.
         n = kiss_seed_slips("  legal  dinner thank year wave sausage worth "
-                            "useful legal winner thank yellow  ", sl, KISS_SLIP_MAX);
+                            "useful legal winner thank yellow  ", sl, 8);
         schk("slips: extra spaces give the same repair",
              n == 1 && sl[0].pos == 1 && kiss_seed_word(sl[0].word, &w) == 0
              && !strcmp(w, "winner"));
@@ -191,10 +199,10 @@ int test_seed_layer(void) {
         n = kiss_seed_slips("legal winner thank year wave sausage worth useful "
                             "legal winner thank year wage sausage worth useful "
                             "legal winner thank year wave sausage worth title",
-                            sl, KISS_SLIP_MAX);
+                            sl, 8);
         {
             bool back = false;
-            for (int i = 0; i < n && i < KISS_SLIP_MAX; i++)
+            for (int i = 0; i < n && i < 8; i++)
                 back |= sl[i].pos == 12 && kiss_seed_word(sl[i].word, &w) == 0
                         && !strcmp(w, "wave");
             schk("slips: 24 words, word #13 back to wave is offered", n >= 1 && back);

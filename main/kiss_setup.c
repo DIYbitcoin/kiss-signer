@@ -3483,13 +3483,14 @@ static void cards_verdict_screen(int title, lv_color_t col)
 // Pen slips the broken checksum can be mended by (kiss_seed_slips): one word
 // written as its look alike twin, which breaks the checksum 15 times in 16.
 // Tapping one puts that twin in and carries on, exactly as if it was typed.
-// Every repair is kept, and the screen shows them 3 at a time with MORE: the
-// right one can be any of them, and a fourth repair is real (sim/test_seed.c's
-// "wage" has four, the right one last). A row exists only when its word and
-// its code were both made, and a pick takes the word that row showed.
-static kiss_slip_t s_slips[KISS_SLIP_MAX];
-static int s_nslip;                // how many of s_slips are real
-static int s_slip_page;            // which 3 are on screen
+// Every repair stays in reach: the screen shows them 3 at a time with MORE,
+// searching again from the page's first (kiss_seed_slips_from), because the
+// right one can be any of them ("wage" in sim/test_seed.c has four, the right
+// one last). A row exists only when its word and its code were both made,
+// and a pick takes the word that row showed.
+static kiss_slip_t s_slips[KISS_SLIP_PAGE];   // the page on screen
+static int s_nslip;                // how many repairs there are in all
+static int s_slip_page;            // which page is on screen
 
 static void slips_forget(void)
 {
@@ -3498,32 +3499,49 @@ static void slips_forget(void)
     s_slip_page = 0;
 }
 
+static int slips_on_page(void)
+{
+    const int left = s_nslip - s_slip_page * KISS_SLIP_PAGE;
+    return left < 0 ? 0 : left > KISS_SLIP_PAGE ? KISS_SLIP_PAGE : left;
+}
+
+// The rows spell seed words: hidden first, so no frame draws them half
+// zeroed, then their text zeroed before LVGL frees it.
+static void slip_rows_scrub(void)
+{
+    if (!s_scr) return;
+    lv_obj_add_flag(s_scr, LV_OBJ_FLAG_HIDDEN);
+    wt_label_scrub(s_scr);
+}
+
 static void slip_pick_cb(lv_event_t *e)
 {
     const int k = (int)(intptr_t)lv_event_get_user_data(e);
-    const char *w = kiss_lastword_word(k >= 0 && k < s_nslip
-                                       ? s_slips[k].word : 0xFFFF);
-    if (!w || s_slips[k].pos >= s_nw)
-        return;
+    if (k < 0 || k >= slips_on_page()) return;
+    const char *w = kiss_lastword_word(s_slips[k].word);
+    if (!w || s_slips[k].pos >= s_nw) return;
     snprintf(s_w[s_slips[k].pos], sizeof s_w[0], "%s", w);
-    wt_label_scrub(s_scr);          // the rows spell seed words
+    slip_rows_scrub();
     slips_forget();
     store_and_finish();
 }
 
-// Fills s_slips and says how many. Restore only (the paper check, s_verify,
-// compares against the open keys instead), and only for words that fail the
-// checksum: a refusal of valid words is not a slip on the paper.
-static int slips_find(void)
+// Fills s_slips with page `page` and says how many repairs there are in all.
+// Restore only (the paper check, s_verify, compares against the open keys
+// instead), and only for words that fail the checksum: a refusal of valid
+// words is not a slip on the paper.
+static int slips_find(int page)
 {
     slips_forget();
     if (!s_restore || s_verify || s_cards)
         return 0;
     char m[WSEED_MAX_MNEMONIC];
     join_words(m, sizeof m);
-    int n = kiss_seed_validate(m) == 0 ? 0 : kiss_seed_slips(m, s_slips, KISS_SLIP_MAX);
+    int n = kiss_seed_validate(m) == 0 ? 0
+          : kiss_seed_slips_from(m, page * KISS_SLIP_PAGE, s_slips, KISS_SLIP_PAGE);
     kiss_wipe(m, sizeof m);
-    s_nslip = n < 0 ? 0 : n > KISS_SLIP_MAX ? KISS_SLIP_MAX : n;
+    s_nslip = n < 0 ? 0 : n;
+    s_slip_page = page;
     return s_nslip;
 }
 
@@ -3531,22 +3549,23 @@ static void check_draw(bool degenerate);
 static void slip_more_cb(lv_event_t *e)
 {
     (void)e;
-    const int pages = (s_nslip + 2) / 3;
-    s_slip_page = pages ? (s_slip_page + 1) % pages : 0;
-    wt_label_scrub(s_scr);
+    if (s_nslip <= KISS_SLIP_PAGE) return;
+    const int pages = (s_nslip + KISS_SLIP_PAGE - 1) / KISS_SLIP_PAGE;
+    slip_rows_scrub();
+    slips_find((s_slip_page + 1) % pages);
     check_draw(false);
 }
 
 static void slip_over_cb(lv_event_t *e)
 {
     (void)e;
-    wt_label_scrub(s_scr);
+    slip_rows_scrub();
     restore_screen();
 }
 
 static void check_screen(bool degenerate)
 {
-    if (degenerate) slips_forget(); else slips_find();
+    if (degenerate) slips_forget(); else slips_find(0);
     check_draw(degenerate);
 }
 
@@ -3565,8 +3584,7 @@ static void check_draw(bool degenerate)
                               INK_COL);
         lv_obj_update_layout(b);
         y += lv_obj_get_height(b) + SY(18);
-        const int first = s_slip_page * 3;
-        for (int k = first; k < nslip && k < first + 3; k++) {
+        for (int k = 0; k < slips_on_page(); k++) {
             const char *w = kiss_lastword_word(s_slips[k].word);
             const int p = s_slips[k].pos;
             if (!w || p >= s_nw) continue;
@@ -3598,7 +3616,7 @@ static void check_draw(bool degenerate)
         }
         wt_arrow_action(s_scr, tr(STR_W_START_OVER), true, false, SX(48),
                         WT_ACTION_Y, SX(240), false, slip_over_cb, NULL);
-        if (nslip > 3)
+        if (nslip > KISS_SLIP_PAGE)
             wt_arrow_action(s_scr, tr(STR_H_MORE), false, false, SX(330),
                             WT_ACTION_Y, SX(250), false, slip_more_cb, NULL);
         return;

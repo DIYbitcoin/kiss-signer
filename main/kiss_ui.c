@@ -2009,9 +2009,9 @@ static void fp_help_cb(lv_event_t *e) {
 
 // Restoring: look alike repairs of the staged seed words, for when the
 // SEED WORDS code is not the one on the paper. See fp_slips_cb.
-static kiss_slip_t s_fp_slips[KISS_SLIP_MAX];
-static int s_fp_nslip;
-static int s_fp_page;          // which 3 repairs the list shows
+static kiss_slip_t s_fp_slips[KISS_SLIP_PAGE];   // the page on screen
+static int s_fp_nslip;         // how many repairs there are in all
+static int s_fp_page;          // which page the list shows
 static char s_fp_paper[64];   // the SEED WORDS row as drawn, for the list
 static void fp_slips_cb(lv_event_t *e);
 
@@ -2227,8 +2227,8 @@ static void show_fingerprint(void) {
   if (s_setup_mode && s_restore_mode && kiss_seed_source() == WSEED_SRC_RESTORE) {
     char m[WSEED_MAX_MNEMONIC];
     if (kiss_seed_load(m, sizeof m) == 0) {
-      int n = kiss_seed_slips(m, s_fp_slips, KISS_SLIP_MAX);
-      s_fp_nslip = n < 0 ? 0 : n > KISS_SLIP_MAX ? KISS_SLIP_MAX : n;
+      int n = kiss_seed_slips(m, NULL, 0);      // how many; pages fill later
+      s_fp_nslip = n < 0 ? 0 : n;
     }
     kiss_wipe(m, sizeof m);
   }
@@ -2250,10 +2250,32 @@ static void show_fingerprint(void) {
   lv_obj_add_flag(s_login, LV_OBJ_FLAG_HIDDEN);
 }
 
+static int fp_slips_on_page(void) {
+  const int left = s_fp_nslip - s_fp_page * KISS_SLIP_PAGE;
+  return left < 0 ? 0 : left > KISS_SLIP_PAGE ? KISS_SLIP_PAGE : left;
+}
+
+// Fill s_fp_slips with page `page` of the staged words' repairs, searching
+// again from its first, so every repair is in reach however many there are.
+static bool fp_slips_fill(int page) {
+  char m[WSEED_MAX_MNEMONIC];
+  kiss_wipe(s_fp_slips, sizeof s_fp_slips);
+  s_fp_page = page;
+  int n = kiss_seed_load(m, sizeof m) == 0
+        ? kiss_seed_slips_from(m, page * KISS_SLIP_PAGE, s_fp_slips, KISS_SLIP_PAGE)
+        : -1;
+  kiss_wipe(m, sizeof m);
+  if (n != s_fp_nslip) {             // the staged words moved under the list
+    kiss_wipe(s_fp_slips, sizeof s_fp_slips);
+    return false;
+  }
+  return true;
+}
+
 // The staged seed words with repair k put in. False if anything is off.
 static bool fp_slip_words(int k, char *out, size_t cap) {
   char w[WSEED_MAX_MNEMONIC];
-  const char *rep = k >= 0 && k < s_fp_nslip
+  const char *rep = k >= 0 && k < fp_slips_on_page()
                     ? kiss_lastword_word(s_fp_slips[k].word) : NULL;
   bool ok = rep && kiss_seed_load(w, sizeof w) == 0;
   size_t o = 0;
@@ -2305,7 +2327,7 @@ static void fp_slips_back_cb(lv_event_t *e) {
 static void fp_slip_pick_cb(lv_event_t *e) {
   const int k = (int)(intptr_t)lv_event_get_user_data(e);
   // Only from a list that is still up, over a fingerprint screen still up.
-  if (!s_slipscr || !s_fpscr || k < 0 || k >= s_fp_nslip) return;
+  if (!s_slipscr || !s_fpscr || k < 0 || k >= fp_slips_on_page()) return;
   char m[WSEED_MAX_MNEMONIC];
   // The degenerate gate store_and_finish runs on typed words runs here too:
   // a repair is words the owner is about to take, not words already held.
@@ -2323,17 +2345,17 @@ static void fp_slip_pick_cb(lv_event_t *e) {
 static void fp_slips_draw(void);
 static void fp_slips_more_cb(lv_event_t *e) {
   (void)e;
-  const int pages = (s_fp_nslip + 2) / 3;
-  s_fp_page = pages ? (s_fp_page + 1) % pages : 0;
+  // Only from a list still up, over a fingerprint screen still up.
+  if (!s_slipscr || !s_fpscr || s_fp_nslip <= KISS_SLIP_PAGE) return;
+  const int pages = (s_fp_nslip + KISS_SLIP_PAGE - 1) / KISS_SLIP_PAGE;
   fp_slips_close(false);
-  fp_slips_draw();
+  if (fp_slips_fill((s_fp_page + 1) % pages)) fp_slips_draw();
 }
 
 static void fp_slips_cb(lv_event_t *e) {
   (void)e;
   if (s_slipscr || s_fp_nslip <= 0 || !s_fpscr) return;
-  s_fp_page = 0;
-  fp_slips_draw();
+  if (fp_slips_fill(0)) fp_slips_draw();
 }
 
 static void fp_slips_draw(void) {
@@ -2351,8 +2373,7 @@ static void fp_slips_draw(void) {
   lv_label_set_long_mode(b, LV_LABEL_LONG_WRAP);
   lv_obj_update_layout(b);
   int y = SY(104) + lv_obj_get_height(b) + SY(18);
-  const int first = s_fp_page * 3;
-  for (int k = first; k < s_fp_nslip && k < first + 3; k++) {
+  for (int k = 0; k < fp_slips_on_page(); k++) {
     char m[WSEED_MAX_MNEMONIC], code[12] = "", row[64];
     uint8_t fp[4] = {0};
     const char *w = kiss_lastword_word(s_fp_slips[k].word);
@@ -2373,7 +2394,7 @@ static void fp_slips_draw(void) {
     y += lv_obj_get_height(q) + SY(6);
     kiss_wipe(row, sizeof row);
   }
-  if (s_fp_nslip > 3)
+  if (s_fp_nslip > KISS_SLIP_PAGE)
     wt_arrow_action(s_slipscr, tr(STR_H_MORE), false, false, SX(330),
                     WT_ACTION_Y, SX(250), false, fp_slips_more_cb, NULL);
   wt_arrow_action(s_slipscr, tr(STR_C_BACK), true, false, WT_BACK_X,
