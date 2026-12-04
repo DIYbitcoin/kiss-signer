@@ -58,39 +58,26 @@ def boards(meta: dict) -> list:
     return out
 
 
-# The changelog sections a device owner reads on the release page. The rest
-# (Improvements, Under the hood) stay in CHANGELOG.md and are only counted
-# here: on beta11 they were 171 of 199 lines, mostly docs and test work, and
-# they buried the three sections that say what changed on the device.
-SHOWN = ("Security", "New features", "Bug fixes")
-
-
 def changelog_summary(version: str) -> str:
-    """The changelog entry cut to its prose, the SHOWN sections and a count
-    of the rest, with a link to the whole entry."""
+    """The changelog entry's prose and a link to the whole entry.
+
+    The entry's lists are commit subjects ("Give the arrow action the gap it
+    draws"), written for the history, not for a device owner, and on beta11
+    they ran to 199 lines. The prose above them already says in plain words
+    what changed on the device, so the release page carries that alone and
+    counts the rest."""
     body = changelog_section(version)
-    parts = re.split(r"^### ", body, flags=re.M)
     # The prose runs up to the counts table or the first section.
-    prose = re.split(r"^\| ", parts[0], maxsplit=1, flags=re.M)[0].strip()
+    prose = re.split(r"^(?:\| |### )", body, maxsplit=1, flags=re.M)[0].strip()
     # GitHub shows every newline in a release body as a line break, so the
     # changelog's 72-column wrap would break each sentence mid-line there.
     out = [" ".join(para.split("\n")) for para in prose.split("\n\n")
            if para.strip()]
-    hidden = 0
-    for part in parts[1:]:
-        head, _, rest = part.partition("\n")
-        items = [l for l in rest.splitlines() if l.startswith("- ")]
-        if any(head.endswith(name) for name in SHOWN):
-            out.append(f"### {head}\n\n" + "\n".join(items))
-        else:
-            hidden += len(items)
+    count = sum(1 for line in body.splitlines() if line.startswith("- "))
     full = (f"https://github.com/DIYbitcoin/kiss-signer/blob/v{version}/"
             "CHANGELOG.md")
-    if hidden:
-        out.append(f"Plus {hidden} smaller changes to screens, docs and tests, "
-                   f"listed in the [full changelog]({full}).")
-    else:
-        out.append(f"The [full changelog]({full}) has every release.")
+    out.append(f"All {count} changes are listed in the "
+               f"[full changelog]({full}).")
     return "\n\n".join(out)
 
 

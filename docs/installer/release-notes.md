@@ -52,41 +52,4 @@ Two more boards. The same signer now runs on the Waveshare 3.5in and the Guition
 
 Updating a beta10 device from the card: take your own board's `-update.bin`. Beta10 does not check which board a file is for; if the screen stays dark after a wrong one, power it off and on and it goes back to beta10.
 
-### 🔒 Security
-
-- Align ECDSA signing with the BIP461 draft
-- Refuse an update built for the other board
-- Show what each source gave the seed
-
-### ✨ New features
-
-- Lay out every screen for the 3.5in's canvas
-- Add a setting that turns the screen upside down
-- Keep a signature that could not get out
-- Give PAIR COORDINATOR tabs and one card
-- Say which outputs are mine on the sign screen
-- Add Hungarian as the twenty-second locale
-- Add the 3.5in board profile
-- Show the camera preview on the 3.5in
-- Add the Guition 7in board
-- Run the camera on the 7in
-- Show the battery on the 3.5in's home
-- Show the fee share for a send to self
-
-### 🐛 Bug fixes
-
-- Drop the QR widgets when their screen goes
-- Shut the explainer on BACK, not the page
-- Land RECEIVE past what is used, not what was read
-- Stop the pair note breaking onto a lone full stop
-- Fit the Norwegian loop hint at reading size
-- Put the pairing QR back to its full size
-- Leave nothing on the card when a write rolls back
-- Retry the channel that failed, not the source
-- Read the card again from a firmware refusal
-- Tell a failed check from an empty search
-- Keep three controls on one band clear of each other
-- Give the arrow action the gap it draws
-- Start a swipe where the finger lands
-
-Plus 171 smaller changes to screens, docs and tests, listed in the [full changelog](https://github.com/DIYbitcoin/kiss-signer/blob/v0.1.0-beta11/CHANGELOG.md).
+All 199 changes are listed in the [full changelog](https://github.com/DIYbitcoin/kiss-signer/blob/v0.1.0-beta11/CHANGELOG.md).
