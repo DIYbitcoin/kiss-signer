@@ -139,7 +139,7 @@ static void cards_intro_screen(void);
 // helpers it borrows its evidence from.
 static void check_screen(bool degenerate);
 static void slips_forget(void);
-static void stage_fail_screen(void);
+static void stage_fail_screen(int rc);
 static void goto_method_cb(lv_event_t *e);
 static void cards_cksum_open(void);
 static void cards_cksum_screen(void);
@@ -392,11 +392,9 @@ static void store_and_finish(void)
         // Words that fail validation are a paper problem, with repairs.
         // Valid words refused for another reason are not, and saying "a
         // word is wrong" would send the owner to a paper that is right.
-        join_words(words, sizeof words);
-        const bool valid = kiss_seed_validate(words) == 0;
-        kiss_wipe(words, sizeof words);
-        if (valid) stage_fail_screen();
-        else       check_screen(false);
+        // The staging says which it was.
+        if (rc == WSEED_ERR_INVALID) check_screen(false);
+        else                         stage_fail_screen(rc);
         return;
     }
     void (*cb)(void) = s_done;
@@ -3586,15 +3584,31 @@ static void check_screen(bool degenerate)
 }
 
 // Valid seed words the staging refused (store_and_finish): nothing is wrong
-// with the paper, so this screen does not say so.
-static void stage_fail_screen(void)
+// with the paper, so this screen does not say so, and it never sends the
+// owner to type words again. The words stay in s_w for TRY AGAIN, whatever
+// made them (typed, camera, dice); BACK drops them for the chooser.
+static void stage_retry_cb(lv_event_t *e) { (void)e; store_and_finish(); }
+static void stage_back_cb(lv_event_t *e)
+{
+    kiss_wipe(s_w, sizeof s_w);
+    s_nw = 0;
+    goto_choose_cb(e);
+}
+
+static void stage_fail_screen(int rc)
 {
     slips_forget();
+    // BUSY: other seed words hold the staging (a seed card's, or words a
+    // failed save may have written). Trying again cannot help.
+    const bool busy = rc == WSEED_ERR_STAGE_BUSY;
     mk_screen(tr(STR_W_STAGE_FAIL_T), NULL);
-    mk_body(tr(STR_W_STAGE_FAIL_B), SX(48), SY(96), SX(704),
-            WT_CONTENT_BOTTOM - SY(96), STOP_COL);
-    wt_arrow_action(s_scr, tr(STR_W_START_OVER), true, false, SX(48),
-                    WT_ACTION_Y, SX(240), false, goto_restore_cb, NULL);
+    mk_body(tr(busy ? STR_W_STAGE_BUSY_B : STR_W_STAGE_FAIL_B), SX(48), SY(96),
+            SX(704), WT_CONTENT_BOTTOM - SY(96), STOP_COL);
+    if (!busy)
+        wt_arrow_action(s_scr, tr(STR_C_TRY_AGAIN), false, true, WT_ACT_X,
+                        WT_ACTION_Y, SX(260), false, stage_retry_cb, NULL);
+    wt_arrow_action(s_scr, tr(STR_C_BACK), true, false, WT_BACK_X,
+                    WT_ACTION_Y, SX(140), true, stage_back_cb, NULL);
 }
 
 static void check_draw(bool degenerate)

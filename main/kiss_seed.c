@@ -1390,9 +1390,9 @@ void kiss_seed_mark_typed(void) { s_staged_typed = s_has_pending || s_has_active
 int kiss_seed_stage(const char *mnemonic)
 {
     if (s_has_temp)
-        return -1;
+        return WSEED_ERR_STAGE_BUSY;
     if (kiss_seed_validate(mnemonic) != 0)
-        return -1;
+        return WSEED_ERR_INVALID;
     // The per-boot AMNESIC load has no staged storage choice. It is the active
     // wallet, not a replacement candidate. Setup always stages a mode first.
     if (s_pending_mode < 0) {
@@ -1401,7 +1401,7 @@ int kiss_seed_stage(const char *mnemonic)
         // the lock.
         int stored = -1;
         if (storage_mode_read_checked(&stored) != 0)
-            return -1;
+            return WSEED_ERR_STAGE_MODE;
         if (stored == WSEED_MODE_AMNESIC) {
             // Wiped first: shorter words written over longer ones would
             // leave the old tail in RAM past the new end.
@@ -1414,7 +1414,7 @@ int kiss_seed_stage(const char *mnemonic)
         }
     }
     if (s_keep_staged && s_has_pending)
-        return -1;                  // the words that may have landed stay
+        return WSEED_ERR_STAGE_BUSY;  // the words that may have landed stay
     wally_bzero(s_pending, sizeof s_pending);   // no old tail past the new end
     snprintf(s_pending, sizeof s_pending, "%s", mnemonic);
     s_has_pending = true;

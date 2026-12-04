@@ -263,13 +263,14 @@ int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
 }
 int kiss_seed_degenerate(const char *m) { (void)m; return 0; }
 int kiss_seed_degenerate_checked(const char *m) { return m && *m ? 0 : -1; }
-// One-shot: the next staging refuses valid words, as a flash that cannot
-// read its mode does. Opens the SEED WORDS NOT TAKEN screen.
+// One-shot: the next staging refuses valid words with this code, as a flash
+// that cannot read its mode (WSEED_ERR_STAGE_MODE) or a signer holding other
+// words (WSEED_ERR_STAGE_BUSY) does. Opens the SEED WORDS NOT TAKEN screen.
 static int g_sim_stage_fail;
 static uint32_t s_sim_stage_gen;
 static int s_sim_staged_typed;
 int kiss_seed_stage(const char *m) {
-  if (g_sim_stage_fail) { g_sim_stage_fail = 0; return -1; }
+  if (g_sim_stage_fail) { const int rc = g_sim_stage_fail; g_sim_stage_fail = 0; return rc; }
   snprintf(s_sim_pending, sizeof s_sim_pending, "%s", m);
   s_sim_has_pending = 1;
   s_sim_staged_typed = 0;
@@ -8004,14 +8005,42 @@ int main(void) {
   // screen, never "a word is wrong", and no repairs.
   {
     extern void kiss_setup_test_store_words(lv_obj_t *, void (*)(void));
-    g_sim_stage_fail = 1;
+    extern void kiss_setup_close_for_test(void);
+    kiss_seed_discard();
+    // Another set of seed words holds the staging: trying again cannot help.
+    g_sim_stage_fail = WSEED_ERR_STAGE_BUSY;
+    kiss_setup_test_store_words(lv_screen_active(), NULL); pump(8);
+    save("/tmp/sim_restore_stage_busy.ppm");
+    must_show("restore/stage busy: its own words", tr(STR_W_STAGE_BUSY_B));
+    must_not_show("restore/stage busy: no TRY AGAIN", tr(STR_C_TRY_AGAIN));
+    tap_str(STR_C_BACK, 3, 6);
+    must_show("restore/stage busy: BACK goes to the chooser", tr(STR_W_SETUP_T));
+    if (kiss_setup_active()) { kiss_setup_close_for_test(); pump(4); }
+    // The flash could not say where to keep them: TRY AGAIN stages the same
+    // seed words, with no typing.
+    g_sim_stage_fail = WSEED_ERR_STAGE_MODE;
     kiss_setup_test_store_words(lv_screen_active(), NULL); pump(8);
     save("/tmp/sim_restore_stage_fail.ppm");
     must_show("restore/stage fail: its own title", tr(STR_W_STAGE_FAIL_T));
+    must_show("restore/stage fail: its own words", tr(STR_W_STAGE_FAIL_B));
     must_not_show("restore/stage fail: not a paper problem", tr(STR_W_CHECK_B));
-    tap_str(STR_W_START_OVER, 3, 3);
-    extern void kiss_setup_close_for_test(void);
+    if (s_sim_has_pending) {
+      printf("FAIL: restore/stage fail: refused words were staged\n");
+      g_walk_fails++;
+    }
+    tap_str(STR_C_TRY_AGAIN, 3, 6);
+    {
+      char want[256] = "";
+      for (int i = 0; i < 12; i++)
+        snprintf(want + strlen(want), sizeof want - strlen(want), "%s%s",
+                 i ? " " : "", SIM_WORDS[i]);
+      if (!s_sim_has_pending || strcmp(s_sim_pending, want) != 0) {
+        printf("FAIL: restore/stage fail: TRY AGAIN did not stage the seed words\n");
+        g_walk_fails++;
+      }
+    }
     if (kiss_setup_active()) { kiss_setup_close_for_test(); pump(4); }
+    kiss_seed_discard();
   }
   kiss_begin_setup(); pump(20);
   must_show("setup/new-chooser", tr(STR_W_SETUP_T));

@@ -61,6 +61,11 @@
 // only reads the card again: it succeeds once that read matches the staging,
 // and only then is the previous file removed.
 #define WSEED_ERR_UNVERIFIED    -10
+// kiss_seed_stage refusing valid words: seed words from a seed card are
+// open, or words that may already be saved are kept (BUSY), or the stored
+// mode cannot be read (MODE). Invalid words are WSEED_ERR_INVALID.
+#define WSEED_ERR_STAGE_BUSY    -11
+#define WSEED_ERR_STAGE_MODE    -12
 
 // Is the seed at rest actually encrypted (flash encryption burned in eFuse)?
 // Only the storage NOTES need this, to tell the truth about what a chip dump

@@ -746,6 +746,7 @@ enum {
     STR_W_CHECK_B,
     STR_W_CHECK_S,
     STR_W_CHECK_T,
+    STR_W_STAGE_BUSY_B,
     STR_W_STAGE_FAIL_B,
     STR_W_STAGE_FAIL_T,
     STR_W_SLIP_B,
