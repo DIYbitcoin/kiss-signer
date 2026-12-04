@@ -1484,6 +1484,9 @@ void kiss_ui_idle_wipe(void) {
     lv_obj_delete_async(s_fpscr); s_fpscr = NULL;
     if (s_login) lv_obj_clear_flag(s_login, LV_OBJ_FLAG_HIDDEN);
   }
+  // The restore's OTHER CODE list sits on that screen: a repair tapped after
+  // the wipe would redraw the fingerprint under the empty passphrase.
+  if (s_slipscr) { lv_obj_delete_async(s_slipscr); s_slipscr = NULL; }
   wipe_login_secrets();
   s_first_done = false;      // stage 2 described an entry that no longer exists
   s_show = false;
@@ -2002,6 +2005,7 @@ static void fp_help_cb(lv_event_t *e) {
 // SEED WORDS code is not the one on the paper. See fp_slips_cb.
 static kiss_slip_t s_fp_slips[3];
 static int s_fp_nslip;
+static char s_fp_paper[64];   // the SEED WORDS row as drawn, for the list
 static void fp_slips_cb(lv_event_t *e);
 
 static void show_fingerprint(void) {
@@ -2176,6 +2180,7 @@ static void show_fingerprint(void) {
     // decoy's: the code in the box above belongs with the passphrase, kept
     // away from the seed words, and never on this paper.
     char paper[64];
+    s_fp_paper[0] = 0;
     if (s_setup_mode) {
       uint8_t sfp[4] = {0};
       const bool have = nopass ? (memcpy(sfp, fp, 4), true)
@@ -2197,6 +2202,7 @@ static void show_fingerprint(void) {
                                      : STR_L_FP_PAPER_NEW_FMT), code);
         facts[nf++] = (wt_fact_t){ .cap = tr(STR_L_FP_PAPER_CAP),
                                    .val = paper, .icon = LV_SYMBOL_EDIT };
+        snprintf(s_fp_paper, sizeof s_fp_paper, "%s", paper);
       }
       kiss_wipe(sfp, sizeof sfp);
     }
@@ -2271,7 +2277,10 @@ static void fp_slips_back_cb(lv_event_t *e) {
 static void fp_slip_pick_cb(lv_event_t *e) {
   const int k = (int)(intptr_t)lv_event_get_user_data(e);
   char m[WSEED_MAX_MNEMONIC];
-  const bool ok = fp_slip_words(k, m, sizeof m) && kiss_seed_stage(m) == 0;
+  // The degenerate gate store_and_finish runs on typed words runs here too:
+  // a repair is words the owner is about to take, not words already held.
+  const bool ok = fp_slip_words(k, m, sizeof m) && !kiss_seed_degenerate(m)
+                  && kiss_seed_stage(m) == 0;
   kiss_wipe(m, sizeof m);
   fp_slips_back_cb(NULL);
   if (!ok) return;                       // the screen under it stays true
@@ -2282,7 +2291,10 @@ static void fp_slip_pick_cb(lv_event_t *e) {
 static void fp_slips_cb(lv_event_t *e) {
   (void)e;
   if (s_slipscr || s_fp_nslip <= 0) return;
-  s_slipscr = wt_screen(lv_screen_active(), tr(STR_L_FP_SLIP_ACT), NULL);
+  // The subtitle is the SEED WORDS row the owner just compared, so the code
+  // the typed words give and the repairs' codes sit on one screen.
+  s_slipscr = wt_screen(lv_screen_active(), tr(STR_L_FP_SLIP_ACT),
+                        s_fp_paper[0] ? s_fp_paper : NULL);
   wt_chrome_head(s_slipscr);
   lv_obj_remove_flag(s_slipscr, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_t *b = wt_lbl(s_slipscr, tr(STR_W_SLIP_B), SX(48), SY(104),

@@ -237,6 +237,7 @@ int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
   out[0] = 0x1A ^ h; out[1] = 0x2B ^ h; out[2] = 0x3C ^ h; out[3] = 0x4D ^ h;
   return 0;
 }
+int kiss_seed_degenerate(const char *m) { (void)m; return 0; }
 int kiss_seed_stage(const char *m) {
   snprintf(s_sim_pending, sizeof s_sim_pending, "%s", m);
   s_sim_has_pending = 1;
@@ -7751,6 +7752,16 @@ int main(void) {
   // words go back to those after this stop.
   char slip_keep[sizeof s_sim_pending];
   snprintf(slip_keep, sizeof slip_keep, "%s", s_sim_pending);
+  // The idle wipe takes the passphrase and the fingerprint screen; the list
+  // on top of it must go with them, or a repair would redraw the screen
+  // under an empty passphrase. Then type the passphrase again, as above.
+  tap_str(STR_L_FP_SLIP_ACT, 3, 8);
+  must_show("restore/fp slips: the list opened", tr(STR_W_SLIP_B));
+  pump(8200);                                       // 131s > 120s, untouched
+  must_not_show("restore/fp slips: idle took the list too", tr(STR_W_SLIP_B));
+  touch(46, 278); pump(3); release(); pump(3);      // 'a' again
+  touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
+  must_show("restore/fp slips: back at the fingerprint", tr(STR_L_FP_SLIP_ACT));
   tap_str(STR_L_FP_SLIP_ACT, 3, 8);
   save("/tmp/sim_restore_fp_slips.ppm");
   if (!find_label_text(lv_screen_active(), "word #2: filter  ") ||
