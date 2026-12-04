@@ -27,14 +27,40 @@ static lv_timer_t *s_timer;
 static uint32_t s_t0;
 static bool s_pending;          // SEARCH waits for a stopped search to end
 
-// The search state is the worker's while s_running is set: the screens only
-// read its counters, and read the answer once the worker has let go.
+// The search state is the worker's alone while the state is not IDLE: the
+// screens read the progress snapshot below, and touch s_fs only once the
+// worker has let go. Who wipes s_fs is settled by one compare and swap on the
+// state: a STOP that turns RUNNING into CANCEL leaves the wipe to the worker,
+// and a worker that finds CANCEL where it left RUNNING wipes before it goes.
+// Either way exactly one side wipes, whichever moved first.
+enum { ST_IDLE, ST_RUNNING, ST_CANCEL };
 static kiss_fpsearch_t s_fs;
-static volatile bool s_cancel;
-static bool s_running;
+static int s_state;
+static uint32_t s_prog_next, s_prog_derived;   // the worker's counters, published
+static uint32_t s_prog_total;                  // set before the worker starts
+static uint8_t s_prog_n;
 
-static bool running(void) { return __atomic_load_n(&s_running, __ATOMIC_ACQUIRE); }
-static void set_running(bool v) { __atomic_store_n(&s_running, v, __ATOMIC_RELEASE); }
+static int state(void) { return __atomic_load_n(&s_state, __ATOMIC_ACQUIRE); }
+static bool running(void) { return state() != ST_IDLE; }
+static bool state_move(int from, int to)
+{
+    return __atomic_compare_exchange_n(&s_state, &from, to, false,
+                                       __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+static void progress_publish(void)
+{
+    __atomic_store_n(&s_prog_next, s_fs.next, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_prog_derived, s_fs.derived, __ATOMIC_RELEASE);
+}
+// The worker's last move: idle with the answer, or, cancelled, idle with
+// nothing left. Called once, by whoever ran the last step.
+static void search_end(void)
+{
+    if (!state_move(ST_RUNNING, ST_IDLE)) {      // a STOP came first
+        kiss_fpsearch_wipe(&s_fs);
+        __atomic_store_n(&s_state, ST_IDLE, __ATOMIC_RELEASE);
+    }
+}
 
 #ifdef ESP_PLATFORM
 // CPU1, one below the display loop, the way the session's own derivation
@@ -42,33 +68,40 @@ static void set_running(bool v) { __atomic_store_n(&s_running, v, __ATOMIC_RELEA
 static void worker(void *arg)
 {
     (void)arg;
-    while (!s_cancel && !kiss_fpsearch_step(&s_fs, 1))
+    while (state() == ST_RUNNING && !kiss_fpsearch_step(&s_fs, 1)) {
+        progress_publish();
         vTaskDelay(1);
-    if (s_cancel)
-        kiss_fpsearch_wipe(&s_fs);
-    set_running(false);
+    }
+    search_end();
     vTaskDelete(NULL);
 }
 
 static bool worker_start(void)
 {
     UBaseType_t p = uxTaskPriorityGet(NULL);
-    set_running(true);
+    __atomic_store_n(&s_state, ST_RUNNING, __ATOMIC_RELEASE);
     if (xTaskCreatePinnedToCore(worker, "kissfind", 8192, NULL,
                                 p > 1 ? p - 1 : 1, NULL, 1) != pdPASS) {
-        set_running(false);
+        __atomic_store_n(&s_state, ST_IDLE, __ATOMIC_RELEASE);
         return false;
     }
     return true;
 }
 #else
 // No second core: the screen's timer runs the steps.
-static bool worker_start(void) { set_running(true); return true; }
+static bool worker_start(void)
+{
+    __atomic_store_n(&s_state, ST_RUNNING, __ATOMIC_RELEASE);
+    return true;
+}
 static void sim_step(void)
 {
     if (!running()) return;
-    if (s_cancel) { kiss_fpsearch_wipe(&s_fs); set_running(false); return; }
-    if (kiss_fpsearch_step(&s_fs, 6)) set_running(false);
+    if (state() == ST_RUNNING && !kiss_fpsearch_step(&s_fs, 6)) {
+        progress_publish();
+        return;
+    }
+    search_end();
 }
 #endif
 
@@ -97,11 +130,14 @@ static lv_obj_t *screen_new(const char *title, const char *sub)
     return s_scr;
 }
 
+// Every way out of a search comes here: STOP, BACK from an answer, close.
+// A worker still running, or still draining an earlier STOP, owns s_fs and
+// wipes it itself; only an idle one is wiped here.
 static void stop_search(void)
 {
     s_pending = false;
-    if (running()) s_cancel = true;      // the worker wipes on its way out
-    else kiss_fpsearch_wipe(&s_fs);
+    if (!state_move(ST_RUNNING, ST_CANCEL) && state() == ST_IDLE)
+        kiss_fpsearch_wipe(&s_fs);
 #ifndef ESP_PLATFORM
     sim_step();                          // no worker here: it ends at once
 #endif
@@ -206,7 +242,7 @@ static void use_cb(lv_event_t *e)
     kiss_wipe(m, sizeof m);
 }
 
-static void answer_back_cb(lv_event_t *e) { (void)e; kiss_fpsearch_wipe(&s_fs); entry_draw(); }
+static void answer_back_cb(lv_event_t *e) { (void)e; stop_search(); entry_draw(); }
 
 static lv_obj_t *card_line(lv_obj_t *card, const char *txt, int y,
                            const lv_font_t *f, lv_color_t col)
@@ -272,24 +308,31 @@ static void none_draw(const char *title, const char *body)
 static void progress_show(void)
 {
     if (!s_pct) return;
-    const uint32_t n = s_fs.n ? s_fs.n : 12;
+    if (s_pending) {                      // not started: nothing to measure
+        lv_label_set_text(s_pct, "0%");
+        if (s_fill) lv_obj_set_width(s_fill, 1);
+        lv_label_set_text(s_left, tr(STR_W_FIND_LEFT_WAIT));
+        return;
+    }
+    const uint32_t n = s_prog_n ? s_prog_n : 12;
+    const uint32_t next = __atomic_load_n(&s_prog_next, __ATOMIC_ACQUIRE);
+    const uint32_t derived = __atomic_load_n(&s_prog_derived, __ATOMIC_ACQUIRE);
     const uint32_t last = (n - 1) + n * 2048u;        // where the last pass starts
     const uint32_t per = n == 24 ? 256u : 16u;
     const uint32_t all = n * 2048u / per;
-    const uint32_t from = s_fs.next > last ? s_fs.next : last;
-    const uint32_t left = (s_fs.total > from ? s_fs.total - from : 0) / per;
+    const uint32_t from = next > last ? next : last;
+    const uint32_t left = (s_prog_total > from ? s_prog_total - from : 0) / per;
     int pct = all ? (int)(100u * (all - (left < all ? left : all)) / all) : 0;
     if (pct > 99) pct = 99;
-    if (s_pending || !s_fs.n) pct = 0;    // not started: no search to measure
     char t[48];
     snprintf(t, sizeof t, "%d%%", pct);
     lv_label_set_text(s_pct, t);
     if (s_fill) lv_obj_set_width(s_fill, SX(668) * pct / 100 + 1);
     const uint32_t ms = lv_tick_elaps(s_t0);
-    if (s_fs.derived < 3 || ms < 3000) {
+    if (derived < 3 || ms < 3000) {
         lv_label_set_text(s_left, tr(STR_W_FIND_LEFT_WAIT));
     } else {
-        const uint32_t secs = (uint32_t)((uint64_t)left * ms / s_fs.derived / 1000u);
+        const uint32_t secs = (uint32_t)((uint64_t)left * ms / derived / 1000u);
         if (secs < 60) lv_label_set_text(s_left, tr(STR_W_FIND_LEFT_SOON));
         else {
             snprintf(t, sizeof t, tr(STR_W_FIND_LEFT_FMT), (int)((secs + 59) / 60));
@@ -302,8 +345,13 @@ static bool search_begin(void)
 {
     uint8_t fp[4];
     if (!code_bytes(fp)) return false;
-    s_cancel = false;
-    const bool ok = kiss_fpsearch_init(&s_fs, s_words, fp) == 0 && worker_start();
+    bool ok = kiss_fpsearch_init(&s_fs, s_words, fp) == 0;
+    if (ok) {
+        s_prog_n = s_fs.n;
+        s_prog_total = s_fs.total;
+        progress_publish();
+        ok = worker_start();
+    }
     kiss_wipe(fp, sizeof fp);
     if (!ok) kiss_fpsearch_wipe(&s_fs);
     s_t0 = lv_tick_get();
