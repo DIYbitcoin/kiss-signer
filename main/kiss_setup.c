@@ -757,15 +757,19 @@ static void quiz_screen(void)
             if (ti < nt) {
                 w = tw[ti++];
             } else {                        // decoy from the wordlist
-                const char *d;
-                bool clash;
-                int tries = 0;
-                do {
-                    d = kiss_lastword_word((uint16_t)(ui_rand() % 2048u));
-                    clash = !d || strcmp(d, s_w[s_quiz_pos]) == 0;
+                // From a random place in the list, the first word that is
+                // not the right one and not already shown: at most three are
+                // ruled out, so this always ends on a fresh word.
+                const char *d = NULL;
+                const uint32_t at = ui_rand() % 2048u;
+                for (uint32_t j = 0; j < 2048u; j++) {
+                    d = kiss_lastword_word((uint16_t)((at + j) % 2048u));
+                    bool clash = !d || strcmp(d, s_w[s_quiz_pos]) == 0;
                     for (int k = 0; k < i && !clash; k++)
                         clash = shown[k] && strcmp(d, shown[k]) == 0;
-                } while (clash && ++tries < 64);
+                    if (!clash) break;
+                    d = NULL;
+                }
                 w = d ? d : "static";
             }
         }
