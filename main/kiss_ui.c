@@ -17,6 +17,7 @@
 #include "kiss_scan.h"    // kiss_scan_open_raw: passphrase-from-QR
 #include "kiss_duress_ui.h"  // last setup step: the word that opens this signer
 #include "kiss_lastword.h"   // repair words by index, no allocation
+#include "kiss_fpfind.h"     // FIND BY CODE: the wrong word, by the paper's code
 #include "kiss_seed.h"
 #include "kiss_setup.h"   // optional full post-creation recovery rehearsal
 #include "pass_edit.h"      // insert/delete at the caret, tested in sim/test_passedit.c
@@ -2022,6 +2023,7 @@ static void fp_help_cb(lv_event_t *e) {
 // SEED WORDS code is not the one on the paper. See fp_slips_cb.
 static kiss_slip_t s_fp_slips[KISS_SLIP_PAGE];   // the page on screen
 static int s_fp_nslip;         // how many repairs there are in all
+static bool s_fp_typed;        // OTHER CODE is offered: a typed restore
 static int s_fp_page;          // which page the list shows
 static char s_fp_paper[64];   // the SEED WORDS row as drawn, for the list
 static void fp_slips_cb(lv_event_t *e);
@@ -2228,9 +2230,10 @@ static void show_fingerprint(void) {
   }
 
   // Restoring, a paper whose code is not the SEED WORDS one has a slip the
-  // checksum let through (1 time in 16): one seed word written as its look
-  // alike. OTHER CODE lists the repairs that keep the checksum, each with
-  // its code, and only when there is one (about 43% of 12 word seeds).
+  // checksum let through (1 time in 16). OTHER CODE lists the look alike
+  // repairs that keep the checksum, each with its code (there is one for
+  // about 43% of 12 word seeds), and FIND BY CODE searches every other one
+  // wrong seed word or swapped pair for the code on the paper.
   //
   // Typed restores only. Words out of an encrypted backup are not a copy in
   // somebody's hand, and an edited set would still be called the backup's.
@@ -2239,7 +2242,8 @@ static void show_fingerprint(void) {
   // restore's tag behind, and the flag dies with the staged words.
   fp_slips_close(true);
   s_fp_gen = kiss_seed_stage_gen();
-  if (s_setup_mode && s_restore_mode && kiss_seed_staged_typed()) {
+  s_fp_typed = s_setup_mode && s_restore_mode && kiss_seed_staged_typed();
+  if (s_fp_typed) {
     char m[WSEED_MAX_MNEMONIC];
     if (kiss_seed_load(m, sizeof m) == 0) {
       int n = kiss_seed_slips(m, NULL, 0);      // how many; pages fill later
@@ -2258,7 +2262,7 @@ static void show_fingerprint(void) {
   wt_arrow_action(s_fpscr, tr(STR_L_TAP_TO_OPEN), false, true, WT_ACT_X,
                   WT_ACTION_Y, SX(260), false, fp_tap_cb, NULL);
   // Between the two, never in TAP TO OPEN's corner: that one commits.
-  if (s_fp_nslip > 0)
+  if (s_fp_typed)
     wt_arrow_action(s_fpscr, tr(STR_L_FP_SLIP_ACT), false, false, SX(330),
                     WT_ACTION_Y, SX(250), false, fp_slips_cb, NULL);
 
@@ -2325,6 +2329,7 @@ static void fp_slips_close(bool forget) {
     s_slipscr = NULL;
   }
   if (forget) {
+    kiss_fpfind_close();               // and a search over this screen
     kiss_wipe(s_fp_slips, sizeof s_fp_slips);
     s_fp_nslip = 0;
     s_fp_page = 0;
@@ -2374,9 +2379,37 @@ static void fp_slips_more_cb(lv_event_t *e) {
   else fp_redraw_restaged();
 }
 
+// FIND BY CODE took seed words: staged in place of the typed ones, as a
+// repair is, if they are still the ones this screen was drawn from.
+static void fp_find_found(const char *m) {
+  if (!s_fpscr) return;
+  if (kiss_seed_stage_gen() != s_fp_gen) { fp_redraw_restaged(); return; }
+  const bool ok = kiss_seed_degenerate_checked(m) == 0 && kiss_seed_stage(m) == 0;
+  if (ok) kiss_seed_mark_typed();
+  if (!ok) return;                       // the screen under it stays true
+  fp_redraw_restaged();
+}
+
+static void fp_find_open(void) {
+  if (!s_fpscr || kiss_seed_stage_gen() != s_fp_gen) { fp_redraw_restaged(); return; }
+  char m[WSEED_MAX_MNEMONIC];
+  if (kiss_seed_load(m, sizeof m) == 0) {
+    fp_slips_close(false);
+    kiss_fpfind_open(m, fp_find_found, NULL);
+  }
+  kiss_wipe(m, sizeof m);
+}
+
+static void fp_find_cb(lv_event_t *e) {
+  if (!s_slipscr || !wt_obj_within(lv_event_get_current_target(e), s_slipscr)) return;
+  fp_find_open();
+}
+
 static void fp_slips_cb(lv_event_t *e) {
   (void)e;
-  if (s_slipscr || s_fp_nslip <= 0 || !s_fpscr) return;
+  if (s_slipscr || !s_fp_typed || !s_fpscr || kiss_fpfind_active()) return;
+  // No look alike keeps the checksum: the search is the only other code.
+  if (s_fp_nslip <= 0) { fp_find_open(); return; }
   if (fp_slips_fill(0)) fp_slips_draw();
   else fp_redraw_restaged();
 }
@@ -2427,6 +2460,10 @@ static void fp_slips_draw(void) {
     y += lv_obj_get_height(q) + SY(6);
     kiss_wipe(row, sizeof row);
   }
+  // None of these may be it: the search tries every other one mistake.
+  lv_obj_t *f = wt_word_action(s_slipscr, LV_SYMBOL_RIGHT, tr(STR_W_FIND_ACT), false,
+                               WT_INK, true, fp_find_cb, NULL);
+  lv_obj_set_pos(f, SX(48), y + SY(12));
   if (s_fp_nslip > KISS_SLIP_PAGE)
     wt_arrow_action(s_slipscr, tr(STR_H_MORE), false, false, SX(330),
                     WT_ACTION_Y, SX(250), false, fp_slips_more_cb, NULL);

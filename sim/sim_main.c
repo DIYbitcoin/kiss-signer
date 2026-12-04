@@ -274,8 +274,24 @@ static void sim_words_code(const char *m, uint8_t out[4]) {
   for (const char *p = m ? m : ""; *p; p++) h = (unsigned char)((h * 31) ^ *p);
   out[0] = 0x1A ^ h; out[1] = 0x2B ^ h; out[2] = 0x3C ^ h; out[3] = 0x4D ^ h;
 }
+// The walk's own seed words (what the stand in seed maker hands out) are
+// 73C5DA0A whatever is held at the time a screen asks.
+static int sim_words_canonical(const char *m) {
+  static const char *const SW[] = {
+    "gravity", "machine", "north", "sort", "system", "female", "filter",
+    "attitude", "volume", "fold", "club", "stay", "feature", "office",
+    "ecology", "stable", "narrow", "fence", "abandon", "ability", "able",
+    "about", "zone", "zoo"};
+  for (int n = 12; n <= 24; n += 12) {
+    char w[256] = "";
+    for (int i = 0; i < n; i++)
+      snprintf(w + strlen(w), sizeof w - strlen(w), "%s%s", i ? " " : "", SW[i]);
+    if (!strcmp(w, m)) return 1;
+  }
+  return 0;
+}
 int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
-  if (m && s_sim_seed_words_are(m) && !sim_words_shown(m)) {
+  if (m && (s_sim_seed_words_are(m) || sim_words_canonical(m)) && !sim_words_shown(m)) {
     out[0] = 0x73; out[1] = 0xC5; out[2] = 0xDA; out[3] = 0x0A;
     return 0;
   }
@@ -353,6 +369,64 @@ static const char *SIM_WORDS[] = {
   "attitude", "volume", "fold", "club", "stay", "feature", "office",
   "ecology", "stable", "narrow", "fence", "abandon", "ability", "able",
   "about", "zone", "zoo"};
+// FIND BY CODE's search, in shape: the real one is held to BIP39 by kisstest.
+// The order's length is the real one's, walked a block a step so the walk sees
+// the progress move. Code 5EED0C0D is found at word #5, "fold" in place of
+// "system", 60% of the way through the last pass; any other code runs out.
+int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *m, const uint8_t fp[4]) {
+  if (!s || !m || !fp) return -1;
+  memset(s, 0, sizeof *s);
+  int n = 0;
+  for (const char *p = m; *p;) {
+    while (*p == ' ') p++;
+    if (!*p) break;
+    size_t l = 0;
+    while (p[l] && p[l] != ' ') l++;
+    int k = -1;
+    for (int i = 0; i < 24 && k < 0; i++)
+      if (strlen(SIM_WORDS[i]) == l && !strncmp(SIM_WORDS[i], p, l)) k = i;
+    if (k < 0 || n == 24) { memset(s, 0, sizeof *s); return -1; }
+    s->idx[n++] = (uint16_t)k;
+    p += l;
+  }
+  if (n != 12 && n != 24) { memset(s, 0, sizeof *s); return -1; }
+  s->n = (uint8_t)n;
+  memcpy(s->fp, fp, 4);
+  s->total = (uint32_t)(n - 1) + 2u * (uint32_t)n * 2048u;
+  return 0;
+}
+int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget) {
+  static const uint8_t hit[4] = { 0x5E, 0xED, 0x0C, 0x0D };
+  if (!s || !s->n) return 1;
+  const uint32_t last = (uint32_t)(s->n - 1) + (uint32_t)s->n * 2048u;
+  const uint32_t at = last + (uint32_t)s->n * 2048u * 6u / 10u;
+  for (int i = 0; i < budget && !s->done; i++) {
+    s->next += 1024;
+    s->derived++;
+    if (!memcmp(s->fp, hit, 4) && s->next >= at) {
+      s->found = s->done = true;
+      s->fix.kind = KISS_FIX_CHANGE; s->fix.pos = 4; s->fix.word = 9;
+    } else if (s->next >= s->total) {
+      s->next = s->total;
+      s->done = true;
+    }
+  }
+  return s->done ? 1 : 0;
+}
+int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n) {
+  if (!s || !out || !s->found) return -1;
+  size_t o = 0;
+  for (int i = 0; i < s->n && o < n; i++) {
+    const uint16_t k = s->fix.kind == KISS_FIX_CHANGE && i == s->fix.pos ? s->fix.word
+                     : s->fix.kind == KISS_FIX_SWAP && i == s->fix.pos ? s->idx[i + 1]
+                     : s->fix.kind == KISS_FIX_SWAP && i == s->fix.pos + 1 ? s->idx[i - 1]
+                     : s->idx[i];
+    o += (size_t)snprintf(out + o, n - o, "%s%s", i ? " " : "", SIM_WORDS[k % 24]);
+  }
+  return o < n ? 0 : -1;
+}
+void kiss_fpsearch_wipe(kiss_fpsearch_t *s) { if (s) memset(s, 0, sizeof *s); }
+
 int kiss_seed_from_entropy(const uint8_t *e, size_t len, char *out, size_t n) {
   (void)e;
   int count = len == 32 ? 24 : 12;
@@ -2514,6 +2588,15 @@ static void tap_lbl(const char *txt, int hold, int settle)
 static void tap_str(int key, int hold, int settle)
 {
     tap_obj(act_for(key, "tap"), hold, settle);
+}
+
+// FIND BY CODE's keys, one character at a time, by the character on the key.
+static void fpfind_type(const char *code)
+{
+    for (const char *p = code; *p; p++) {
+        const char t[2] = { *p, 0 };
+        tap_lbl(t, 3, 3);
+    }
 }
 
 // Either SD dead end, opened and cancelled. The tap goes to the CARD and not
@@ -7919,6 +8002,23 @@ int main(void) {
       g_walk_fails++;
     }
   }
+  {
+    // FIND BY CODE from the repair list. The code of the seed words staged
+    // now is already a match: nothing to search for, and BACK twice comes
+    // home to the fingerprint screen.
+    tap_str(STR_L_FP_SLIP_ACT, 3, 8);
+    tap_str(STR_W_FIND_ACT, 3, 8);
+    must_show("restore/fp find: asks for the code", tr(STR_W_FIND_S));
+    fpfind_type(fp_row_code + strlen("under them: "));
+    tap_str(STR_W_FIND_GO, 3, 8);
+    save("/tmp/sim_find_same.ppm");
+    must_show("restore/fp find: already a match", tr(STR_W_FIND_SAME_B));
+    tap_str(STR_C_BACK, 3, 8);
+    must_show("restore/fp find: BACK to the code", tr(STR_W_FIND_S));
+    tap_str(STR_C_BACK, 3, 8);
+    must_not_show("restore/fp find: closed", tr(STR_W_FIND_S));
+    must_show("restore/fp find: home on the fingerprint", tr(STR_L_TAP_TO_OPEN));
+  }
   g_sim_nslips = 2;
   must_show("restore/fp slips: back on the fingerprint", tr(STR_L_TAP_TO_OPEN));
   must_not_show("restore/fp slips: the repair list closed", tr(STR_W_SLIP_B));
@@ -8064,6 +8164,73 @@ int main(void) {
       extern void kiss_setup_close_for_test(void);
       kiss_setup_close_for_test(); pump(4);
     }
+  }
+  // FIND BY CODE over the check screen: the code under the seed words finds
+  // the one wrong seed word, whatever it was written as.
+  {
+    extern void kiss_setup_test_check_screen(lv_obj_t *, void (*)(void));
+    extern void kiss_setup_close_for_test(void);
+    kiss_seed_discard();
+    g_sim_validate_fail = 1;
+    kiss_setup_test_check_screen(lv_screen_active(), NULL); pump(8);
+    must_show("find: offered on the check screen", tr(STR_W_FIND_ACT));
+    tap_str(STR_W_FIND_ACT, 3, 8);
+    save("/tmp/sim_find_entry.ppm");
+    must_show("find: asks for the code", tr(STR_W_FIND_S));
+    fpfind_type("12345678");
+    tap_str(STR_W_DICE_UNDO, 3, 3);
+    must_show_exact("find: UNDO takes one back", "1234 567_");
+    fpfind_type("9");
+    // A code no one mistake gives: every try, then NOT FOUND.
+    tap_str(STR_W_FIND_GO, 3, 8);
+    save("/tmp/sim_find_run.ppm");
+    must_show("find: searching", tr(STR_W_FIND_RUN_S));
+    must_show_exact("find: nothing measured yet, nothing done", "0%");
+    pump(600);
+    save("/tmp/sim_find_none.ppm");
+    must_show("find: not found", tr(STR_W_FIND_NONE_B));
+    tap_str(STR_C_BACK, 3, 8);
+    must_show_exact("find: BACK keeps the code", "1234 5679");
+    for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
+    // STOP once a search runs, back to the code. The stopped search must end
+    // there: one left running would answer the next SEARCH with its own code.
+    fpfind_type("00000000");
+    tap_str(STR_W_FIND_GO, 3, 24);
+    tap_str(STR_W_FIND_STOP, 3, 8);
+    must_show("find: STOP goes back to the code", tr(STR_W_FIND_S));
+    {
+      extern bool kiss_fpfind_test_running(void);
+      if (kiss_fpfind_test_running()) {
+        printf("FAIL: find: STOP left the search running\n");
+        g_walk_fails++;
+      }
+    }
+    for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
+    fpfind_type("5EED0C0D");
+    // The code on the paper: the wrong word found, and taken.
+    tap_str(STR_W_FIND_GO, 3, 8);
+    pump(600);
+    save("/tmp/sim_find_found.ppm");
+    must_show_exact("find: the word", "word #5 is fold");
+    must_show_exact("find: what was typed", "you typed system");
+    tap_str(STR_W_FIND_USE, 3, 8);
+    g_sim_validate_fail = 0;
+    {
+      char want[256] = "";
+      for (int i = 0; i < 12; i++)
+        snprintf(want + strlen(want), sizeof want - strlen(want), "%s%s",
+                 i ? " " : "", i == 4 ? SIM_WORDS[9] : SIM_WORDS[i]);
+      if (!s_sim_has_pending || strcmp(s_sim_pending, want) != 0) {
+        printf("FAIL: find: the found seed words were not staged\n");
+        g_walk_fails++;
+      }
+    }
+    if (kiss_setup_active()) {
+      printf("FAIL: find: USE THESE did not carry the restore on\n");
+      g_walk_fails++;
+      kiss_setup_close_for_test(); pump(4);
+    }
+    kiss_seed_discard();
   }
   // Valid seed words the staging refuses are not a paper problem: their own
   // screen, never "a word is wrong", and no repairs.

@@ -25,6 +25,7 @@
 #include "kiss_tapent.h"   // source 3: the timing of the user's own taps
 #include "kiss_dice.h"     // alternate path: verifiable off-device dice rolls
 #include "kiss_lastword.h"
+#include "kiss_fpfind.h"     // FIND BY CODE, over the check screen
 #include "kiss_lookalike.h"
 #include "kiss_rehearse.h" // cards path: the checksum valid last words
 #include "kiss_cards_q.h"  // and whether those words were drawn or chosen
@@ -170,6 +171,7 @@ static void verify_words_wipe(void) { kiss_wipe(s_vwords, sizeof s_vwords); }
 
 static void wipe_state(void)
 {
+    kiss_fpfind_close();              // a search holds the typed words too
     memset(s_w, 0, sizeof s_w);
     memset(s_prefix, 0, sizeof s_prefix);
     s_nw = 0;
@@ -3566,6 +3568,53 @@ static int slips_find(int page)
     return s_nslip;
 }
 
+// FIND BY CODE took seed words: they go in place of the typed ones and on
+// the way a repair goes, so the degenerate gate and the staging judge them.
+static void find_found(const char *m)
+{
+    if (!s_restore || s_verify || s_cards) return;
+    char w[24][sizeof s_w[0]];
+    int n = 0;
+    bool fits = true;
+    for (const char *p = m; *p;) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        size_t l = 0;
+        while (p[l] && p[l] != ' ') l++;
+        if (n == 24 || l >= sizeof w[0]) { fits = false; break; }
+        memcpy(w[n], p, l);
+        w[n][l] = 0;
+        n++;
+        p += l;
+    }
+    if (fits && n == s_nw) {
+        memcpy(s_w, w, sizeof w < sizeof s_w ? sizeof w : sizeof s_w);
+        slip_rows_scrub();
+        slips_forget();
+        store_and_finish();
+    }
+    kiss_wipe(w, sizeof w);
+}
+
+static void find_cb(lv_event_t *e)
+{
+    if (!wt_obj_within(lv_event_get_current_target(e), s_scr)) return;
+    char m[WSEED_MAX_MNEMONIC];
+    join_words(m, sizeof m);
+    kiss_fpfind_open(m, find_found, NULL);
+    kiss_wipe(m, sizeof m);
+}
+
+// Restore only, as the repairs are: the paper check compares against the
+// open keys, and drawn or decrypted seed words have no paper to search for.
+static void find_row(int y)
+{
+    if (!s_restore || s_verify || s_cards) return;
+    lv_obj_t *f = wt_word_action(s_scr, LV_SYMBOL_RIGHT, tr(STR_W_FIND_ACT), false,
+                                 WT_INK, true, find_cb, NULL);
+    lv_obj_set_pos(f, SX(48), y);
+}
+
 static void check_draw(bool degenerate);
 static void slip_more_cb(lv_event_t *e)
 {
@@ -3663,6 +3712,7 @@ static void check_draw(bool degenerate)
             y += lv_obj_get_height(q) + SY(6);
             kiss_wipe(row, sizeof row);
         }
+        find_row(y + SY(12));
         wt_arrow_action(s_scr, tr(STR_W_START_OVER), true, false, SX(48),
                         WT_ACTION_Y, SX(240), false, slip_over_cb, NULL);
         if (nslip > KISS_SLIP_PAGE)
@@ -3678,8 +3728,12 @@ static void check_draw(bool degenerate)
         // between the evidence and the sentence about it.
         by = KISS_NARROW ? SY(224) : 224;
     }
-    mk_body(tr(degenerate ? STR_W_CARDS_BLOCK_B : STR_W_CHECK_B),
-            SX(48), by, SX(704), WT_CONTENT_BOTTOM - by, STOP_COL);
+    lv_obj_t *body = mk_body(tr(degenerate ? STR_W_CARDS_BLOCK_B : STR_W_CHECK_B),
+                             SX(48), by, SX(704), WT_CONTENT_BOTTOM - by, STOP_COL);
+    if (!degenerate) {
+        lv_obj_update_layout(body);
+        find_row(by + lv_obj_get_height(body) + SY(18));
+    }
     wt_arrow_action(s_scr, tr(STR_W_START_OVER), true, false, SX(48),
                     WT_ACTION_Y, SX(240), false, goto_restore_cb, NULL);
 }
