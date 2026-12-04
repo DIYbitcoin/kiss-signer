@@ -173,6 +173,30 @@ int test_seed_layer(void) {
         schk("slips from 3: the fourth is wave, the count is all four",
              n == 4 && sl[0].pos == 4 && kiss_seed_word(sl[0].word, &w) == 0
              && !strcmp(w, "wave"));
+        // Pages split evenly, at most three each, and cover every repair
+        // once: four are two and two, never three and one alone.
+        {
+            int ok = 1;
+            for (int t = 0; t <= 40 && ok; t++) {
+                const int pages = kiss_slip_pages(t);
+                int next = 0;
+                for (int p = 0; p < pages; p++) {
+                    const int c = kiss_slip_on_page(t, p);
+                    if (kiss_slip_skip(t, p) != next || c > KISS_SLIP_PAGE
+                        || (t > KISS_SLIP_PAGE && c < 2) || (t > 0 && c < 1))
+                        ok = 0;
+                    next += c;
+                }
+                if (next != t || kiss_slip_on_page(t, pages) != 0) ok = 0;
+            }
+            schk("slip pages: even, at most three, every repair once", ok);
+            schk("slip pages: four are two and two",
+                 kiss_slip_pages(4) == 2 && kiss_slip_on_page(4, 0) == 2
+                 && kiss_slip_on_page(4, 1) == 2 && kiss_slip_skip(4, 1) == 2);
+            schk("slip pages: seven are three, two and two",
+                 kiss_slip_on_page(7, 0) == 3 && kiss_slip_on_page(7, 1) == 2
+                 && kiss_slip_on_page(7, 2) == 2 && kiss_slip_skip(7, 2) == 5);
+        }
         schk("slips from: a negative skip refused",
              kiss_seed_slips_from(DEV_WORDS, -1, sl, 1) == -1);
         schk("slips: NULL refused", kiss_seed_slips(NULL, sl, 1) == -1);

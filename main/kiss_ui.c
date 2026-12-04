@@ -2266,8 +2266,7 @@ static void show_fingerprint(void) {
 }
 
 static int fp_slips_on_page(void) {
-  const int left = s_fp_nslip - s_fp_page * KISS_SLIP_PAGE;
-  return left < 0 ? 0 : left > KISS_SLIP_PAGE ? KISS_SLIP_PAGE : left;
+  return kiss_slip_on_page(s_fp_nslip, s_fp_page);
 }
 
 // Fill s_fp_slips with page `page` of the staged words' repairs, searching
@@ -2277,7 +2276,8 @@ static bool fp_slips_fill(int page) {
   kiss_wipe(s_fp_slips, sizeof s_fp_slips);
   s_fp_page = page;
   int n = kiss_seed_load(m, sizeof m) == 0
-        ? kiss_seed_slips_from(m, page * KISS_SLIP_PAGE, s_fp_slips, KISS_SLIP_PAGE)
+        ? kiss_seed_slips_from(m, kiss_slip_skip(s_fp_nslip, page), s_fp_slips,
+                               KISS_SLIP_PAGE)
         : -1;
   kiss_wipe(m, sizeof m);
   if (n != s_fp_nslip || kiss_seed_stage_gen() != s_fp_gen) {
@@ -2368,7 +2368,7 @@ static void fp_slips_more_cb(lv_event_t *e) {
   (void)e;
   // Only from a list still up, over a fingerprint screen still up.
   if (!s_slipscr || !s_fpscr || s_fp_nslip <= KISS_SLIP_PAGE) return;
-  const int pages = (s_fp_nslip + KISS_SLIP_PAGE - 1) / KISS_SLIP_PAGE;
+  const int pages = kiss_slip_pages(s_fp_nslip);
   fp_slips_close(false);
   if (fp_slips_fill((s_fp_page + 1) % pages)) fp_slips_draw();
   else fp_redraw_restaged();

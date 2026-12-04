@@ -7835,7 +7835,8 @@ int main(void) {
     }
     tap_str(STR_H_MORE, 3, 8);
     save("/tmp/sim_restore_fp_slips_more.ppm");
-    if (!find_label_text(lv_screen_active(), fourth)) {
+    if (!find_label_text(lv_screen_active(), fourth) ||
+        !find_label_text(lv_screen_active(), "word #9: feature  ")) {
       printf("FAIL: restore/fp slips: the fourth repair is not behind MORE\n");
       g_walk_fails++;
     }
@@ -7963,37 +7964,57 @@ int main(void) {
         printf("FAIL: restore/slips: four repairs on one page\n");
         g_walk_fails++;
       }
+      // Four split two and two: the third waits with the fourth, so no
+      // page holds one repair alone on an empty screen.
+      if (find_label_text(lv_screen_active(), "word #9: feature  ")) {
+        printf("FAIL: restore/slips: four repairs split three and one\n");
+        g_walk_fails++;
+      }
       tap_str(STR_H_MORE, 3, 8);
       save("/tmp/sim_restore_slips_more.ppm");
-      if (!find_label_text(lv_screen_active(), fourth)) {
-        printf("FAIL: restore/slips: the fourth repair is not behind MORE\n");
+      if (!find_label_text(lv_screen_active(), fourth) ||
+          !find_label_text(lv_screen_active(), "word #9: feature  ")) {
+        printf("FAIL: restore/slips: the third and fourth are not behind MORE\n");
         g_walk_fails++;
       }
       tap_str(STR_H_MORE, 3, 8);                    // and round to the first
       must_show("restore/slips: MORE comes round", "word #2: filter  ");
     }
-    g_sim_nslips = 2;
     tap_str(STR_W_START_OVER, 3, 3);                // only to prove it is there
     if (!kiss_setup_active()) {
       printf("FAIL: restore/slips: START OVER left setup\n");
       g_walk_fails++;
     }
     kiss_setup_test_check_screen(lv_screen_active(), NULL); pump(8);
-    {                                               // the repair -> staged
-      lv_obj_t *hit = NULL;
-      for (uint32_t i = 0; i < lv_obj_get_child_count(lv_screen_active()) && !hit; i++) {
-        lv_obj_t *c = lv_obj_get_child(lv_screen_active(), (int32_t)i);
-        if (find_label_text(c, "word #6: fold")) hit = c;
-      }
-      for (lv_obj_t *c = hit; c && !lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE);)
-        c = (hit = lv_obj_get_child(c, 0));
+    tap_str(STR_H_MORE, 3, 8);                      // the page with the fourth
+    {                                               // the fourth repair -> staged
+      char fourth[32];
+      snprintf(fourth, sizeof fourth, "word #11: %s  ", SIM_WORDS[15 % 24]);
+      // The row that holds this repair's own label: up from the label, not
+      // down from a container, whose first row is another repair.
+      lv_obj_t *hit = find_label_prefix(lv_screen_active(), fourth);
+      while (hit && !lv_obj_has_flag(hit, LV_OBJ_FLAG_CLICKABLE))
+        hit = lv_obj_get_parent(hit);
       if (hit) {
         lv_area_t r; lv_obj_get_coords(hit, &r);
         touch_at((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2); pump(3);
         release(); pump(6);
       }
     }
+    g_sim_nslips = 2;
     g_sim_validate_fail = 0;
+    {
+      // Exactly the sim's words with word #11 mended: the slot of the page
+      // on show, not the same slot of the first page.
+      char want[256] = "";
+      for (int i = 0; i < 12; i++)
+        snprintf(want + strlen(want), sizeof want - strlen(want), "%s%s",
+                 i ? " " : "", i == 10 ? SIM_WORDS[15] : SIM_WORDS[i]);
+      if (!s_sim_has_pending || strcmp(s_sim_pending, want) != 0) {
+        printf("FAIL: restore/slips: the fourth repair was not staged as itself\n");
+        g_walk_fails++;
+      }
+    }
     if (kiss_setup_active()) {
       printf("FAIL: restore/slips: a repair did not carry the restore on\n");
       g_walk_fails++;

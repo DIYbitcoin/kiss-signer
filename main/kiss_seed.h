@@ -254,6 +254,27 @@ int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max);
 // skip .. skip+max-1, and the return is still how many there are in all.
 // The screens page with it, so no repair is ever out of reach.
 int kiss_seed_slips_from(const char *mnemonic, int skip, kiss_slip_t out[], int max);
+// How `total` repairs split into pages: as evenly as they can, at most
+// KISS_SLIP_PAGE on one, so four are two and two, never three and one left
+// alone on a nearly empty screen. Pages count from 0.
+static inline int kiss_slip_pages(int total)
+{
+    return total <= 0 ? 1 : (total + KISS_SLIP_PAGE - 1) / KISS_SLIP_PAGE;
+}
+static inline int kiss_slip_on_page(int total, int page)
+{
+    const int pages = kiss_slip_pages(total);
+    if (total <= 0 || page < 0 || page >= pages) return 0;
+    return total / pages + (page < total % pages);
+}
+static inline int kiss_slip_skip(int total, int page)
+{
+    const int pages = kiss_slip_pages(total);
+    if (page <= 0 || total <= 0) return 0;
+    if (page > pages) page = pages;
+    const int rem = total % pages;
+    return page * (total / pages) + (page < rem ? page : rem);
+}
 
 // The master fingerprint of `mnemonic` with NO passphrase: the code that goes
 // on the paper under these seed words. 0 on success, nonzero for words that

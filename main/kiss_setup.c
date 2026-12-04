@@ -3512,8 +3512,7 @@ static void slips_forget(void)
 
 static int slips_on_page(void)
 {
-    const int left = s_nslip - s_slip_page * KISS_SLIP_PAGE;
-    return left < 0 ? 0 : left > KISS_SLIP_PAGE ? KISS_SLIP_PAGE : left;
+    return kiss_slip_on_page(s_nslip, s_slip_page);
 }
 
 // The rows spell seed words: hidden first, so no frame draws them half
@@ -3546,13 +3545,21 @@ static void slip_pick_cb(lv_event_t *e)
 // words is not a slip on the paper.
 static int slips_find(int page)
 {
+    const int total = s_nslip;          // where a later page starts
     slips_forget();
     if (!s_restore || s_verify || s_cards)
         return 0;
     char m[WSEED_MAX_MNEMONIC];
     join_words(m, sizeof m);
+    if (page > 0 && total <= 0) page = 0;
     int n = kiss_seed_validate(m) == 0 ? 0
-          : kiss_seed_slips_from(m, page * KISS_SLIP_PAGE, s_slips, KISS_SLIP_PAGE);
+          : kiss_seed_slips_from(m, kiss_slip_skip(total, page), s_slips,
+                                 KISS_SLIP_PAGE);
+    if (page > 0 && n != total) {       // not the search the pages came from
+        kiss_wipe(s_slips, sizeof s_slips);
+        page = 0;
+        n = kiss_seed_slips_from(m, 0, s_slips, KISS_SLIP_PAGE);
+    }
     kiss_wipe(m, sizeof m);
     s_nslip = n < 0 ? 0 : n;
     s_slip_page = page;
@@ -3564,7 +3571,7 @@ static void slip_more_cb(lv_event_t *e)
 {
     (void)e;
     if (s_nslip <= KISS_SLIP_PAGE) return;
-    const int pages = (s_nslip + KISS_SLIP_PAGE - 1) / KISS_SLIP_PAGE;
+    const int pages = kiss_slip_pages(s_nslip);
     slip_rows_scrub();
     slips_find((s_slip_page + 1) % pages);
     check_draw(false);
