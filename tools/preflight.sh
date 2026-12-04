@@ -230,6 +230,87 @@ run --note-if "commits have changed a screen since" \
     "python3 tools/check_docs_fresh.py --selftest && python3 tools/check_docs_fresh.py"
 STATIC_DONE=1
 
+# --- the other boards -------------------------------------------------------
+# The same screens on each other board's canvas. Every gate that measures
+# geometry runs again with KISS_BOARD=<id>, in its own scratch so no two boards'
+# binaries and frames ever meet (sim/sim_tmp.sh has the why). The list is the
+# simulator's own, so a board it builds is a board preflight checks; the
+# Guition is the lanes above. English only, like the wide push lane; the other
+# locales are the nightly's. The unit tests run too: the gesture floors scale
+# with the canvas and their tests prove the scaled numbers as well as the wide
+# ones.
+PF_BOARDS=$(sed -n 's/^KISS_SIM_BOARD_IDS="\(.*\)"$/\1/p' sim/sim_tmp.sh)
+[ -n "$PF_BOARDS" ] || { echo "preflight: no KISS_SIM_BOARD_IDS in sim/sim_tmp.sh" >&2; exit 1; }
+board_lane() {
+    local B=$1
+    BT="\$KISS_SIM_TMP/$B"
+    WS="KISS_BOARD=$B KISS_SIM_TMP=\"$BT\""
+    run "$B: unit tests" \
+        "$WS bash sim/build_test.sh && $WS \"$BT/kisstest\""
+    run "$B: signed QR raster and assembly" "$WS bash sim/test_qr_render.sh"
+    # Advisory, like the walk below and for the same reason: the count is
+    # printed and marked NOTE until it reads zero.
+    run --note-if "English slot\(s\) fell" "$B: text fit (en, advisory)" \
+        "$WS bash sim/build_fitcheck.sh \
+         && ($WS FITCHECK_SELFTEST=1 SIM_LANG=en \"$BT/kissfit\" || true)"
+    # The overlay text gate on the board's own lane, with its own strip widths
+    # and subtitle rungs. Not advisory: a caption that overflows is one that
+    # lies.
+    run "$B: on-video overlay text (build)" "$WS bash sim/build_osdcheck.sh"
+    run "$B: on-video overlay text (en)" "$WS SIM_LANG=en \"$BT/kissosd\""
+    # ADVISORY, for now. The 3.5in's English count is not at zero yet: the walk
+    # reaches every stop and every tap lands (the two lines below prove that and
+    # do fail), but the overlap gate still lists what the smaller lanes cut or
+    # stack. The count is printed and marked NOTE rather than hidden; the day it
+    # reads zero on every board this line loses its "|| true" and the CI step
+    # its continue-on-error, in one commit.
+    # The builds sit OUTSIDE the "|| true": a walk that does not compile is a
+    # failure, only its count is advisory.
+    # The count line, not the header: "text overlap gate: 1 locales" opens every
+    # run, so a bare [1-9] put a NOTE on a board with nothing to report. And any
+    # FAILED line, because a walk that died counts zero findings and the
+    # "|| true" below would otherwise pass it as clean.
+    run --note-if "text overlap gate: [1-9][0-9]* findings|^FAILED" "$B: screen walk (en, advisory)" \
+        "$WS bash sim/build_sim.sh && $WS bash sim/build_overlapcheck.sh \
+         && ($WS OVERLAPCHECK_LANGS=en bash sim/run_overlapcheck.sh || true)"
+    run "$B: screens no gate sees" "$WS SCREENCOVER_STRICT=1 python3 tools/check_screen_coverage.py"
+    run "$B: the corner shortcut from a cold boot" \
+        "for m in 1 2 3 4 5 6; do $WS SIM_LANG=en KISS_COLD_CORNER=\$m \
+           \"$BT/fruitsim\" || exit 1; done"
+    run "$B: a walk tap that hits nothing" \
+        "$WS SIM_LANG=en \"$BT/fruitsim\" > \"$BT/sim_en.log\" \
+         && $WS python3 tools/check_sim_taps.py"
+}
+
+# SIDE BY SIDE. Each lane is a row of single clang processes and walks on one
+# core, and the boards share nothing but the source (one scratch root each, the
+# reason above), so they run beside the Guition's lanes below instead of after
+# them. One after another they were 17 of the full check's 25 minutes
+# (2026-12-05, from the log times of a full run on a 6 core Mac). Nothing a lane
+# runs reads the clock. Each lane writes its progress and its table to files,
+# and they are read back in board order once the Guition's lanes are done, so
+# the output reads as it did when they ran in line.
+LANES="$KISS_SIM_TMP/preflight-lanes"
+LANE_PIDS=""
+if [ "${PF_STATIC_ONLY:-0}" != 1 ]; then
+    mkdir -p "$LANES"
+    # A background job of a script ignores Ctrl-C, so a stopped run takes its
+    # lanes with it by hand: the whole process group, this script included.
+    trap 'trap - INT TERM; kill 0' INT TERM
+    for B in $PF_BOARDS; do
+        [ "$B" = guition ] && continue
+        (
+            NAMES=(); RESULTS=(); FAILED=0; NOTED=0; N=0
+            board_lane "$B"
+            for i in "${!NAMES[@]}"; do
+                printf '%s\t%s\n' "${NAMES[$i]}" "${RESULTS[$i]}"
+            done > "$LANES/$B.table"
+        ) > "$LANES/$B.out" 2>&1 &
+        LANE_PIDS="$LANE_PIDS $!"
+    done
+fi
+
+
 # --- the things that compile ---------------------------------------------
 run "unit tests" "bash sim/build_test.sh && \"\$KISS_SIM_TMP/kisstest\""
 run "signed QR raster and assembly" "bash sim/test_qr_render.sh"
@@ -313,56 +394,23 @@ run "a walk tap that hits nothing" \
      && python3 tools/check_sim_taps.py --selftest \
      && python3 tools/check_sim_taps.py"
 
-# --- the other boards -------------------------------------------------------
-# The same screens on each other board's canvas. Every gate that measures
-# geometry runs again with KISS_BOARD=<id>, in its own scratch so no two boards'
-# binaries and frames ever meet (sim/sim_tmp.sh has the why). The list is the
-# simulator's own, so a board it builds is a board preflight checks; the
-# Guition is the lanes above. English only, like the wide push lane; the other
-# locales are the nightly's. The unit tests run too: the gesture floors scale
-# with the canvas and their tests prove the scaled numbers as well as the wide
-# ones.
-PF_BOARDS=$(sed -n 's/^KISS_SIM_BOARD_IDS="\(.*\)"$/\1/p' sim/sim_tmp.sh)
-[ -n "$PF_BOARDS" ] || { echo "preflight: no KISS_SIM_BOARD_IDS in sim/sim_tmp.sh" >&2; exit 1; }
+# --- the other boards, collected ------------------------------------------
+for pid in $LANE_PIDS; do wait "$pid"; done
 for B in $PF_BOARDS; do
     [ "$B" = guition ] && continue
-    BT="\$KISS_SIM_TMP/$B"
-    WS="KISS_BOARD=$B KISS_SIM_TMP=\"$BT\""
-    run "$B: unit tests" \
-        "$WS bash sim/build_test.sh && $WS \"$BT/kisstest\""
-    run "$B: signed QR raster and assembly" "$WS bash sim/test_qr_render.sh"
-    # Advisory, like the walk below and for the same reason: the count is
-    # printed and marked NOTE until it reads zero.
-    run --note-if "English slot\(s\) fell" "$B: text fit (en, advisory)" \
-        "$WS bash sim/build_fitcheck.sh \
-         && ($WS FITCHECK_SELFTEST=1 SIM_LANG=en \"$BT/kissfit\" || true)"
-    # The overlay text gate on the board's own lane, with its own strip widths
-    # and subtitle rungs. Not advisory: a caption that overflows is one that
-    # lies.
-    run "$B: on-video overlay text (build)" "$WS bash sim/build_osdcheck.sh"
-    run "$B: on-video overlay text (en)" "$WS SIM_LANG=en \"$BT/kissosd\""
-    # ADVISORY, for now. The 3.5in's English count is not at zero yet: the walk
-    # reaches every stop and every tap lands (the two lines below prove that and
-    # do fail), but the overlap gate still lists what the smaller lanes cut or
-    # stack. The count is printed and marked NOTE rather than hidden; the day it
-    # reads zero on every board this line loses its "|| true" and the CI step
-    # its continue-on-error, in one commit.
-    # The builds sit OUTSIDE the "|| true": a walk that does not compile is a
-    # failure, only its count is advisory.
-    # The count line, not the header: "text overlap gate: 1 locales" opens every
-    # run, so a bare [1-9] put a NOTE on a board with nothing to report. And any
-    # FAILED line, because a walk that died counts zero findings and the
-    # "|| true" below would otherwise pass it as clean.
-    run --note-if "text overlap gate: [1-9][0-9]* findings|^FAILED" "$B: screen walk (en, advisory)" \
-        "$WS bash sim/build_sim.sh && $WS bash sim/build_overlapcheck.sh \
-         && ($WS OVERLAPCHECK_LANGS=en bash sim/run_overlapcheck.sh || true)"
-    run "$B: screens no gate sees" "$WS SCREENCOVER_STRICT=1 python3 tools/check_screen_coverage.py"
-    run "$B: the corner shortcut from a cold boot" \
-        "for m in 1 2 3 4 5 6; do $WS SIM_LANG=en KISS_COLD_CORNER=\$m \
-           \"$BT/fruitsim\" || exit 1; done"
-    run "$B: a walk tap that hits nothing" \
-        "$WS SIM_LANG=en \"$BT/fruitsim\" > \"$BT/sim_en.log\" \
-         && $WS python3 tools/check_sim_taps.py"
+    [ -d "$LANES" ] || break
+    cat "$LANES/$B.out" 2>/dev/null
+    if [ ! -s "$LANES/$B.table" ]; then
+        # A lane that died before its table is a failure, never a silence.
+        echo "  $B: lane                                     FAILED"
+        NAMES+=("$B: lane"); RESULTS+=("FAILED"); FAILED=$((FAILED + 1)); N=$((N + 1))
+        continue
+    fi
+    while IFS=$'\t' read -r name result; do
+        NAMES+=("$name"); RESULTS+=("$result"); N=$((N + 1))
+        [ "$result" = FAILED ] && FAILED=$((FAILED + 1))
+        [ "$result" = NOTE ] && NOTED=$((NOTED + 1))
+    done < "$LANES/$B.table"
 done
 
 # --- the table ------------------------------------------------------------
