@@ -217,7 +217,10 @@ int kiss_seed_wipe(void) {
   memset(s_sim_temp_words, 0, sizeof s_sim_temp_words);
   return 0;
 }
-int kiss_seed_validate(const char *m) { (void)m; return 0; }
+// The walk's check screen stop needs words that fail the checksum: the
+// repairs are offered only then. Set around that stop and nowhere else.
+static int g_sim_validate_fail;
+int kiss_seed_validate(const char *m) { (void)m; return g_sim_validate_fail ? -1 : 0; }
 // The device compares against the real BIP39 test vector; the walk never types
 // it, so the stub can answer no and the degenerate paths stay under test.
 bool kiss_seed_is_test_vector(const char *m) { (void)m; return false; }
@@ -225,11 +228,13 @@ bool kiss_seed_is_test_vector(const char *m) { (void)m; return false; }
 // Pen slips: the real search needs wally's validator and is held to the
 // BIP39 vectors by kisstest. The walk needs the screen's SHAPE: two repairs,
 // word #2 and word #6, and a code per repair that differs.
+// g_sim_nslips 4 puts a repair behind MORE, the way "wage" has four.
+static int g_sim_nslips = 2;
 int kiss_seed_slips(const char *m, kiss_slip_t out[], int max) {
   if (!m) return -1;
-  const kiss_slip_t two[2] = { { 1, 6 }, { 5, 9 } };
-  for (int i = 0; i < 2 && i < max; i++) out[i] = two[i];
-  return 2;
+  const kiss_slip_t four[4] = { { 1, 6 }, { 5, 9 }, { 8, 12 }, { 10, 15 } };
+  for (int i = 0; i < g_sim_nslips && i < max; i++) out[i] = four[i];
+  return g_sim_nslips;
 }
 int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
   unsigned char h = 0;
@@ -7875,6 +7880,12 @@ int main(void) {
   // sim's words. A repair is a tap: it stages the mended words and closes.
   {
     extern void kiss_setup_test_check_screen(lv_obj_t *, void (*)(void));
+    // Words that pass the checksum and were refused for another reason are
+    // not a slip on the paper: no repairs for them.
+    kiss_setup_test_check_screen(lv_screen_active(), NULL); pump(8);
+    must_not_show("restore/slips: none for valid words", tr(STR_W_SLIP_B));
+    g_sim_validate_fail = 1;                        // the words fail the checksum
+    g_sim_nslips = 4;                               // one more than a page
     kiss_setup_test_check_screen(lv_screen_active(), NULL); pump(8);
     save("/tmp/sim_restore_slips.ppm");
     must_show("restore/slips: the reason", tr(STR_W_SLIP_B));
@@ -7885,6 +7896,24 @@ int main(void) {
       printf("FAIL: restore/slips: the two repairs are not offered\n");
       g_walk_fails++;
     }
+    // The fourth is a page on, never dropped: it can be the right one.
+    {
+      char fourth[32];
+      snprintf(fourth, sizeof fourth, "word #11: %s  ", SIM_WORDS[15 % 24]);
+      if (find_label_text(lv_screen_active(), fourth)) {
+        printf("FAIL: restore/slips: four repairs on one page\n");
+        g_walk_fails++;
+      }
+      tap_str(STR_H_MORE, 3, 8);
+      save("/tmp/sim_restore_slips_more.ppm");
+      if (!find_label_text(lv_screen_active(), fourth)) {
+        printf("FAIL: restore/slips: the fourth repair is not behind MORE\n");
+        g_walk_fails++;
+      }
+      tap_str(STR_H_MORE, 3, 8);                    // and round to the first
+      must_show("restore/slips: MORE comes round", "word #2: filter  ");
+    }
+    g_sim_nslips = 2;
     tap_str(STR_W_START_OVER, 3, 3);                // only to prove it is there
     if (!kiss_setup_active()) {
       printf("FAIL: restore/slips: START OVER left setup\n");
@@ -7905,6 +7934,7 @@ int main(void) {
         release(); pump(6);
       }
     }
+    g_sim_validate_fail = 0;
     if (kiss_setup_active()) {
       printf("FAIL: restore/slips: a repair did not carry the restore on\n");
       g_walk_fails++;
