@@ -74,6 +74,7 @@ FILE_CALLS = {
                      ("cards_verdict_screen", 0)),
     "kiss_sign.c": (("mk_screen", 1), ("mk_chrome", 1)),
     "kiss_fw_ui.c": (("fw_head", 0), ("fw_head_running", 0)),
+    "kiss_fpfind.c": (("screen_new", 0), ("none_draw", 0)),
 }
 
 # (file, callee, normalized title expression) -> keys chosen in the enclosing
@@ -93,6 +94,8 @@ FORWARDER_IMPLS = {
     ("kiss_fw_ui.c", "wt_screen", "title"),
     ("kiss_fw_ui.c", "fw_head", "title"),
     ("kiss_setup.c", "mk_screen", "tr(title)"),
+    ("kiss_fpfind.c", "wt_screen", "title"),
+    ("kiss_fpfind.c", "screen_new", "title"),
 }
 KEY = re.compile(r"\bSTR_([A-Z0-9_]+)\b")
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
