@@ -197,6 +197,71 @@ int test_seed_layer(void) {
                  kiss_slip_on_page(7, 0) == 3 && kiss_slip_on_page(7, 1) == 2
                  && kiss_slip_on_page(7, 2) == 2 && kiss_slip_skip(7, 2) == 5);
         }
+        // One wrong seed word, found by the code under the seed words.
+        {
+            static const char *orig = "legal winner thank year wave sausage "
+                                      "worth useful legal winner thank yellow";
+            char got[WSEED_MAX_MNEMONIC];
+            uint8_t fp[4], bad[4];
+            kiss_fpsearch_t fs;
+            schk("find: the code of the true seed words",
+                 kiss_seed_words_fp(orig, fp) == 0);
+            // "music" is no twin of "worth": found in the last pass.
+            int ok = kiss_fpsearch_init(&fs, "legal winner thank year wave sausage "
+                                        "music useful legal winner thank yellow", fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: a wrong word that is no twin is found by the code",
+                 ok && fs.found && fs.fix.kind == KISS_FIX_CHANGE && fs.fix.pos == 6
+                 && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, orig));
+            schk("find: each try that reached a derivation passed the checksum",
+                 fs.derived > 0 && fs.derived < fs.next);
+            kiss_fpsearch_wipe(&fs);
+            ok = kiss_fpsearch_init(&fs, "legal winner thank year sausage wave "
+                                    "worth useful legal winner thank yellow", fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: two swapped seed words are found",
+                 ok && fs.found && fs.fix.kind == KISS_FIX_SWAP && fs.fix.pos == 4
+                 && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, orig));
+            kiss_fpsearch_wipe(&fs);
+            memcpy(bad, fp, 4);
+            bad[3] ^= 1;
+            ok = kiss_fpsearch_init(&fs, "legal winner thank year wave sausage "
+                                    "music useful legal winner thank yellow", bad) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: a code no fix gives is not found, after every try",
+                 ok && fs.done && !fs.found && fs.next == fs.total
+                 && kiss_fpsearch_words(&fs, got, sizeof got) != 0);
+            schk("find: about one change in 16 reaches a derivation on 12 words",
+                 fs.derived > 1300 && fs.derived < 1800);
+            kiss_fpsearch_wipe(&fs);
+            static const char *o24 = "legal winner thank year wave sausage worth "
+                "useful legal winner thank year wave sausage worth useful legal "
+                "winner thank year wave sausage worth title";
+            schk("find: the code of 24 seed words", kiss_seed_words_fp(o24, fp) == 0);
+            ok = kiss_fpsearch_init(&fs, "legal winner thank year wave sausage worth "
+                "useful legal winner thank year wave sausage worth useful legal "
+                "winner thank year wave sausage north title", fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: a twin slip on 24 seed words is found",
+                 ok && fs.found && fs.fix.kind == KISS_FIX_CHANGE && fs.fix.pos == 22
+                 && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, o24));
+            kiss_fpsearch_wipe(&fs);
+            // Seed words that already give the code are never their own fix.
+            ok = kiss_fpsearch_init(&fs, o24, fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: the typed seed words are not offered as a fix",
+                 ok && fs.done && !fs.found);
+            kiss_fpsearch_wipe(&fs);
+            schk("find: 11 seed words refused",
+                 kiss_fpsearch_init(&fs, "legal winner thank year wave sausage "
+                                    "worth useful legal winner thank", fp) == -1);
+            schk("find: a word off the list refused",
+                 kiss_fpsearch_init(&fs, "legal winner thank year wave sausage "
+                                    "wurth useful legal winner thank yellow", fp) == -1);
+            schk("find: a refused start leaves nothing behind",
+                 fs.n == 0 && fs.idx[0] == 0 && fs.idx[5] == 0);
+            kiss_fpsearch_wipe(&fs);
+        }
         schk("slips from: a negative skip refused",
              kiss_seed_slips_from(DEV_WORDS, -1, sl, 1) == -1);
         schk("slips: NULL refused", kiss_seed_slips(NULL, sl, 1) == -1);

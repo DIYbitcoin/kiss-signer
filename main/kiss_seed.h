@@ -276,6 +276,41 @@ static inline int kiss_slip_skip(int total, int page)
     return page * (total / pages) + (page < rem ? page : rem);
 }
 
+// ---- one wrong seed word, found by the code under the seed words ----
+// Every set of seed words one mistake away from the typed ones: one seed word
+// changed to any other list word, or two neighbouring seed words swapped.
+// The checksum drops most of them for the price of a hash; each one left is
+// judged by the code it gives (kiss_seed_words_fp, one full key derivation),
+// and the search stops at the first that gives the code on the paper.
+//
+// Order: the swaps, then every look alike twin (kiss_lookalike.h), then every
+// other word, position by position. On 12 seed words about 1,540 tries reach
+// the key derivation, on 24 about 190 (the checksum is 4 bits against 8).
+//
+// Stepped, so a screen can show progress and a worker can run it. The state
+// holds the seed words: kiss_fpsearch_wipe when done with it, whatever the end.
+#define KISS_FIX_CHANGE 0   // word `pos` is list word `word`
+#define KISS_FIX_SWAP   1   // words `pos` and `pos + 1` trade places
+typedef struct { uint8_t kind, pos; uint16_t word; } kiss_fix_t;
+typedef struct {
+    uint16_t idx[24];
+    uint8_t n;
+    uint8_t fp[4];
+    uint32_t next, total;   // tries looked at, and how many there are
+    uint32_t derived;       // tries that reached the key derivation
+    bool done, found;
+    kiss_fix_t fix;         // valid when found
+} kiss_fpsearch_t;
+// 0, or -1 when `mnemonic` is not 12 or 24 list words. The words need not
+// pass the checksum.
+int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t fp[4]);
+// Up to `budget` key derivations, and the checksum tries between them (at
+// most 4096 a call, so a call stays short). 1 when finished, 0 when not.
+int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget);
+// The seed words with the found fix in them, spaced, into out. 0 on success.
+int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n);
+void kiss_fpsearch_wipe(kiss_fpsearch_t *s);
+
 // The master fingerprint of `mnemonic` with NO passphrase: the code that goes
 // on the paper under these seed words. 0 on success, nonzero for words that
 // are not valid BIP39. One full PBKDF2.

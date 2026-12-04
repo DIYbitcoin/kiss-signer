@@ -18,6 +18,7 @@
 #include <wally_bip39.h>
 #include <wally_core.h>
 #include <wally_bip32.h>
+#include <wally_crypto.h>
 #include "kiss_lookalike.h"
 
 #ifdef ESP_PLATFORM
@@ -2403,6 +2404,156 @@ out:
     wally_bzero(m, sizeof m);
     wally_bzero(w, sizeof w);
     return found;
+}
+
+// ---- one wrong seed word, found by its code (see kiss_seed.h) ----
+static int word_index(const char *w)
+{
+    for (int k = 0; k < BIP39_WORDLIST_LEN; k++) {
+        const char *t = bip39_get_word_by_index(NULL, (size_t)k);
+        if (t && !strcmp(t, w)) return k;
+    }
+    return -1;
+}
+
+// The BIP39 checksum straight from the indices: no string, no lookup.
+static bool idx_checksum_ok(const uint16_t *idx, int n)
+{
+    uint8_t b[33] = {0}, h[SHA256_LEN];
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < 11; k++) {
+            const int pos = i * 11 + k;
+            if ((idx[i] >> (10 - k)) & 1)
+                b[pos >> 3] |= (uint8_t)(0x80u >> (pos & 7));
+        }
+    const size_t ent = n == 24 ? 32 : 16;
+    const unsigned cs = n == 24 ? 8 : 4;
+    bool ok = wally_sha256(b, ent, h, sizeof h) == WALLY_OK
+              && (h[0] >> (8 - cs)) == (b[ent] >> (8 - cs));
+    wally_bzero(b, sizeof b);
+    wally_bzero(h, sizeof h);
+    return ok;
+}
+
+static int idx_words(const uint16_t *idx, int n, char *out, size_t len)
+{
+    size_t o = 0;
+    for (int i = 0; i < n; i++) {
+        const char *w = bip39_get_word_by_index(NULL, idx[i]);
+        if (!w) return -1;
+        int r = snprintf(out + o, len - o, "%s%s", i ? " " : "", w);
+        if (r < 0 || (size_t)r >= len - o) return -1;
+        o += (size_t)r;
+    }
+    return 0;
+}
+
+int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t fp[4])
+{
+    if (!s || !mnemonic || !fp) return -1;
+    memset(s, 0, sizeof *s);
+    char w[12];
+    int n = 0;
+    for (const char *p = mnemonic; *p;) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        size_t l = 0;
+        while (p[l] && p[l] != ' ') l++;
+        int k = -1;
+        if (n < 24 && l < sizeof w) {
+            memcpy(w, p, l);
+            w[l] = 0;
+            k = word_index(w);
+        }
+        if (k < 0) { wally_bzero(w, sizeof w); kiss_fpsearch_wipe(s); return -1; }
+        s->idx[n++] = (uint16_t)k;
+        p += l;
+    }
+    wally_bzero(w, sizeof w);
+    if (n != 12 && n != 24) { kiss_fpsearch_wipe(s); return -1; }
+    s->n = (uint8_t)n;
+    memcpy(s->fp, fp, 4);
+    s->total = (uint32_t)(n - 1) + 2u * (uint32_t)n * BIP39_WORDLIST_LEN;
+    return 0;
+}
+
+// Try `t` of the search's order: 0 when it is not a candidate, 1 when it
+// failed the checksum or the code, 2 when it gives the code.
+static int fpsearch_try(kiss_fpsearch_t *s, uint32_t t, int *derived)
+{
+    const int n = s->n;
+    kiss_fix_t f = {0};
+    if (t < (uint32_t)(n - 1)) {
+        f.kind = KISS_FIX_SWAP;
+        f.pos = (uint8_t)t;
+        if (s->idx[t] == s->idx[t + 1]) return 0;
+    } else {
+        t -= (uint32_t)(n - 1);
+        const bool twins = t < (uint32_t)n * BIP39_WORDLIST_LEN;
+        if (!twins) t -= (uint32_t)n * BIP39_WORDLIST_LEN;
+        f.kind = KISS_FIX_CHANGE;
+        f.pos = (uint8_t)(t / BIP39_WORDLIST_LEN);
+        f.word = (uint16_t)(t % BIP39_WORDLIST_LEN);
+        if (f.word == s->idx[f.pos]) return 0;
+        const bool twin = kiss_lookalike(bip39_get_word_by_index(NULL, s->idx[f.pos]),
+                                         bip39_get_word_by_index(NULL, f.word));
+        if (twin != twins) return 0;
+    }
+    uint16_t c[24];
+    memcpy(c, s->idx, sizeof c);
+    if (f.kind == KISS_FIX_SWAP) { c[f.pos] = s->idx[f.pos + 1]; c[f.pos + 1] = s->idx[f.pos]; }
+    else c[f.pos] = f.word;
+    int r = 1;
+    if (idx_checksum_ok(c, n)) {
+        char m[WSEED_MAX_MNEMONIC];
+        uint8_t got[4];
+        (*derived)++;
+        if (idx_words(c, n, m, sizeof m) == 0 && kiss_seed_words_fp(m, got) == 0
+            && !memcmp(got, s->fp, 4)) {
+            s->fix = f;
+            r = 2;
+        }
+        wally_bzero(m, sizeof m);
+        wally_bzero(got, sizeof got);
+    }
+    wally_bzero(c, sizeof c);
+    return r;
+}
+
+int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget)
+{
+    if (!s || !s->n) return 1;
+    int derived = 0, looked = 0;
+    while (!s->done && derived < budget && looked < 4096) {
+        if (s->next >= s->total) { s->done = true; break; }
+        const int r = fpsearch_try(s, s->next++, &derived);
+        looked++;
+        if (r == 2) { s->found = true; s->done = true; }
+    }
+    s->derived += (uint32_t)derived;
+    return s->done ? 1 : 0;
+}
+
+int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n)
+{
+    if (!s || !out || !s->found) return -1;
+    uint16_t c[24];
+    memcpy(c, s->idx, sizeof c);
+    if (s->fix.kind == KISS_FIX_SWAP) {
+        c[s->fix.pos] = s->idx[s->fix.pos + 1];
+        c[s->fix.pos + 1] = s->idx[s->fix.pos];
+    } else {
+        c[s->fix.pos] = s->fix.word;
+    }
+    int r = idx_words(c, s->n, out, n);
+    wally_bzero(c, sizeof c);
+    if (r) wally_bzero(out, n);
+    return r;
+}
+
+void kiss_fpsearch_wipe(kiss_fpsearch_t *s)
+{
+    if (s) wally_bzero(s, sizeof *s);
 }
 
 int kiss_seed_words_fp(const char *mnemonic, uint8_t out[4])
