@@ -65,6 +65,8 @@ run_on() {
         step "no new unreferenced i18n keys" "python3 tools/check_i18n_orphans.py"
         step "decisions index" "python3 tools/gen_decisions.py --check"
         step "glossary words" "python3 tools/check_vocab.py"
+        step "docs name what the screen shows" \
+            "python3 tools/check_doc_labels.py --selftest && python3 tools/check_doc_labels.py"
         step "docs links" \
             "python3 tools/check_links.py --selftest && python3 tools/check_links.py && python3 tools/gen_boards.py --check"
         step "refusal words in every language" "python3 tools/check_stop_reasons.py"

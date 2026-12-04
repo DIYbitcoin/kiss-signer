@@ -82,6 +82,12 @@ jobs:
         if: always()
         run: python3 tools/check_vocab.py
 
+      - name: the docs name what the screen shows
+        if: always()
+        run: |
+          python3 tools/check_doc_labels.py --selftest
+          python3 tools/check_doc_labels.py
+
       # docs/ is what Pages serves, so a link in one of those files is a
       # link a reader clicks on the site. Six were broken, four of them the
       # roadmap pointing at the security plan by its path from the repository

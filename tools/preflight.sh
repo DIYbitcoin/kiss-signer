@@ -162,6 +162,7 @@ run "i18n generator is not stale" '
     exit $rc'
 run "keys nothing references" "python3 tools/check_i18n_orphans.py"
 run "the words on screen and in the docs" "python3 tools/check_vocab.py"
+run "the docs name what the screen shows" "python3 tools/check_doc_labels.py --selftest && python3 tools/check_doc_labels.py"
 run "a refusal with no words" "python3 tools/check_stop_reasons.py"
 run "an icon with no glyph" "GLYPHCHECK_SELFTEST=1 python3 tools/check_glyphs.py"
 run "the same, for the mono faces" "python3 tools/check_mono_glyphs.py"
