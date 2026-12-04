@@ -141,6 +141,54 @@ int test_seed_layer(void) {
         schk("suggest(qqq) empty", kiss_seed_suggest("qqq", sug, 3) == 0);
     }
 
+    // ---- pen slips: one seed word written as its look alike twin ----
+    // Cases from the "legal winner" BIP39 test vector. "dinner" for "winner"
+    // breaks the checksum, and the only twin that mends it is "winner" back.
+    {
+        kiss_slip_t sl[KISS_SLIP_MAX];
+        const char *w = NULL;
+        int n = kiss_seed_slips("legal dinner thank year wave sausage worth "
+                                "useful legal winner thank yellow", sl, KISS_SLIP_MAX);
+        schk("slips: dinner for winner has one repair", n == 1);
+        schk("slips: it is word #2 back to winner",
+             n >= 1 && sl[0].pos == 1 && kiss_seed_word(sl[0].word, &w) == 0
+             && w && strcmp(w, "winner") == 0);
+        // "wage" for "wave" keeps the checksum: four one-twin repairs, in
+        // word order, the true one last.
+        n = kiss_seed_slips("legal winner thank year wage sausage worth "
+                            "useful legal winner thank yellow", sl, 2);
+        schk("slips: wage for wave counts all four past max", n == 4);
+        schk("slips: first two in word order, inner then wear",
+             sl[0].pos == 1 && kiss_seed_word(sl[0].word, &w) == 0
+             && !strcmp(w, "inner") && sl[1].pos == 3
+             && kiss_seed_word(sl[1].word, &w) == 0 && !strcmp(w, "wear"));
+        n = kiss_seed_slips("legal winner thank year wage sausage worth "
+                            "useful legal winner thank yellow", sl, KISS_SLIP_MAX);
+        schk("slips: the true word is among them",
+             n == 4 && sl[3].pos == 4 && kiss_seed_word(sl[3].word, &w) == 0
+             && !strcmp(w, "wave"));
+        schk("slips: NULL refused", kiss_seed_slips(NULL, sl, 1) == -1);
+        schk("slips: off list word refused",
+             kiss_seed_slips("legal zzzz thank year wave sausage worth useful "
+                             "legal winner thank yellow", sl, 1) == -1);
+        schk("slips: 11 words refused",
+             kiss_seed_slips("legal winner thank year wave sausage worth "
+                             "useful legal winner thank", sl, 1) == -1);
+        // The code a slip's words give, so the owner can match the paper:
+        // the "abandon ... about" vector's is the well known 73C5DA0A.
+        uint8_t f1[4] = {0}, f2[4] = {0};
+        schk("words fp: abandon about is 73C5DA0A",
+             kiss_seed_words_fp(DEV_WORDS, f1) == 0 && f1[0] == 0x73
+             && f1[1] == 0xC5 && f1[2] == 0xDA && f1[3] == 0x0A);
+        schk("words fp: a slip gives a different code",
+             kiss_seed_words_fp("legal winner thank year wage sausage worth "
+                                "useful legal winner thank yellow", f1) == 0
+             && kiss_seed_words_fp(ALT_WORDS, f2) == 0 && memcmp(f1, f2, 4) != 0);
+        schk("words fp: invalid words refused",
+             kiss_seed_words_fp("legal dinner thank year wave sausage worth "
+                                "useful legal winner thank yellow", f1) != 0);
+    }
+
     // backup verification: word-by-word compare, first-mismatch index
     schk("diff: identical -> -1", kiss_seed_diff_word(DEV_WORDS, DEV_WORDS) == -1);
     schk("diff: leading/trailing spaces ignored",

@@ -222,6 +222,23 @@ int kiss_seed_suggest(const char *prefix, const char *out[], int n);
 // Wordlist word by index (0..2047). 0 on success.
 int kiss_seed_word(int index, const char **out);
 
+// ---- pen slips: a seed word written as its look alike twin ----
+// One slip found: word `pos` (0 based) should be list word `word`.
+typedef struct { uint8_t pos; uint16_t word; } kiss_slip_t;
+#define KISS_SLIP_MAX 6
+// Every way to change ONE word of `mnemonic` (12 or 24 English words) to one
+// of its look alike twins (kiss_lookalike.h) so the whole is checksum valid
+// BIP39. A paper with one such slip on it is always mended by one of these:
+// on 12 words there is one 60% of the time and two 29%. The first max go into
+// out[], in word order; returns how many there are in all, -1 when the input
+// is not 12 or 24 list words. SHA256 only, no key derivation.
+int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max);
+
+// The master fingerprint of `mnemonic` with NO passphrase: the code that goes
+// on the paper under these seed words. 0 on success, nonzero for words that
+// are not valid BIP39. One full PBKDF2.
+int kiss_seed_words_fp(const char *mnemonic, uint8_t out[4]);
+
 // ---- backup verification ----
 // Compare two space-separated mnemonics word by word. Returns the 0-based index
 // of the FIRST differing word (so the UI can say "word #N"), or -1 if identical.

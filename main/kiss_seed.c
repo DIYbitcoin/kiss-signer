@@ -17,6 +17,8 @@
 
 #include <wally_bip39.h>
 #include <wally_core.h>
+#include <wally_bip32.h>
+#include "kiss_lookalike.h"
 
 #ifdef ESP_PLATFORM
 #include "esp_efuse.h"
@@ -2305,6 +2307,84 @@ int kiss_seed_word(int index, const char **out)
     *out = ring[ri];
     ri = (ri + 1) & 7;
     return 0;
+}
+
+// ---- pen slips (see kiss_seed.h) ----
+int kiss_seed_slips(const char *mnemonic, kiss_slip_t out[], int max)
+{
+    if (!mnemonic || (max > 0 && !out))
+        return -1;
+    char w[24][12];
+    int n = 0;
+    for (const char *p = mnemonic; *p;) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        size_t l = 0;
+        while (p[l] && p[l] != ' ') l++;
+        if (n == 24 || l >= sizeof w[0]) return -1;
+        memcpy(w[n], p, l);
+        w[n][l] = 0;
+        n++;
+        p += l;
+    }
+    if (n != 12 && n != 24)
+        return -1;
+    for (int i = 0; i < n; i++) {
+        bool on = false;
+        for (int k = 0; k < BIP39_WORDLIST_LEN && !on; k++)
+            on = !strcmp(w[i], bip39_get_word_by_index(NULL, (size_t)k));
+        if (!on) return -1;
+    }
+    // Each word, each of its twins: rebuild the mnemonic with that one word
+    // swapped in and let the real validator judge the checksum.
+    char m[WSEED_MAX_MNEMONIC];
+    int found = 0;
+    for (int i = 0; i < n; i++) {
+        for (int k = 0; k < BIP39_WORDLIST_LEN; k++) {
+            const char *t = bip39_get_word_by_index(NULL, (size_t)k);
+            if (!t || !kiss_lookalike(w[i], t)) continue;
+            size_t o = 0;
+            for (int j = 0; j < n && o < sizeof m; j++)
+                o += (size_t)snprintf(m + o, sizeof m - o, "%s%s",
+                                      j ? " " : "", j == i ? t : w[j]);
+            if (o >= sizeof m) continue;
+            if (bip39_mnemonic_validate(NULL, m) != WALLY_OK) continue;
+            if (found < max) {
+                out[found].pos = (uint8_t)i;
+                out[found].word = (uint16_t)k;
+            }
+            found++;
+        }
+    }
+    wally_bzero(m, sizeof m);
+    wally_bzero(w, sizeof w);
+    return found;
+}
+
+int kiss_seed_words_fp(const char *mnemonic, uint8_t out[4])
+{
+    if (!mnemonic || !out || wally_init(0) != WALLY_OK)
+        return 1;
+    if (bip39_mnemonic_validate(NULL, mnemonic) != WALLY_OK)
+        return 2;
+    uint8_t seed[BIP39_SEED_LEN_512];
+    size_t seed_len = 0;
+    struct ext_key master = {0};
+    uint8_t fp[BIP32_KEY_FINGERPRINT_LEN];
+    int rc = 0;
+    if (bip39_mnemonic_to_seed(mnemonic, NULL, seed, sizeof seed, &seed_len) != WALLY_OK
+        || seed_len != sizeof seed)
+        rc = 3;
+    else if (bip32_key_from_seed(seed, sizeof seed, BIP32_VER_MAIN_PRIVATE, 0,
+                                 &master) != WALLY_OK)
+        rc = 4;
+    else if (bip32_key_get_fingerprint(&master, fp, sizeof fp) != WALLY_OK)
+        rc = 5;
+    if (rc == 0)
+        memcpy(out, fp, 4);
+    wally_bzero(seed, sizeof seed);
+    wally_bzero(&master, sizeof master);
+    return rc;
 }
 
 // ---- backup verification: word-by-word compare (see kiss_seed.h) ----

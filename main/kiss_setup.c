@@ -3469,10 +3469,83 @@ static void cards_verdict_screen(int title, lv_color_t col)
 // nothing in them. It brings its own evidence, the same index bars the blind
 // draw's refusal draws, because s_cidx is already filled by the gate in
 // store_and_finish -- and a claim about the owner's words should show them.
+// Pen slips the broken checksum can be mended by (kiss_seed_slips): one word
+// written as its look alike twin, which breaks the checksum 15 times in 16.
+// Tapping one puts that twin in and carries on, exactly as if it was typed.
+static kiss_slip_t s_slips[3];
+
+static void slip_pick_cb(lv_event_t *e)
+{
+    const int k = (int)(intptr_t)lv_event_get_user_data(e);
+    const char *w = NULL;
+    if (k < 0 || k >= 3 || s_slips[k].pos >= s_nw
+        || kiss_seed_word(s_slips[k].word, &w) != 0 || !w)
+        return;
+    snprintf(s_w[s_slips[k].pos], sizeof s_w[0], "%s", w);
+    memset(s_slips, 0, sizeof s_slips);
+    store_and_finish();
+}
+
+// How many slips the screen offers, after filling s_slips. Restore only: the
+// paper check (s_verify) compares against the open keys instead.
+static int slips_find(void)
+{
+    if (!s_restore || s_verify || s_cards)
+        return 0;
+    char m[WSEED_MAX_MNEMONIC];
+    join_words(m, sizeof m);
+    int n = kiss_seed_slips(m, s_slips, 3);
+    kiss_wipe(m, sizeof m);
+    return n < 0 ? 0 : n > 3 ? 3 : n;
+}
+
 static void check_screen(bool degenerate)
 {
+    const int nslip = degenerate ? 0 : slips_find();
     mk_screen(tr(STR_W_CHECK_T),
               tr(degenerate ? cards_sub_key() : STR_W_CHECK_S));
+    if (nslip > 0) {
+        // The repairs, each with the code its seed words give: the code
+        // under the seed words on the paper says which one is right. With
+        // no code there, one repair is the usual case (60% on 12 words),
+        // and the fingerprint screen after it shows the code again.
+        int y = SY(140);
+        lv_obj_t *b = mk_body(tr(STR_W_SLIP_B), SX(48), y, SX(704), SY(70),
+                              INK_COL);
+        lv_obj_update_layout(b);
+        y += lv_obj_get_height(b) + SY(18);
+        for (int k = 0; k < nslip; k++) {
+            const char *w = NULL;
+            char m[WSEED_MAX_MNEMONIC], code[12] = "", row[64];
+            uint8_t fp[4] = {0};
+            kiss_seed_word(s_slips[k].word, &w);
+            {
+                char keep[12];
+                const int p = s_slips[k].pos;
+                snprintf(keep, sizeof keep, "%s", s_w[p]);
+                snprintf(s_w[p], sizeof s_w[p], "%s", w ? w : "");
+                join_words(m, sizeof m);
+                snprintf(s_w[p], sizeof s_w[p], "%s", keep);
+                kiss_wipe(keep, sizeof keep);
+            }
+            if (kiss_seed_words_fp(m, fp) == 0)
+                snprintf(code, sizeof code, "%02X%02X%02X%02X",
+                         fp[0], fp[1], fp[2], fp[3]);
+            kiss_wipe(m, sizeof m);
+            kiss_wipe(fp, sizeof fp);
+            snprintf(row, sizeof row, tr(STR_W_SLIP_FMT), s_slips[k].pos + 1,
+                     w ? w : "", code);
+            lv_obj_t *q = wt_word_action(s_scr, LV_SYMBOL_EDIT, row, true,
+                                         WT_INK, false, slip_pick_cb,
+                                         (void *)(intptr_t)k);
+            lv_obj_set_pos(q, SX(48), y);
+            lv_obj_update_layout(q);
+            y += lv_obj_get_height(q) + SY(6);
+        }
+        wt_arrow_action(s_scr, tr(STR_W_START_OVER), true, false, SX(48),
+                        WT_ACTION_Y, SX(240), false, goto_restore_cb, NULL);
+        return;
+    }
     int by = SY(140);
     if (degenerate) {
         lv_obj_t *card = wt_card(s_scr, SX(48), SY(104), SX(704), SY(92));
@@ -4912,6 +4985,27 @@ void kiss_setup_open_sd_missing(lv_obj_t *parent, int reason,
     wipe_state();
     sd_problem_screen(reason);
 }
+
+#ifdef SIMULATOR
+// Test seam, simulator only: the walk's stand in seed staging never refuses a
+// checksum, so this opens the refusal on the sim's twelve words the way a
+// restore that typed them would reach it.
+void kiss_setup_test_check_screen(lv_obj_t *parent, void (*done_cb)(void))
+{
+    s_parent = parent;
+    s_done = done_cb;
+    s_restore = true;
+    s_verify = false;
+    s_cards = false;
+    s_count = 12;
+    for (s_nw = 0; s_nw < 12; s_nw++) {
+        const char *w = NULL;
+        kiss_seed_word(s_nw, &w);
+        snprintf(s_w[s_nw], sizeof s_w[0], "%s", w ? w : "");
+    }
+    check_screen(false);
+}
+#endif
 
 #ifdef SIMULATOR
 // Test seam, simulator only. The first screen of setup on a keyless signer has

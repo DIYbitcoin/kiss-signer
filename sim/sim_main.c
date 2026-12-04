@@ -222,6 +222,21 @@ int kiss_seed_validate(const char *m) { (void)m; return 0; }
 // it, so the stub can answer no and the degenerate paths stay under test.
 bool kiss_seed_is_test_vector(const char *m) { (void)m; return false; }
 
+// Pen slips: the real search needs wally's validator and is held to the
+// BIP39 vectors by kisstest. The walk needs the screen's SHAPE: two repairs,
+// word #2 and word #6, and a code per repair that differs.
+int kiss_seed_slips(const char *m, kiss_slip_t out[], int max) {
+  if (!m) return -1;
+  const kiss_slip_t two[2] = { { 1, 6 }, { 5, 9 } };
+  for (int i = 0; i < 2 && i < max; i++) out[i] = two[i];
+  return 2;
+}
+int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
+  unsigned char h = 0;
+  for (const char *p = m ? m : ""; *p; p++) h = (unsigned char)((h * 31) ^ *p);
+  out[0] = 0x1A ^ h; out[1] = 0x2B ^ h; out[2] = 0x3C ^ h; out[3] = 0x4D ^ h;
+  return 0;
+}
 int kiss_seed_stage(const char *m) {
   snprintf(s_sim_pending, sizeof s_sim_pending, "%s", m);
   s_sim_has_pending = 1;
@@ -7730,6 +7745,50 @@ int main(void) {
   save("/tmp/sim_restore_fp_paper.ppm");
   must_show("setup/restore-fp says what the seed paper reads",
             "under them: 73C5DA0A");
+  // OTHER CODE: the look alike repairs that keep the checksum, each with its
+  // code. Picking word #6 stages those seed words and redraws this screen.
+  // The walk's later backup check types the words it restored, so the staged
+  // words go back to those after this stop.
+  char slip_keep[sizeof s_sim_pending];
+  snprintf(slip_keep, sizeof slip_keep, "%s", s_sim_pending);
+  tap_str(STR_L_FP_SLIP_ACT, 3, 8);
+  save("/tmp/sim_restore_fp_slips.ppm");
+  if (!find_label_text(lv_screen_active(), "word #2: filter  ") ||
+      !find_label_text(lv_screen_active(), "word #6: fold  ")) {
+    printf("FAIL: restore/fp slips: the two repairs are not offered\n");
+    g_walk_fails++;
+  }
+  {
+    lv_obj_t *hit = NULL;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(lv_screen_active()) && !hit; i++) {
+      lv_obj_t *c = lv_obj_get_child(lv_screen_active(), (int32_t)i);
+      if (find_label_text(c, "word #6: fold  ")) hit = c;
+    }
+    // the repair screen is one child; its row is the clickable inside it
+    lv_obj_t *row = NULL;
+    for (uint32_t i = 0; hit && i < lv_obj_get_child_count(hit) && !row; i++) {
+      lv_obj_t *c = lv_obj_get_child(hit, (int32_t)i);
+      if (lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE) && find_label_text(c, "word #6: fold  "))
+        row = c;
+    }
+    if (row) {
+      lv_area_t r; lv_obj_get_coords(row, &r);
+      touch_at((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2); pump(3);
+      release(); pump(25);
+    }
+  }
+  {
+    char want[128];
+    snprintf(want, sizeof want, "%s %s %s %s %s fold ", SIM_WORDS[0], SIM_WORDS[1],
+             SIM_WORDS[2], SIM_WORDS[3], SIM_WORDS[4]);
+    if (strncmp(s_sim_pending, want, strlen(want)) != 0) {
+      printf("FAIL: restore/fp slips: word #6 was not staged as fold\n");
+      g_walk_fails++;
+    }
+  }
+  must_show("restore/fp slips: back on the fingerprint", tr(STR_L_TAP_TO_OPEN));
+  must_not_show("restore/fp slips: the repair list closed", tr(STR_W_SLIP_B));
+  snprintf(s_sim_pending, sizeof s_sim_pending, "%s", slip_keep);
   tap_str(STR_L_TAP_TO_OPEN, 3, 8);                 // commit -> warning
   must_show("setup/restore-warning", tr(STR_L_WARN_T));
   must_show("setup/restore-warning keeps the passphrase",
@@ -7785,6 +7844,48 @@ int main(void) {
   kiss_seed_wipe();
   kiss_session_close();
   kiss_duress_forget();
+  // A restore whose checksum failed, with two look alike repairs to offer.
+  // The stand in staging never refuses, so the seam opens the refusal on the
+  // sim's words. A repair is a tap: it stages the mended words and closes.
+  {
+    extern void kiss_setup_test_check_screen(lv_obj_t *, void (*)(void));
+    kiss_setup_test_check_screen(lv_screen_active(), NULL); pump(8);
+    save("/tmp/sim_restore_slips.ppm");
+    must_show("restore/slips: the reason", tr(STR_W_SLIP_B));
+    // find_label_text, not must_show: must_show also accepts the first half
+    // of a needle, so "word #2: " alone would pass for any word.
+    if (!find_label_text(lv_screen_active(), "word #2: filter  ") ||
+        !find_label_text(lv_screen_active(), "word #6: fold  ")) {
+      printf("FAIL: restore/slips: the two repairs are not offered\n");
+      g_walk_fails++;
+    }
+    tap_str(STR_W_START_OVER, 3, 3);                // only to prove it is there
+    if (!kiss_setup_active()) {
+      printf("FAIL: restore/slips: START OVER left setup\n");
+      g_walk_fails++;
+    }
+    kiss_setup_test_check_screen(lv_screen_active(), NULL); pump(8);
+    {                                               // the repair -> staged
+      lv_obj_t *hit = NULL;
+      for (uint32_t i = 0; i < lv_obj_get_child_count(lv_screen_active()) && !hit; i++) {
+        lv_obj_t *c = lv_obj_get_child(lv_screen_active(), (int32_t)i);
+        if (find_label_text(c, "word #6: fold")) hit = c;
+      }
+      for (lv_obj_t *c = hit; c && !lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE);)
+        c = (hit = lv_obj_get_child(c, 0));
+      if (hit) {
+        lv_area_t r; lv_obj_get_coords(hit, &r);
+        touch_at((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2); pump(3);
+        release(); pump(6);
+      }
+    }
+    if (kiss_setup_active()) {
+      printf("FAIL: restore/slips: a repair did not carry the restore on\n");
+      g_walk_fails++;
+      extern void kiss_setup_close_for_test(void);
+      kiss_setup_close_for_test(); pump(4);
+    }
+  }
   kiss_begin_setup(); pump(20);
   must_show("setup/new-chooser", tr(STR_W_SETUP_T));
 

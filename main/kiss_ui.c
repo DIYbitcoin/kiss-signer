@@ -45,6 +45,7 @@
 
 static lv_obj_t *s_login;                  // full-screen passphrase entry
 static lv_obj_t *s_fpscr;                  // full-screen fingerprint reveal
+static lv_obj_t *s_slipscr;                // ...and its look alike repairs (restore)
 static lv_obj_t *s_errscr;                 // setup-failed STOP (never enters home)
 static lv_obj_t *s_wayinscr;               // saved, the old way in not cleared
 static lv_obj_t *s_entry;                  // the masked entry label
@@ -799,6 +800,7 @@ static void login_teardown(void) {
   // an ancestor of the event target mid-event corrupts the rest of the event pass
   if (s_login) { lv_obj_delete_async(s_login); s_login = NULL; }
   if (s_fpscr) { lv_obj_delete_async(s_fpscr); s_fpscr = NULL; }
+  if (s_slipscr) { lv_obj_delete_async(s_slipscr); s_slipscr = NULL; }
 }
 
 // CANCEL during setup would throw away the seed you just wrote down, so make it
@@ -1996,6 +1998,12 @@ static void fp_help_cb(lv_event_t *e) {
   kiss_info_fp_card_open(s_fpscr, s_shown_fp_valid ? fpbuf : NULL, false);
 }
 
+// Restoring: look alike repairs of the staged seed words, for when the
+// SEED WORDS code is not the one on the paper. See fp_slips_cb.
+static kiss_slip_t s_fp_slips[3];
+static int s_fp_nslip;
+static void fp_slips_cb(lv_event_t *e);
+
 static void show_fingerprint(void) {
   uint8_t fp[4] = {0};
   int frc = kiss_fingerprint(s_plen ? s_pass : NULL, fp);
@@ -2195,6 +2203,20 @@ static void show_fingerprint(void) {
     wt_facts(s_fpscr, SY(232), facts, nf);
   }
 
+  // Restoring, a paper whose code is not the SEED WORDS one has a slip the
+  // checksum let through (1 time in 16): one seed word written as its look
+  // alike. OTHER CODE lists the repairs that keep the checksum, each with
+  // its code, and only when there is one (about 43% of 12 word seeds).
+  s_fp_nslip = 0;
+  if (s_setup_mode && s_restore_mode) {
+    char m[WSEED_MAX_MNEMONIC];
+    if (kiss_seed_load(m, sizeof m) == 0) {
+      int n = kiss_seed_slips(m, s_fp_slips, 3);
+      s_fp_nslip = n < 0 ? 0 : n > 3 ? 3 : n;
+    }
+    kiss_wipe(m, sizeof m);
+  }
+
   // The action bar every other screen has. This one holds the screen's real
   // action, so it is the second case in WT_BACK_X's rule: the way out goes
   // corner, and TAP TO OPEN takes the left. TAP TO OPEN commits the staged
@@ -2204,8 +2226,90 @@ static void show_fingerprint(void) {
                   WT_ACTION_Y, SX(140), true, fp_back_cb, NULL);
   wt_arrow_action(s_fpscr, tr(STR_L_TAP_TO_OPEN), false, true, WT_ACT_X,
                   WT_ACTION_Y, SX(260), false, fp_tap_cb, NULL);
+  // Between the two, never in TAP TO OPEN's corner: that one commits.
+  if (s_fp_nslip > 0)
+    wt_arrow_action(s_fpscr, tr(STR_L_FP_SLIP_ACT), false, false, SX(330),
+                    WT_ACTION_Y, SX(250), false, fp_slips_cb, NULL);
 
   lv_obj_add_flag(s_login, LV_OBJ_FLAG_HIDDEN);
+}
+
+// The staged seed words with repair k put in. False if anything is off.
+static bool fp_slip_words(int k, char *out, size_t cap) {
+  char w[WSEED_MAX_MNEMONIC];
+  const char *rep = NULL;
+  bool ok = k >= 0 && k < s_fp_nslip && kiss_seed_load(w, sizeof w) == 0
+            && kiss_seed_word(s_fp_slips[k].word, &rep) == 0 && rep;
+  size_t o = 0;
+  int i = 0;
+  if (ok) {
+    for (const char *p = w; *p && o < cap;) {
+      while (*p == ' ') p++;
+      if (!*p) break;
+      int l = 0;
+      while (p[l] && p[l] != ' ') l++;
+      if (i == s_fp_slips[k].pos)
+        o += (size_t)snprintf(out + o, cap - o, "%s%s", o ? " " : "", rep);
+      else
+        o += (size_t)snprintf(out + o, cap - o, "%s%.*s", o ? " " : "", l, p);
+      p += l;
+      i++;
+    }
+  }
+  kiss_wipe(w, sizeof w);
+  return ok && o < cap && i > s_fp_slips[k].pos;
+}
+
+static void fp_slips_back_cb(lv_event_t *e) {
+  (void)e;
+  if (s_slipscr) { lv_obj_delete_async(s_slipscr); s_slipscr = NULL; }
+}
+
+// A repair: those seed words are staged in place of the typed ones and the
+// fingerprint screen is drawn again from them, passphrase kept. The repairs
+// of the new words include the old word, so OTHER CODE can go back.
+static void fp_slip_pick_cb(lv_event_t *e) {
+  const int k = (int)(intptr_t)lv_event_get_user_data(e);
+  char m[WSEED_MAX_MNEMONIC];
+  const bool ok = fp_slip_words(k, m, sizeof m) && kiss_seed_stage(m) == 0;
+  kiss_wipe(m, sizeof m);
+  fp_slips_back_cb(NULL);
+  if (!ok) return;                       // the screen under it stays true
+  if (s_fpscr) { lv_obj_delete_async(s_fpscr); s_fpscr = NULL; }
+  show_fingerprint();
+}
+
+static void fp_slips_cb(lv_event_t *e) {
+  (void)e;
+  if (s_slipscr || s_fp_nslip <= 0) return;
+  s_slipscr = wt_screen(lv_screen_active(), tr(STR_L_FP_SLIP_ACT), NULL);
+  wt_chrome_head(s_slipscr);
+  lv_obj_remove_flag(s_slipscr, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t *b = wt_lbl(s_slipscr, tr(STR_W_SLIP_B), SX(48), SY(104),
+                       wt_body_font(tr(STR_W_SLIP_B), SX(704), SY(70)), WT_INK);
+  lv_obj_set_width(b, SX(704));
+  lv_label_set_long_mode(b, LV_LABEL_LONG_WRAP);
+  lv_obj_update_layout(b);
+  int y = SY(104) + lv_obj_get_height(b) + SY(18);
+  for (int k = 0; k < s_fp_nslip; k++) {
+    char m[WSEED_MAX_MNEMONIC], code[12] = "", row[64];
+    uint8_t fp[4] = {0};
+    const char *w = NULL;
+    kiss_seed_word(s_fp_slips[k].word, &w);
+    if (fp_slip_words(k, m, sizeof m) && kiss_seed_words_fp(m, fp) == 0)
+      snprintf(code, sizeof code, "%02X%02X%02X%02X", fp[0], fp[1], fp[2], fp[3]);
+    kiss_wipe(m, sizeof m);
+    kiss_wipe(fp, sizeof fp);
+    snprintf(row, sizeof row, tr(STR_W_SLIP_FMT), s_fp_slips[k].pos + 1,
+             w ? w : "", code);
+    lv_obj_t *q = wt_word_action(s_slipscr, LV_SYMBOL_EDIT, row, true, WT_INK,
+                                 false, fp_slip_pick_cb, (void *)(intptr_t)k);
+    lv_obj_set_pos(q, SX(48), y);
+    lv_obj_update_layout(q);
+    y += lv_obj_get_height(q) + SY(6);
+  }
+  wt_arrow_action(s_slipscr, tr(STR_C_BACK), true, false, WT_BACK_X,
+                  WT_ACTION_Y, SX(140), true, fp_slips_back_cb, NULL);
 }
 
 // ---- key-press bubble: the tapped character pops up and rises above the key ----
