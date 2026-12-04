@@ -562,6 +562,10 @@ void wt_qr_scrub(lv_obj_t *qr);
 // zeroed.
 void wt_label_scrub(lv_obj_t *obj);
 
+// obj is root or sits somewhere under it. For a callback that must come from
+// the screen on show, not from one already retired (its rows reuse indices).
+bool wt_obj_within(lv_obj_t *obj, lv_obj_t *root);
+
 // Explainer-card entrance: fade the dim backdrop in, then stagger the card's
 // direct children (title, body, OK) rising up and fading in with an ease-out
 // settle. Opacity + translate only (never scale — it hangs LVGL). Call once

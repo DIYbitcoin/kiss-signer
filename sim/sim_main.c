@@ -266,12 +266,19 @@ int kiss_seed_degenerate_checked(const char *m) { return m && *m ? 0 : -1; }
 // One-shot: the next staging refuses valid words, as a flash that cannot
 // read its mode does. Opens the SEED WORDS NOT TAKEN screen.
 static int g_sim_stage_fail;
+static uint32_t s_sim_stage_gen;
+static int s_sim_staged_typed;
 int kiss_seed_stage(const char *m) {
   if (g_sim_stage_fail) { g_sim_stage_fail = 0; return -1; }
   snprintf(s_sim_pending, sizeof s_sim_pending, "%s", m);
   s_sim_has_pending = 1;
+  s_sim_staged_typed = 0;
+  s_sim_stage_gen++;
   return 0;
 }
+uint32_t kiss_seed_stage_gen(void) { return s_sim_stage_gen; }
+void kiss_seed_mark_typed(void) { s_sim_staged_typed = s_sim_has_pending; }
+bool kiss_seed_staged_typed(void) { return s_sim_staged_typed && s_sim_has_pending; }
 // One-shot: the next commit reports the staged copy may be the only one left.
 // Real NVS cannot be told to lose a wallet, and without this the walk cannot
 // reach the recovery screen at all -- which is how the generic setup STOP came
@@ -293,9 +300,14 @@ int kiss_seed_commit(void) {
   snprintf(s_sim_seed, sizeof s_sim_seed, "%s", s_sim_pending);
   s_sim_has_seed = 1;
   s_sim_has_pending = 0;
+  s_sim_staged_typed = 0;
+  s_sim_stage_gen++;
   return 0;
 }
-void kiss_seed_discard(void) { s_sim_has_pending = 0; s_sim_pending_mode = -1; }
+void kiss_seed_discard(void) {
+  s_sim_has_pending = 0; s_sim_pending_mode = -1;
+  s_sim_staged_typed = 0; s_sim_stage_gen++;
+}
 // This stub never fails a forget, so nothing is ever owed; the walk opens the
 // screen for an owed one directly.
 int kiss_seed_forget_owed(void) { return 0; }

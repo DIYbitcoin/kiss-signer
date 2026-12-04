@@ -1254,6 +1254,11 @@ static int storage_publish_sd(void)
 // cancelling Replace Wallet has to reveal the old session unchanged.
 static char s_pending[WSEED_MAX_MNEMONIC];
 static bool s_has_pending;
+// Bumped by every staging and every drop of staged words, so a screen drawn
+// from staged words can tell they are still the ones it showed.
+static uint32_t s_stage_gen;
+// The staged words were typed from a paper. Lives and dies with the staging.
+static bool s_staged_typed;
 // The staged words are on the card under its file name, the previous file is
 // kept beside them, and no read has proved them yet (WSEED_ERR_UNVERIFIED).
 static bool s_sd_unverified;
@@ -1378,6 +1383,10 @@ int kiss_seed_set_mode(int mode)
     return rc;
 }
 
+uint32_t kiss_seed_stage_gen(void) { return s_stage_gen; }
+bool kiss_seed_staged_typed(void) { return s_staged_typed; }
+void kiss_seed_mark_typed(void) { s_staged_typed = s_has_pending || s_has_active_ram; }
+
 int kiss_seed_stage(const char *mnemonic)
 {
     if (s_has_temp)
@@ -1399,6 +1408,8 @@ int kiss_seed_stage(const char *mnemonic)
             wally_bzero(s_active_ram, sizeof s_active_ram);
             snprintf(s_active_ram, sizeof s_active_ram, "%s", mnemonic);
             s_has_active_ram = true;
+            s_staged_typed = false;
+            s_stage_gen++;
             return WSEED_OK;
         }
     }
@@ -1407,6 +1418,8 @@ int kiss_seed_stage(const char *mnemonic)
     wally_bzero(s_pending, sizeof s_pending);   // no old tail past the new end
     snprintf(s_pending, sizeof s_pending, "%s", mnemonic);
     s_has_pending = true;
+    s_staged_typed = false;           // the caller says so, after this
+    s_stage_gen++;
     s_sd_unverified = false;        // other words: the next commit writes them
     s_forgot_for_staged = false;
     return WSEED_OK;
@@ -1418,6 +1431,8 @@ static void clear_staged(void)
 {
     wally_bzero(s_pending, sizeof s_pending);
     s_has_pending = false;
+    s_staged_typed = false;
+    s_stage_gen++;
     s_sd_unverified = false;
     s_keep_staged = false;
     s_pending_mode = -1;

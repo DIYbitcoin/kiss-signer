@@ -2815,6 +2815,14 @@ void wt_qr_scrub(lv_obj_t *qr)
     lv_obj_invalidate(qr);
 }
 
+bool wt_obj_within(lv_obj_t *obj, lv_obj_t *root)
+{
+    if (!root) return false;
+    for (; obj; obj = lv_obj_get_parent(obj))
+        if (obj == root) return true;
+    return false;
+}
+
 void wt_label_scrub(lv_obj_t *obj)
 {
     if (!obj) return;

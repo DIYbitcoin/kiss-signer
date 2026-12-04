@@ -112,6 +112,14 @@ int kiss_seed_store(const char *mnemonic);
 // abandoned setup leaves no half-made wallet. While staged, load/exists/session
 // all see the staged mnemonic (so the fingerprint can be shown pre-commit).
 int kiss_seed_stage(const char *mnemonic);   // validate + hold in RAM
+// Bumped by every staging and every drop of staged words: a screen drawn from
+// staged words keeps the value it saw and checks it before acting on them.
+uint32_t kiss_seed_stage_gen(void);
+// The staged words were typed from a paper (a typed restore, or a repair of
+// one). Set by the caller after kiss_seed_stage, which clears it; dropped with
+// the staging.
+void kiss_seed_mark_typed(void);
+bool kiss_seed_staged_typed(void);
 int kiss_seed_commit(void);                  // staged RAM + mode -> flash
 void kiss_seed_discard(void);                // drop the staged mnemonic + mode
 

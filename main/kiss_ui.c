@@ -48,6 +48,11 @@ static lv_obj_t *s_login;                  // full-screen passphrase entry
 static lv_obj_t *s_fpscr;                  // full-screen fingerprint reveal
 static lv_obj_t *s_slipscr;                // ...and its look alike repairs (restore)
 static void fp_slips_close(bool forget);
+// The staging the fingerprint screen was drawn from (kiss_seed_stage_gen).
+// A repair page, a pick and TAP TO OPEN all act on the words the screen
+// showed, so each checks the staging has not moved since.
+static uint32_t s_fp_gen;
+static void fp_redraw_restaged(void);
 static lv_obj_t *s_errscr;                 // setup-failed STOP (never enters home)
 static lv_obj_t *s_wayinscr;               // saved, the old way in not cleared
 static lv_obj_t *s_entry;                  // the masked entry label
@@ -1339,6 +1344,12 @@ static void fp_tap_cb(lv_event_t *e) {
   // Nor while the OTHER CODE list covers it: the owner is still comparing
   // codes, and TAP TO OPEN commits on a plain tap.
   if (e && s_slipscr) return;
+  // Nor for staged words other than the ones this screen showed: the owner
+  // sees the fingerprint of what would be saved before saving it.
+  if (e && s_setup_mode && kiss_seed_stage_gen() != s_fp_gen) {
+    fp_redraw_restaged();
+    return;
+  }
   void (*cb)(void) = s_unlocked_cb;
   // Fingerprint derivation already proved the staged words + passphrase. Keep
   // the old unlocked session completely untouched until the replacement is
@@ -2223,10 +2234,12 @@ static void show_fingerprint(void) {
   //
   // Typed restores only. Words out of an encrypted backup are not a copy in
   // somebody's hand, and an edited set would still be called the backup's.
-  // Asked of setup's own RAM state, not the stored source tag: that is a
-  // write which can fail and leave an older restore's tag behind.
+  // Asked of the staging itself (kiss_seed_staged_typed), not the stored
+  // source tag: that is a write which can fail and leave an older
+  // restore's tag behind, and the flag dies with the staged words.
   fp_slips_close(true);
-  if (s_setup_mode && s_restore_mode && kiss_setup_typed_restore()) {
+  s_fp_gen = kiss_seed_stage_gen();
+  if (s_setup_mode && s_restore_mode && kiss_seed_staged_typed()) {
     char m[WSEED_MAX_MNEMONIC];
     if (kiss_seed_load(m, sizeof m) == 0) {
       int n = kiss_seed_slips(m, NULL, 0);      // how many; pages fill later
@@ -2267,8 +2280,8 @@ static bool fp_slips_fill(int page) {
         ? kiss_seed_slips_from(m, page * KISS_SLIP_PAGE, s_fp_slips, KISS_SLIP_PAGE)
         : -1;
   kiss_wipe(m, sizeof m);
-  if (n != s_fp_nslip) {             // the staged words moved under the list
-    kiss_wipe(s_fp_slips, sizeof s_fp_slips);
+  if (n != s_fp_nslip || kiss_seed_stage_gen() != s_fp_gen) {
+    kiss_wipe(s_fp_slips, sizeof s_fp_slips);   // the staged words moved
     return false;
   }
   return true;
@@ -2328,8 +2341,13 @@ static void fp_slips_back_cb(lv_event_t *e) {
 // of the new words include the old word, so OTHER CODE can go back.
 static void fp_slip_pick_cb(lv_event_t *e) {
   const int k = (int)(intptr_t)lv_event_get_user_data(e);
-  // Only from a list that is still up, over a fingerprint screen still up.
+  // Only from a row of the list on show, over a fingerprint screen still up:
+  // a row retired with an earlier page carries a slot the new page reuses.
   if (!s_slipscr || !s_fpscr || k < 0 || k >= fp_slips_on_page()) return;
+  if (!wt_obj_within(lv_event_get_current_target(e), s_slipscr)) return;
+  // The words this list was built from, still staged; if not, the owner
+  // compares a fresh fingerprint screen before anything is taken.
+  if (kiss_seed_stage_gen() != s_fp_gen) { fp_redraw_restaged(); return; }
   char m[WSEED_MAX_MNEMONIC];
   // The degenerate gate store_and_finish runs on typed words runs here too:
   // a repair is words the owner is about to take, not words already held.
@@ -2337,6 +2355,7 @@ static void fp_slip_pick_cb(lv_event_t *e) {
   const bool ok = fp_slip_words(k, m, sizeof m)
                   && kiss_seed_degenerate_checked(m) == 0
                   && kiss_seed_stage(m) == 0;
+  if (ok) kiss_seed_mark_typed();        // a repair of typed words is typed
   kiss_wipe(m, sizeof m);
   fp_slips_close(false);
   if (!ok) return;                       // the screen under it stays true
@@ -2352,12 +2371,24 @@ static void fp_slips_more_cb(lv_event_t *e) {
   const int pages = (s_fp_nslip + KISS_SLIP_PAGE - 1) / KISS_SLIP_PAGE;
   fp_slips_close(false);
   if (fp_slips_fill((s_fp_page + 1) % pages)) fp_slips_draw();
+  else fp_redraw_restaged();
 }
 
 static void fp_slips_cb(lv_event_t *e) {
   (void)e;
   if (s_slipscr || s_fp_nslip <= 0 || !s_fpscr) return;
   if (fp_slips_fill(0)) fp_slips_draw();
+  else fp_redraw_restaged();
+}
+
+// The staged words are not the ones this fingerprint screen showed: it is
+// retired and drawn again from what is staged now, for the owner to compare.
+static void fp_redraw_restaged(void) {
+  fp_slips_close(true);
+  if (!s_fpscr) return;
+  lv_obj_delete_async(s_fpscr);
+  s_fpscr = NULL;
+  show_fingerprint();
 }
 
 static void fp_slips_draw(void) {

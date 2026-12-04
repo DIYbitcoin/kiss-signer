@@ -77,8 +77,6 @@ void kiss_setup_entropy_note(int v);
 // typed once and checked against its fingerprint. Valid from the done
 // callback until the next run starts.
 bool kiss_setup_restoring(void);
-// The words staged last were typed from a paper: not drawn, not a backup.
-bool kiss_setup_typed_restore(void);
 
 // Where the setup flow hands over once a Satochip card's keys are read: main.c
 // opens the card session (kiss_session_open_card) and the home.
