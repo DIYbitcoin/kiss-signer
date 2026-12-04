@@ -1531,11 +1531,12 @@ static void words_render_page(int page)
         // under them (the setup fingerprint screen's SEED WORDS row). It was
         // the open session's code, which with a passphrase is the
         // passphrase's: copied under the seed words it tells whoever finds
-        // the paper that a passphrase exists. A derivation from the stored
-        // seed words, so a page turn costs one; no code if it fails.
+        // the paper that a passphrase exists. Derived from the very words
+        // this page shows, not a second read of storage that could differ,
+        // so a page turn costs one derivation; no code if it fails.
         uint8_t fp[4] = {0};
         char code[12], trail[64];
-        if (kiss_fingerprint(NULL, fp) == 0 && kiss_fp_known(fp)) {
+        if (kiss_seed_words_fp(words, fp) == 0 && kiss_fp_known(fp)) {
             snprintf(code, sizeof code, "%02X%02X%02X%02X",
                      fp[0], fp[1], fp[2], fp[3]);
             snprintf(trail, sizeof trail, tr(STR_I_WORDS_FP_FMT), code);
