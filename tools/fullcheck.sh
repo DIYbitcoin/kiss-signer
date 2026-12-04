@@ -18,6 +18,13 @@
 # finished (2026-12-03). A commit made while a run is going waits in
 # <sha>/next instead, newest wins, and the run takes it up when it is done.
 set -u
+# The whole body is one block, so sh reads all of it before running any of it.
+# sh reads a script as it runs, so a run that waits half an hour and then reads
+# on from its old byte offset in a file somebody edited meanwhile runs whatever
+# lies there. On 2026-12-05 an edit to this file during the run on 6bc66f51
+# ended that run with no verdict. Replace it with a rename, not in place, and a
+# run still going keeps the copy it started with.
+{
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 NOTIFY=0; STATUS=0; START=0
 case "${1:-}" in
@@ -115,8 +122,17 @@ if alive && [ "$(cut -d' ' -f2 "$LOCK")" = "$SHA" ]; then
     while alive; do sleep 5; done
     exec sh "$0" "$SHA"
 fi
-# Another commit's run is going: wait in line behind it, newest wins.
+# Another commit's run is going: wait in line behind it, newest wins. A commit
+# the running one was built on needs no run of its own: only the tip is pushed,
+# and on 2026-12-05 the queue checked df69e92b for ten minutes after its child
+# 1728f627 had been checked with it inside.
 if alive; then
+    RUNNING=$(cut -d' ' -f2 "$LOCK")
+    if git merge-base --is-ancestor "$SHA" "$RUNNING" 2>/dev/null; then
+        [ "$(cat "$DIR/next" 2>/dev/null)" = "$SHA" ] && rm -f "$DIR/next"
+        echo "fullcheck: $SHORT is inside the run on $(git rev-parse --short "$RUNNING"); the push checks that one"
+        exit 0
+    fi
     echo "$SHA" > "$DIR/next"
     echo "fullcheck: $SHORT will run after the check on $(git rev-parse --short "$(cut -d' ' -f2 "$LOCK")") finishes"
     exit 0
@@ -138,7 +154,8 @@ finish() {
     cleanup; trap - EXIT
     if [ -f "$DIR/next" ]; then
         n=$(cat "$DIR/next"); rm -f "$DIR/next"
-        if [ ! -f "$DIR/$n.ok" ] && [ ! -f "$DIR/$n.fail" ]; then
+        if [ ! -f "$DIR/$n.ok" ] && [ ! -f "$DIR/$n.fail" ] \
+           && ! git merge-base --is-ancestor "$n" "$SHA" 2>/dev/null; then
             sh "$TOP/tools/fullcheck.sh" --start "$n"
         fi
     fi
@@ -187,3 +204,4 @@ if [ "$NOTIFY" = 1 ]; then
     osascript -e "display notification \"Commit $SHORT fails $N desktop CI step(s). It will not push until fixed.\" with title \"kiss-signer\" sound name \"Basso\"" >/dev/null 2>&1
 fi
 finish 1
+}; exit
