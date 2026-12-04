@@ -11,6 +11,7 @@
 #include "kiss_fonts.h"
 #include "src/libs/qrcode/qrcodegen.h"
 #include "src/misc/cache/lv_cache.h"
+#include "src/widgets/label/lv_label_private.h"   // static_txt, for wt_label_scrub
 
 #if KISS_LV_EXTRA_POOL
 // The board's second LVGL pool (kiss_board.h says which board and why). Added
@@ -2812,6 +2813,21 @@ void wt_qr_scrub(lv_obj_t *qr)
     lv_draw_buf_t *b = lv_canvas_get_draw_buf(qr);
     if (b) lv_draw_buf_clear(b, NULL);
     lv_obj_invalidate(qr);
+}
+
+void wt_label_scrub(lv_obj_t *obj)
+{
+    if (!obj) return;
+    // Static text is somebody else's buffer, often in flash: never written.
+    if (lv_obj_check_type(obj, &lv_label_class)
+        && !((lv_label_t *)obj)->static_txt) {
+        char *t = lv_label_get_text(obj);
+        // volatile: a plain memset of a buffer about to be freed may be
+        // dropped by the compiler, which is the whole point gone.
+        if (t) for (volatile char *v = t; *v; v++) *v = 0;
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj); i++)
+        wt_label_scrub(lv_obj_get_child(obj, (int32_t)i));
 }
 
 // Only the TAIL is lit. The first characters of a bech32 address are the human

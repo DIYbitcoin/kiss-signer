@@ -553,6 +553,11 @@ lv_result_t wt_qr_update_ur(lv_obj_t *qr, const void *data,
 // open. For payloads that are actually secret -- the silent-payment scan key.
 void wt_qr_scrub(lv_obj_t *qr);
 
+// Zero the text of every label in obj and under it, in place, before the
+// screen goes: LVGL frees label text without scrubbing it. For rows that
+// show seed words (the look alike repairs).
+void wt_label_scrub(lv_obj_t *obj);
+
 // Explainer-card entrance: fade the dim backdrop in, then stagger the card's
 // direct children (title, body, OK) rising up and fading in with an ease-out
 // settle. Opacity + translate only (never scale — it hangs LVGL). Call once

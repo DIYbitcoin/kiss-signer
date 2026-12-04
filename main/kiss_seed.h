@@ -225,7 +225,7 @@ int kiss_seed_word(int index, const char **out);
 // ---- pen slips: a seed word written as its look alike twin ----
 // One slip found: word `pos` (0 based) should be list word `word`.
 typedef struct { uint8_t pos; uint16_t word; } kiss_slip_t;
-#define KISS_SLIP_MAX 6
+#define KISS_SLIP_MAX 16  // the screens page through them, 3 at a time
 // Every way to change ONE word of `mnemonic` (12 or 24 English words) to one
 // of its look alike twins (kiss_lookalike.h) so the whole is checksum valid
 // BIP39. A paper with one such slip on it is always mended by one of these:

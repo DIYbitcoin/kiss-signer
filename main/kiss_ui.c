@@ -16,6 +16,7 @@
 #include "kiss_rehearse.h"
 #include "kiss_scan.h"    // kiss_scan_open_raw: passphrase-from-QR
 #include "kiss_duress_ui.h"  // last setup step: the word that opens this signer
+#include "kiss_lastword.h"   // repair words by index, no allocation
 #include "kiss_seed.h"
 #include "kiss_setup.h"   // optional full post-creation recovery rehearsal
 #include "pass_edit.h"      // insert/delete at the caret, tested in sim/test_passedit.c
@@ -46,6 +47,7 @@
 static lv_obj_t *s_login;                  // full-screen passphrase entry
 static lv_obj_t *s_fpscr;                  // full-screen fingerprint reveal
 static lv_obj_t *s_slipscr;                // ...and its look alike repairs (restore)
+static void fp_slips_close(bool forget);
 static lv_obj_t *s_errscr;                 // setup-failed STOP (never enters home)
 static lv_obj_t *s_wayinscr;               // saved, the old way in not cleared
 static lv_obj_t *s_entry;                  // the masked entry label
@@ -800,7 +802,7 @@ static void login_teardown(void) {
   // an ancestor of the event target mid-event corrupts the rest of the event pass
   if (s_login) { lv_obj_delete_async(s_login); s_login = NULL; }
   if (s_fpscr) { lv_obj_delete_async(s_fpscr); s_fpscr = NULL; }
-  if (s_slipscr) { lv_obj_delete_async(s_slipscr); s_slipscr = NULL; }
+  fp_slips_close(true);
 }
 
 // CANCEL during setup would throw away the seed you just wrote down, so make it
@@ -1334,6 +1336,9 @@ static void fp_tap_cb(lv_event_t *e) {
   // A tap that reaches a fingerprint screen already retired does nothing.
   // The RECOVER retry calls in with no event and no screen, on purpose.
   if (e && !s_fpscr) return;
+  // Nor while the OTHER CODE list covers it: the owner is still comparing
+  // codes, and TAP TO OPEN commits on a plain tap.
+  if (e && s_slipscr) return;
   void (*cb)(void) = s_unlocked_cb;
   // Fingerprint derivation already proved the staged words + passphrase. Keep
   // the old unlocked session completely untouched until the replacement is
@@ -1485,8 +1490,9 @@ void kiss_ui_idle_wipe(void) {
     if (s_login) lv_obj_clear_flag(s_login, LV_OBJ_FLAG_HIDDEN);
   }
   // The restore's OTHER CODE list sits on that screen: a repair tapped after
-  // the wipe would redraw the fingerprint under the empty passphrase.
-  if (s_slipscr) { lv_obj_delete_async(s_slipscr); s_slipscr = NULL; }
+  // the wipe would redraw the fingerprint under the empty passphrase. Its
+  // repairs go too, so a tap already on its way finds nothing to stage.
+  fp_slips_close(true);
   wipe_login_secrets();
   s_first_done = false;      // stage 2 described an entry that no longer exists
   s_show = false;
@@ -2003,8 +2009,9 @@ static void fp_help_cb(lv_event_t *e) {
 
 // Restoring: look alike repairs of the staged seed words, for when the
 // SEED WORDS code is not the one on the paper. See fp_slips_cb.
-static kiss_slip_t s_fp_slips[3];
+static kiss_slip_t s_fp_slips[KISS_SLIP_MAX];
 static int s_fp_nslip;
+static int s_fp_page;          // which 3 repairs the list shows
 static char s_fp_paper[64];   // the SEED WORDS row as drawn, for the list
 static void fp_slips_cb(lv_event_t *e);
 
@@ -2213,12 +2220,15 @@ static void show_fingerprint(void) {
   // checksum let through (1 time in 16): one seed word written as its look
   // alike. OTHER CODE lists the repairs that keep the checksum, each with
   // its code, and only when there is one (about 43% of 12 word seeds).
-  s_fp_nslip = 0;
-  if (s_setup_mode && s_restore_mode) {
+  //
+  // Typed restores only. Words out of an encrypted backup are not a copy in
+  // somebody's hand, and an edited set would still be called the backup's.
+  fp_slips_close(true);
+  if (s_setup_mode && s_restore_mode && kiss_seed_source() == WSEED_SRC_RESTORE) {
     char m[WSEED_MAX_MNEMONIC];
     if (kiss_seed_load(m, sizeof m) == 0) {
-      int n = kiss_seed_slips(m, s_fp_slips, 3);
-      s_fp_nslip = n < 0 ? 0 : n > 3 ? 3 : n;
+      int n = kiss_seed_slips(m, s_fp_slips, KISS_SLIP_MAX);
+      s_fp_nslip = n < 0 ? 0 : n > KISS_SLIP_MAX ? KISS_SLIP_MAX : n;
     }
     kiss_wipe(m, sizeof m);
   }
@@ -2243,9 +2253,9 @@ static void show_fingerprint(void) {
 // The staged seed words with repair k put in. False if anything is off.
 static bool fp_slip_words(int k, char *out, size_t cap) {
   char w[WSEED_MAX_MNEMONIC];
-  const char *rep = NULL;
-  bool ok = k >= 0 && k < s_fp_nslip && kiss_seed_load(w, sizeof w) == 0
-            && kiss_seed_word(s_fp_slips[k].word, &rep) == 0 && rep;
+  const char *rep = k >= 0 && k < s_fp_nslip
+                    ? kiss_lastword_word(s_fp_slips[k].word) : NULL;
+  bool ok = rep && kiss_seed_load(w, sizeof w) == 0;
   size_t o = 0;
   int i = 0;
   if (ok) {
@@ -2266,9 +2276,27 @@ static bool fp_slip_words(int k, char *out, size_t cap) {
   return ok && o < cap && i > s_fp_slips[k].pos;
 }
 
+// The list goes: hidden at once, so it takes no tap before LVGL deletes it,
+// and its row labels zeroed, since they spell seed words. `forget` also
+// drops the repairs (a wipe, a new fingerprint screen); BACK keeps them for
+// the next OTHER CODE.
+static void fp_slips_close(bool forget) {
+  if (s_slipscr) {
+    lv_obj_add_flag(s_slipscr, LV_OBJ_FLAG_HIDDEN);
+    wt_label_scrub(s_slipscr);
+    lv_obj_delete_async(s_slipscr);
+    s_slipscr = NULL;
+  }
+  if (forget) {
+    kiss_wipe(s_fp_slips, sizeof s_fp_slips);
+    s_fp_nslip = 0;
+    s_fp_page = 0;
+  }
+}
+
 static void fp_slips_back_cb(lv_event_t *e) {
   (void)e;
-  if (s_slipscr) { lv_obj_delete_async(s_slipscr); s_slipscr = NULL; }
+  fp_slips_close(false);
 }
 
 // A repair: those seed words are staged in place of the typed ones and the
@@ -2276,50 +2304,78 @@ static void fp_slips_back_cb(lv_event_t *e) {
 // of the new words include the old word, so OTHER CODE can go back.
 static void fp_slip_pick_cb(lv_event_t *e) {
   const int k = (int)(intptr_t)lv_event_get_user_data(e);
+  // Only from a list that is still up, over a fingerprint screen still up.
+  if (!s_slipscr || !s_fpscr || k < 0 || k >= s_fp_nslip) return;
   char m[WSEED_MAX_MNEMONIC];
   // The degenerate gate store_and_finish runs on typed words runs here too:
   // a repair is words the owner is about to take, not words already held.
-  const bool ok = fp_slip_words(k, m, sizeof m) && !kiss_seed_degenerate(m)
-                  && kiss_seed_stage(m) == 0;
+  // Valid first, so the gate's "cannot decode" answer can never read as a
+  // pass.
+  const bool ok = fp_slip_words(k, m, sizeof m) && kiss_seed_validate(m) == 0
+                  && !kiss_seed_degenerate(m) && kiss_seed_stage(m) == 0;
   kiss_wipe(m, sizeof m);
-  fp_slips_back_cb(NULL);
+  fp_slips_close(false);
   if (!ok) return;                       // the screen under it stays true
   if (s_fpscr) { lv_obj_delete_async(s_fpscr); s_fpscr = NULL; }
   show_fingerprint();
 }
 
+static void fp_slips_draw(void);
+static void fp_slips_more_cb(lv_event_t *e) {
+  (void)e;
+  const int pages = (s_fp_nslip + 2) / 3;
+  s_fp_page = pages ? (s_fp_page + 1) % pages : 0;
+  fp_slips_close(false);
+  fp_slips_draw();
+}
+
 static void fp_slips_cb(lv_event_t *e) {
   (void)e;
-  if (s_slipscr || s_fp_nslip <= 0) return;
+  if (s_slipscr || s_fp_nslip <= 0 || !s_fpscr) return;
+  s_fp_page = 0;
+  fp_slips_draw();
+}
+
+static void fp_slips_draw(void) {
   // The subtitle is the SEED WORDS row the owner just compared, so the code
   // the typed words give and the repairs' codes sit on one screen.
   s_slipscr = wt_screen(lv_screen_active(), tr(STR_L_FP_SLIP_ACT),
                         s_fp_paper[0] ? s_fp_paper : NULL);
   wt_chrome_head(s_slipscr);
-  lv_obj_remove_flag(s_slipscr, LV_OBJ_FLAG_CLICKABLE);
+  // Clickable, so a tap between its rows stops here. Let through, it landed
+  // on the fingerprint screen underneath, where TAP TO OPEN commits.
+  lv_obj_add_flag(s_slipscr, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_t *b = wt_lbl(s_slipscr, tr(STR_W_SLIP_B), SX(48), SY(104),
                        wt_body_font(tr(STR_W_SLIP_B), SX(704), SY(70)), WT_INK);
   lv_obj_set_width(b, SX(704));
   lv_label_set_long_mode(b, LV_LABEL_LONG_WRAP);
   lv_obj_update_layout(b);
   int y = SY(104) + lv_obj_get_height(b) + SY(18);
-  for (int k = 0; k < s_fp_nslip; k++) {
+  const int first = s_fp_page * 3;
+  for (int k = first; k < s_fp_nslip && k < first + 3; k++) {
     char m[WSEED_MAX_MNEMONIC], code[12] = "", row[64];
     uint8_t fp[4] = {0};
-    const char *w = NULL;
-    kiss_seed_word(s_fp_slips[k].word, &w);
-    if (fp_slip_words(k, m, sizeof m) && kiss_seed_words_fp(m, fp) == 0)
+    const char *w = kiss_lastword_word(s_fp_slips[k].word);
+    // A row is built only when its word and its code both were: the pick
+    // rebuilds the same words, and it must stage the ones the row showed.
+    const bool have = w && fp_slip_words(k, m, sizeof m)
+                      && kiss_seed_words_fp(m, fp) == 0;
+    if (have)
       snprintf(code, sizeof code, "%02X%02X%02X%02X", fp[0], fp[1], fp[2], fp[3]);
     kiss_wipe(m, sizeof m);
     kiss_wipe(fp, sizeof fp);
-    snprintf(row, sizeof row, tr(STR_W_SLIP_FMT), s_fp_slips[k].pos + 1,
-             w ? w : "", code);
+    if (!have) continue;
+    snprintf(row, sizeof row, tr(STR_W_SLIP_FMT), s_fp_slips[k].pos + 1, w, code);
     lv_obj_t *q = wt_word_action(s_slipscr, LV_SYMBOL_EDIT, row, true, WT_INK,
                                  false, fp_slip_pick_cb, (void *)(intptr_t)k);
     lv_obj_set_pos(q, SX(48), y);
     lv_obj_update_layout(q);
     y += lv_obj_get_height(q) + SY(6);
+    kiss_wipe(row, sizeof row);
   }
+  if (s_fp_nslip > 3)
+    wt_arrow_action(s_slipscr, tr(STR_H_MORE), false, false, SX(330),
+                    WT_ACTION_Y, SX(250), false, fp_slips_more_cb, NULL);
   wt_arrow_action(s_slipscr, tr(STR_C_BACK), true, false, WT_BACK_X,
                   WT_ACTION_Y, SX(140), true, fp_slips_back_cb, NULL);
 }

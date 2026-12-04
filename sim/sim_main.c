@@ -7762,7 +7762,22 @@ int main(void) {
   touch(46, 278); pump(3); release(); pump(3);      // 'a' again
   touch(725, 430); pump(3); release(); pump(25);    // OK -> fingerprint
   must_show("restore/fp slips: back at the fingerprint", tr(STR_L_FP_SLIP_ACT));
-  tap_str(STR_L_FP_SLIP_ACT, 3, 8);
+  {
+    // A tap between the repairs, right over TAP TO OPEN underneath, stops on
+    // the list: let through, it committed the typed words mid compare.
+    lv_obj_t *open = find_label_obj_exact(lv_screen_active(), tr(STR_L_TAP_TO_OPEN));
+    lv_area_t r = {0};
+    if (open) lv_obj_get_coords(open, &r);
+    tap_str(STR_L_FP_SLIP_ACT, 3, 8);
+    if (open) {
+      touch_at((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2); pump(3);
+      release(); pump(25);
+    }
+    if (!open || !s_sim_has_pending || !find_label_text(lv_screen_active(), tr(STR_W_SLIP_B))) {
+      printf("FAIL: restore/fp slips: a tap on the list reached TAP TO OPEN\n");
+      g_walk_fails++;
+    }
+  }
   save("/tmp/sim_restore_fp_slips.ppm");
   if (!find_label_text(lv_screen_active(), "word #2: filter  ") ||
       !find_label_text(lv_screen_active(), "word #6: fold  ")) {
