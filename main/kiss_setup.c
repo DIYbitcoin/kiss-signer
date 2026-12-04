@@ -3573,7 +3573,7 @@ static int slips_find(int page)
 static void find_found(const char *m)
 {
     if (!s_restore || s_verify || s_cards) return;
-    char w[24][sizeof s_w[0]];
+    char w[24][sizeof s_w[0]] = {{0}};   // copied whole: nothing stale rides along
     int n = 0;
     bool fits = true;
     for (const char *p = m; *p;) {
