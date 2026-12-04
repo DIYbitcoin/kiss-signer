@@ -115,7 +115,11 @@ static void post_touch(void) {
 
 // crypto seam: the sim has no libwally; fake a passphrase-dependent fingerprint
 // (empty passphrase yields the real dev-seed value so screens match the device)
+static int s_sim_held_words_shown(void);
+static void s_sim_held_words_code(unsigned char out[4]);
 int kiss_fingerprint(const char *passphrase, unsigned char out[4]) {
+  // The seed words alone, once they are a repair's: the code its row showed.
+  if (!passphrase && s_sim_held_words_shown()) { s_sim_held_words_code(out); return 0; }
   unsigned char h = 0;
   for (const char *p = passphrase ? passphrase : ""; *p; p++) h = (h * 31) ^ *p;
   out[0] = 0x73 ^ h; out[1] = 0xC5 ^ h; out[2] = 0xDA ^ h; out[3] = 0x0A ^ h;
@@ -247,18 +251,37 @@ int kiss_seed_slips_from(const char *m, int skip, kiss_slip_t out[], int max) {
 int kiss_seed_slips(const char *m, kiss_slip_t out[], int max) {
   return kiss_seed_slips_from(m, 0, out, max);
 }
-// The seed words alone give 73C5DA0A, as kiss_fingerprint(NULL) says in the
-// sim: the words this signer holds (what kiss_seed_load hands out) answer
-// that, and any other words, a repair's, a code of their own.
+// One code per set of words. The words the walk holds give 73C5DA0A, as
+// kiss_fingerprint(NULL) says in the sim; a repair's words get a code of their
+// own, and keep it once they are picked and held: every set a repair row has
+// shown is remembered, so the code on the row is the code the fingerprint
+// screen shows after the pick.
 static int s_sim_seed_words_are(const char *m);
-int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
-  if (m && s_sim_seed_words_are(m)) {
-    out[0] = 0x73; out[1] = 0xC5; out[2] = 0xDA; out[3] = 0x0A;
-    return 0;
-  }
+static uint32_t s_sim_shown[16];
+static int s_sim_nshown;
+static uint32_t sim_words_hash(const char *m) {
+  uint32_t h = 2166136261u;
+  for (const char *p = m ? m : ""; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+  return h;
+}
+static int sim_words_shown(const char *m) {
+  const uint32_t h = sim_words_hash(m);
+  for (int i = 0; i < s_sim_nshown; i++) if (s_sim_shown[i] == h) return 1;
+  return 0;
+}
+static void sim_words_code(const char *m, uint8_t out[4]) {
   unsigned char h = 0;
   for (const char *p = m ? m : ""; *p; p++) h = (unsigned char)((h * 31) ^ *p);
   out[0] = 0x1A ^ h; out[1] = 0x2B ^ h; out[2] = 0x3C ^ h; out[3] = 0x4D ^ h;
+}
+int kiss_seed_words_fp(const char *m, uint8_t out[4]) {
+  if (m && s_sim_seed_words_are(m) && !sim_words_shown(m)) {
+    out[0] = 0x73; out[1] = 0xC5; out[2] = 0xDA; out[3] = 0x0A;
+    return 0;
+  }
+  if (m && !sim_words_shown(m))
+    s_sim_shown[s_sim_nshown++ % 16] = sim_words_hash(m);
+  sim_words_code(m, out);
   return 0;
 }
 int kiss_seed_degenerate(const char *m) { (void)m; return 0; }
@@ -280,6 +303,15 @@ int kiss_seed_stage(const char *m) {
 uint32_t kiss_seed_stage_gen(void) { return s_sim_stage_gen; }
 void kiss_seed_mark_typed(void) { s_sim_staged_typed = s_sim_has_pending; }
 bool kiss_seed_staged_typed(void) { return s_sim_staged_typed && s_sim_has_pending; }
+static int s_sim_held_words_shown(void) {
+  const char *w = s_sim_temp ? s_sim_temp_words
+                : s_sim_has_pending ? s_sim_pending
+                : s_sim_has_seed ? s_sim_seed : NULL;
+  return w && sim_words_shown(w);
+}
+static void s_sim_held_words_code(unsigned char out[4]) {
+  sim_words_code(s_sim_has_pending ? s_sim_pending : s_sim_seed, out);
+}
 // One-shot: the next commit reports the staged copy may be the only one left.
 // Real NVS cannot be told to lose a wallet, and without this the walk cannot
 // reach the recovery screen at all -- which is how the generic setup STOP came
@@ -7797,6 +7829,7 @@ int main(void) {
   // The walk's later backup check types the words it restored, so the staged
   // words go back to those after this stop.
   char slip_keep[sizeof s_sim_pending];
+  char fp_row_code[40] = "";
   snprintf(slip_keep, sizeof slip_keep, "%s", s_sim_pending);
   // The idle wipe takes the passphrase and the fingerprint screen; the list
   // on top of it must go with them, or a repair would redraw the screen
@@ -7861,11 +7894,21 @@ int main(void) {
       if (lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE) && find_label_text(c, "word #6: fold  "))
         row = c;
     }
+    // The code the row offers is the code the redrawn screen shows under
+    // the seed words: the owner matches it against the paper.
+    lv_obj_t *lab = row ? find_label_prefix(row, "word #6: fold  ") : NULL;
+    if (lab) snprintf(fp_row_code, sizeof fp_row_code, "under them: %s",
+                      lv_label_get_text(lab) + strlen("word #6: fold  "));
     if (row) {
       lv_area_t r; lv_obj_get_coords(row, &r);
       touch_at((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2); pump(3);
       release(); pump(25);
     }
+  }
+  if (strlen(fp_row_code) != strlen("under them: ") + 8 ||
+      !find_label_text(lv_screen_active(), fp_row_code)) {
+    printf("FAIL: restore/fp slips: the row's code is not the one under the words\n");
+    g_walk_fails++;
   }
   {
     char want[128];
