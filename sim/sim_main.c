@@ -8021,9 +8021,13 @@ int main(void) {
     tap_str(STR_C_BACK, 3, 8);
     must_show("restore/fp find: BACK to the code", tr(STR_W_FIND_S));
     // A search outlives the login's two minute deadline: on the device it
-    // takes minutes with nobody touching, and the wipe would end it.
+    // takes minutes with nobody touching. The deadline still takes the
+    // passphrase on time; the answer is staged, and the login asks for the
+    // passphrase again before any code is shown.
     for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
-    fpfind_type("00000000");
+    char before[sizeof s_sim_pending];
+    snprintf(before, sizeof before, "%s", s_sim_pending);
+    fpfind_type("5EED0C0D");
     g_sim_find_stride = 8;
     tap_str(STR_W_FIND_GO, 3, 8);
     pump(8200);                                     // 131s; nobody touches
@@ -8035,12 +8039,39 @@ int main(void) {
         g_walk_fails++;
       }
     }
+    pump(6000);                                     // on to the answer
     g_sim_find_stride = 1024;
-    tap_str(STR_W_FIND_STOP, 3, 8);
-    must_show("restore/fp find: STOP after the wait", tr(STR_W_FIND_S));
-    tap_str(STR_C_BACK, 3, 8);
-    must_not_show("restore/fp find: closed", tr(STR_W_FIND_S));
+    must_show("restore/fp find: found after the deadline", tr(STR_W_FIND_OK_T));
+    tap_str(STR_W_FIND_USE, 3, 8);
+    must_not_show("restore/fp find: closed", tr(STR_W_FIND_OK_T));
+    must_not_show("restore/fp find: no code under a wiped passphrase",
+                  tr(STR_L_TAP_TO_OPEN));
+    must_show("restore/fp find: the passphrase is asked again",
+              tr(STR_L_TYPE_PROMPT));
+    {
+      // word #5 became the found word, the rest as they were
+      char want[sizeof s_sim_pending];
+      const char *p = before;
+      size_t o = 0;
+      for (int k = 0; *p && o < sizeof want - 1; k++) {
+        size_t l = strcspn(p, " ");
+        const char *w = k == 4 ? SIM_WORDS[9] : p;
+        size_t wl = k == 4 ? strlen(SIM_WORDS[9]) : l;
+        o += (size_t)snprintf(want + o, sizeof want - o, "%s%.*s", k ? " " : "",
+                              (int)wl, w);
+        p += l;
+        while (*p == ' ') p++;
+      }
+      if (strcmp(s_sim_pending, want) != 0) {
+        printf("FAIL: restore/fp find: the answer was not staged after the "
+               "deadline\n");
+        g_walk_fails++;
+      }
+    }
+    touch(46, 278); pump(3); release(); pump(3);    // 'a' again
+    touch(725, 430); pump(3); release(); pump(25);  // OK -> fingerprint
     must_show("restore/fp find: home on the fingerprint", tr(STR_L_TAP_TO_OPEN));
+    snprintf(s_sim_pending, sizeof s_sim_pending, "%s", before);
   }
   g_sim_nslips = 2;
   must_show("restore/fp slips: back on the fingerprint", tr(STR_L_TAP_TO_OPEN));
@@ -8228,7 +8259,17 @@ int main(void) {
     // STOP once a search runs, back to the code. The stopped search must end
     // there: one left running would answer the next SEARCH with its own code.
     fpfind_type("00000000");
+    g_sim_find_stride = 8;
     tap_str(STR_W_FIND_GO, 3, 24);
+    pump(8200);                       // 131s untouched: setup has no deadline
+    g_sim_find_stride = 1024;
+    {
+      extern bool kiss_fpfind_test_running(void);
+      if (!kiss_fpfind_test_running()) {
+        printf("FAIL: find: a search in setup ended on its own clock\n");
+        g_walk_fails++;
+      }
+    }
     tap_str(STR_W_FIND_STOP, 3, 8);
     must_show("find: STOP goes back to the code", tr(STR_W_FIND_S));
     {

@@ -49,6 +49,7 @@ static lv_obj_t *s_login;                  // full-screen passphrase entry
 static lv_obj_t *s_fpscr;                  // full-screen fingerprint reveal
 static lv_obj_t *s_slipscr;                // ...and its look alike repairs (restore)
 static void fp_slips_close(bool forget);
+static void fp_slips_forget(void);
 // The staging the fingerprint screen was drawn from (kiss_seed_stage_gen).
 // A repair page, a pick and TAP TO OPEN all act on the words the screen
 // showed, so each checks the staging has not moved since.
@@ -1504,7 +1505,13 @@ void kiss_ui_idle_wipe(void) {
   // The restore's OTHER CODE list sits on that screen: a repair tapped after
   // the wipe would redraw the fingerprint under the empty passphrase. Its
   // repairs go too, so a tap already on its way finds nothing to stage.
-  fp_slips_close(true);
+  //
+  // A FIND BY CODE search stays. It takes minutes with nobody touching, it
+  // works on the seed words alone, and its answer is staged with the owner
+  // asked for the passphrase again (fp_find_found). The passphrase still
+  // goes on time, here.
+  if (kiss_fpfind_active()) { fp_slips_close(false); fp_slips_forget(); }
+  else fp_slips_close(true);
   wipe_login_secrets();
   s_first_done = false;      // stage 2 described an entry that no longer exists
   s_show = false;
@@ -2321,6 +2328,12 @@ static bool fp_slip_words(int k, char *out, size_t cap) {
 // and its row labels zeroed, since they spell seed words. `forget` also
 // drops the repairs (a wipe, a new fingerprint screen); BACK keeps them for
 // the next OTHER CODE.
+static void fp_slips_forget(void) {
+  kiss_wipe(s_fp_slips, sizeof s_fp_slips);
+  s_fp_nslip = 0;
+  s_fp_page = 0;
+}
+
 static void fp_slips_close(bool forget) {
   if (s_slipscr) {
     lv_obj_add_flag(s_slipscr, LV_OBJ_FLAG_HIDDEN);
@@ -2330,9 +2343,7 @@ static void fp_slips_close(bool forget) {
   }
   if (forget) {
     kiss_fpfind_close();               // and a search over this screen
-    kiss_wipe(s_fp_slips, sizeof s_fp_slips);
-    s_fp_nslip = 0;
-    s_fp_page = 0;
+    fp_slips_forget();
   }
 }
 
@@ -2380,13 +2391,15 @@ static void fp_slips_more_cb(lv_event_t *e) {
 }
 
 // FIND BY CODE took seed words: staged in place of the typed ones, as a
-// repair is, if they are still the ones this screen was drawn from.
+// repair is, if they are still the ones this screen was drawn from. The idle
+// wipe may have taken the passphrase and this screen during the search: the
+// words are staged all the same, and the login under the search asks for the
+// passphrase before any code is shown.
 static void fp_find_found(const char *m) {
-  if (!s_fpscr) return;
   if (kiss_seed_stage_gen() != s_fp_gen) { fp_redraw_restaged(); return; }
   const bool ok = kiss_seed_degenerate_checked(m) == 0 && kiss_seed_stage(m) == 0;
   if (ok) kiss_seed_mark_typed();
-  if (!ok) return;                       // the screen under it stays true
+  if (!ok || !s_fpscr) return;           // the screen under it stays true
   fp_redraw_restaged();
 }
 

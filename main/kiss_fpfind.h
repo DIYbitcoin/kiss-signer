@@ -25,6 +25,3 @@ void kiss_fpfind_open(const char *mnemonic, void (*found)(const char *m),
 // neither callback run: the idle wipe, a lock, a torn down setup.
 void kiss_fpfind_close(void);
 bool kiss_fpfind_active(void);
-// A search is under way on the search screen. It takes minutes with nobody
-// touching the glass, so the idle deadlines count it as the owner's activity.
-bool kiss_fpfind_searching(void);

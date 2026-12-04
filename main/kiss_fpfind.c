@@ -162,7 +162,6 @@ void kiss_fpfind_close(void)
 }
 
 bool kiss_fpfind_active(void) { return s_active; }
-bool kiss_fpfind_searching(void) { return s_active && (running() || s_pending); }
 
 static void leave_back(void)
 {
