@@ -1394,6 +1394,9 @@ int kiss_seed_stage(const char *mnemonic)
         if (storage_mode_read_checked(&stored) != 0)
             return -1;
         if (stored == WSEED_MODE_AMNESIC) {
+            // Wiped first: shorter words written over longer ones would
+            // leave the old tail in RAM past the new end.
+            wally_bzero(s_active_ram, sizeof s_active_ram);
             snprintf(s_active_ram, sizeof s_active_ram, "%s", mnemonic);
             s_has_active_ram = true;
             return WSEED_OK;
@@ -1401,6 +1404,7 @@ int kiss_seed_stage(const char *mnemonic)
     }
     if (s_keep_staged && s_has_pending)
         return -1;                  // the words that may have landed stay
+    wally_bzero(s_pending, sizeof s_pending);   // no old tail past the new end
     snprintf(s_pending, sizeof s_pending, "%s", mnemonic);
     s_has_pending = true;
     s_sd_unverified = false;        // other words: the next commit writes them
