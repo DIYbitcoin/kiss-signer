@@ -1346,6 +1346,8 @@ static void fp_tap_cb(lv_event_t *e) {
   // Nor while the OTHER CODE list covers it: the owner is still comparing
   // codes, and TAP TO OPEN commits on a plain tap.
   if (e && s_slipscr) return;
+  // Nor while FIND BY CODE covers it.
+  if (e && kiss_fpfind_active()) return;
   // Nor for staged words other than the ones this screen showed: the owner
   // sees the fingerprint of what would be saved before saving it.
   if (e && s_setup_mode && kiss_seed_stage_gen() != s_fp_gen) {
