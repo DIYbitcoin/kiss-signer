@@ -395,13 +395,15 @@ int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *m, const uint8_t fp[4]) {
   s->total = (uint32_t)(n - 1) + 2u * (uint32_t)n * 2048u;
   return 0;
 }
+// Tries a step: the walk slows it to hold a search past the login deadline.
+static uint32_t g_sim_find_stride = 1024;
 int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget) {
   static const uint8_t hit[4] = { 0x5E, 0xED, 0x0C, 0x0D };
   if (!s || !s->n) return 1;
   const uint32_t last = (uint32_t)(s->n - 1) + (uint32_t)s->n * 2048u;
   const uint32_t at = last + (uint32_t)s->n * 2048u * 6u / 10u;
   for (int i = 0; i < budget && !s->done; i++) {
-    s->next += 1024;
+    s->next += g_sim_find_stride;
     s->derived++;
     if (!memcmp(s->fp, hit, 4) && s->next >= at) {
       s->found = s->done = true;
@@ -8015,6 +8017,24 @@ int main(void) {
     must_show("restore/fp find: already a match", tr(STR_W_FIND_SAME_B));
     tap_str(STR_C_BACK, 3, 8);
     must_show("restore/fp find: BACK to the code", tr(STR_W_FIND_S));
+    // A search outlives the login's two minute deadline: on the device it
+    // takes minutes with nobody touching, and the wipe would end it.
+    for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
+    fpfind_type("00000000");
+    g_sim_find_stride = 8;
+    tap_str(STR_W_FIND_GO, 3, 8);
+    pump(8200);                                     // 131s; nobody touches
+    {
+      extern bool kiss_fpfind_test_running(void);
+      if (!kiss_fpfind_test_running() ||
+          !find_label_text(lv_screen_active(), tr(STR_W_FIND_RUN_T))) {
+        printf("FAIL: restore/fp find: the idle deadline ended a search\n");
+        g_walk_fails++;
+      }
+    }
+    g_sim_find_stride = 1024;
+    tap_str(STR_W_FIND_STOP, 3, 8);
+    must_show("restore/fp find: STOP after the wait", tr(STR_W_FIND_S));
     tap_str(STR_C_BACK, 3, 8);
     must_not_show("restore/fp find: closed", tr(STR_W_FIND_S));
     must_show("restore/fp find: home on the fingerprint", tr(STR_L_TAP_TO_OPEN));

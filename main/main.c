@@ -34,6 +34,7 @@
 #include "kiss_fw.h"   // kiss_fw_mark_valid: release the previous slot
 #include "kiss_info.h"
 #include "kiss_setup.h"
+#include "kiss_fpfind.h"
 #include "kiss_seed.h"
 #include "kiss_crypto.h"
 #include "kiss_cardtask.h"   // a Satochip card session: its worker
@@ -2759,7 +2760,10 @@ static void game_tick(lv_timer_t *t) {
       if (!deadline || SCREENS[i].secret_idle_ms < deadline)
         deadline = SCREENS[i].secret_idle_ms;
     }
-    if (rows != s_secret_rows || pressed) {
+    // A FIND BY CODE search counts as a touch: the owner was told to wait
+    // minutes for it, and the login deadline would take it away at two. The
+    // clock starts again from the moment it ends.
+    if (rows != s_secret_rows || pressed || kiss_fpfind_searching()) {
       s_secret_rows = rows;
       s_secret_act_t = lv_tick_get();
     } else if (deadline && lv_tick_elaps(s_secret_act_t) > deadline) {
