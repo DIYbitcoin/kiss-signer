@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "kiss_lastword.h"
+#include "kiss_lookalike.h"
 #include "kiss_seed.h"
 
 static int lfails;
@@ -139,6 +140,60 @@ int test_lastword(void)
     abandon_str(prefix, sizeof prefix, 10);
     strncat(prefix, " zzzz", sizeof prefix - strlen(prefix) - 1);
     ok("off list word -> 0", kiss_lastword_candidates(prefix, cand) == 0);
+
+    // ---- look alike seed words (the backup quiz's wrong answers) ----
+    // A pen slip that lands on another list word passes the checksum 1 time
+    // in 16 on 12 words, so the quiz asks those words. Each edit kind once.
+    ok("twin: substitution angle/ankle", kiss_lookalike("angle", "ankle"));
+    ok("twin: swap act/cat", kiss_lookalike("act", "cat"));
+    ok("twin: insertion act/pact", kiss_lookalike("act", "pact"));
+    ok("twin: deletion trip/tip", kiss_lookalike("trip", "tip"));
+    ok("twin: both directions", kiss_lookalike("tip", "trip")
+                                && kiss_lookalike("cat", "act"));
+    ok("not a twin: itself", !kiss_lookalike("angle", "angle"));
+    ok("not a twin: two letters", !kiss_lookalike("angle", "anklt"));
+    ok("not a twin: two apart in length", !kiss_lookalike("act", "actor"));
+    ok("not a twin: far swap", !kiss_lookalike("abc", "cba"));
+    ok("not a twin: NULL", !kiss_lookalike(NULL, "act")
+                           && !kiss_lookalike("act", NULL));
+    {
+        // The whole list, both ways: "live" has exactly give, life, like,
+        // love and olive, "woman" has none, and 753 of the 2048 words have
+        // at least one. The count is the one this feature was sized on.
+        int with_twin = 0, live_n = 0, woman_n = 0;
+        bool live_set = true;
+        for (int i = 0; i < 2048; i++) {
+            const char *a = kiss_lastword_word((uint16_t)i);
+            bool any = false;
+            for (int j = 0; j < 2048 && a; j++) {
+                const char *b = kiss_lastword_word((uint16_t)j);
+                if (b && kiss_lookalike(a, b)) { any = true; break; }
+            }
+            if (any) with_twin++;
+            if (a && kiss_lookalike("live", a)) {
+                live_n++;
+                live_set &= !strcmp(a, "give") || !strcmp(a, "life") ||
+                            !strcmp(a, "like") || !strcmp(a, "love") ||
+                            !strcmp(a, "olive");
+            }
+            if (a && kiss_lookalike("woman", a)) woman_n++;
+        }
+        ok("twins of live: give life like love olive", live_n == 5 && live_set);
+        ok("twins of woman: none", woman_n == 0);
+        ok("753 list words have a twin", with_twin == 753);
+    }
+    {
+        const char *tw[8] = {0};
+        ok("twins(): live has 5, all of them counted past max",
+           kiss_lookalike_twins("live", tw, 3) == 5);
+        ok("twins(): the first 3 in list order", tw[0] && tw[2] &&
+           !strcmp(tw[0], "give") && !strcmp(tw[1], "life") &&
+           !strcmp(tw[2], "like") && tw[3] == NULL);
+        ok("twins(): wine has the most, 8", kiss_lookalike_twins("wine", tw, 8) == 8);
+        ok("twins(): angle has ankle only",
+           kiss_lookalike_twins("angle", tw, 8) == 1 && !strcmp(tw[0], "ankle"));
+        ok("twins(): woman has none", kiss_lookalike_twins("woman", NULL, 0) == 0);
+    }
 
     return lfails;
 }

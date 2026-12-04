@@ -25,6 +25,7 @@
 #include "kiss_tapent.h"   // source 3: the timing of the user's own taps
 #include "kiss_dice.h"     // alternate path: verifiable off-device dice rolls
 #include "kiss_lastword.h"
+#include "kiss_lookalike.h"
 #include "kiss_rehearse.h" // cards path: the checksum valid last words
 #include "kiss_cards_q.h"  // and whether those words were drawn or chosen
 #include "platform_sd.h"     // the proof needs a card before it can start
@@ -710,11 +711,21 @@ static void quiz_screen(void)
             int t = s_quiz_band[i]; s_quiz_band[i] = s_quiz_band[j]; s_quiz_band[j] = t;
         }
     }
+    //
+    // Inside its band, a round asks a seed word with a look alike twin when
+    // the band has one (kiss_lookalike.h): those are the words where a pen
+    // slip leaves another list word on the paper, which the checksum misses
+    // 1 time in 16 on 12 words. Most bands have one; a band with none asks
+    // any word.
     {
         const int b  = s_quiz_band[s_quiz_round];
         const int lo = b * s_count / QUIZ_ROUNDS;
         const int hi = (b + 1) * s_count / QUIZ_ROUNDS;
-        s_quiz_pos = lo + (int)(ui_rand() % (uint32_t)(hi - lo));
+        int risky[24], nr = 0;
+        for (int p = lo; p < hi; p++)
+            if (kiss_lookalike_twins(s_w[p], NULL, 0) > 0) risky[nr++] = p;
+        s_quiz_pos = nr ? risky[ui_rand() % (uint32_t)nr]
+                        : lo + (int)(ui_rand() % (uint32_t)(hi - lo));
     }
     s_quiz_correct = (int)(ui_rand() % 4);
 #endif
@@ -725,15 +736,38 @@ static void quiz_screen(void)
     snprintf(buf, sizeof buf, tr(STR_W_WHICH_FMT), s_quiz_pos + 1);
     mk_lbl(buf, SX(48), SY(146), wt_font28(), INK_COL);
 
+    // The wrong answers are the asked word's twins first, in a random order,
+    // so a paper that says "ankle" where the seed word is "angle" picks the
+    // twin it wrote and goes back to the words. Random list words fill the
+    // rest, never the right word and never one already on the screen.
+    const char *tw[8];
+    int nt = kiss_lookalike_twins(s_w[s_quiz_pos], tw, 8);
+    if (nt > 8) nt = 8;
+    for (int i = nt - 1; i > 0; i--) {                  // Fisher-Yates
+        int j = (int)(ui_rand() % (uint32_t)(i + 1));
+        const char *t = tw[i]; tw[i] = tw[j]; tw[j] = t;
+    }
+    const char *shown[4] = {0};
+    int ti = 0;
     for (int i = 0; i < 4; i++) {
         const char *w = s_w[s_quiz_pos];
-        if (i != s_quiz_correct) {          // decoy from the wordlist
-            const char *d = NULL;
-            do {
-                kiss_seed_word((int)(ui_rand() % 2048u), &d);
-            } while (d && strcmp(d, s_w[s_quiz_pos]) == 0);
-            w = d ? d : "static";
+        if (i != s_quiz_correct) {
+            if (ti < nt) {
+                w = tw[ti++];
+            } else {                        // decoy from the wordlist
+                const char *d;
+                bool clash;
+                int tries = 0;
+                do {
+                    d = kiss_lastword_word((uint16_t)(ui_rand() % 2048u));
+                    clash = !d || strcmp(d, s_w[s_quiz_pos]) == 0;
+                    for (int k = 0; k < i && !clash; k++)
+                        clash = shown[k] && strcmp(d, shown[k]) == 0;
+                } while (clash && ++tries < 64);
+                w = d ? d : "static";
+            }
         }
+        shown[i] = w;
         lv_obj_t *q = wt_word_action(s_scr, NULL, w, true, WT_INK, false,
                                      quiz_pick_cb, (void *)(intptr_t)i);
         lv_obj_set_pos(q, SX(48) + (i % 2) * SX(380), SY(214) + (i / 2) * SY(80));
