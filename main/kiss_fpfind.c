@@ -241,26 +241,38 @@ static lv_obj_t *card_line(lv_obj_t *card, const char *txt, int y,
     return l;
 }
 
+// One fix as the line that says it: "word #7 is worth", or the swap.
+static void fix_line(const kiss_fix_t *f, char *out, size_t n)
+{
+    if (f->kind == KISS_FIX_SWAP) {
+        snprintf(out, n, tr(STR_W_FIND_SWAP_FMT), f->pos + 1, f->pos + 2);
+    } else {
+        const char *now = kiss_lastword_word(f->word);
+        snprintf(out, n, tr(STR_W_FIND_WORD_FMT), f->pos + 1, now ? now : "?");
+    }
+}
+
 static void found_draw(void)
 {
     lv_obj_t *scr = screen_new(tr(STR_W_FIND_OK_T), NULL);
     lv_obj_t *card = wt_card(scr, SX(48), SY(104), SX(704), SY(196));
     char a[96], b[96], c[64];
     const kiss_fix_t f = s_fs.fix;
-    if (f.kind == KISS_FIX_SWAP) {
-        snprintf(a, sizeof a, tr(STR_W_FIND_SWAP_FMT), f.pos + 1, f.pos + 2);
-        b[0] = 0;
-    } else {
-        const char *now = kiss_lastword_word(f.word);
+    const bool two = s_fs.nfix == 2;
+    fix_line(&f, a, sizeof a);
+    if (two) fix_line(&s_fs.fix2, b, sizeof b);
+    else if (f.kind == KISS_FIX_SWAP) b[0] = 0;
+    else {
         const char *was = kiss_lastword_word(s_fs.idx[f.pos]);
-        snprintf(a, sizeof a, tr(STR_W_FIND_WORD_FMT), f.pos + 1, now ? now : "?");
         snprintf(b, sizeof b, tr(STR_W_FIND_WAS_FMT), was ? was : "?");
     }
     char code[10];
     snprintf(code, sizeof code, "%.4s %.4s", s_code, s_code + 4);
     snprintf(c, sizeof c, tr(STR_W_FIND_CODE_FMT), code);
-    card_line(card, a, SY(18), wt_font34(), wt_accent());
-    if (b[0]) card_line(card, b, SY(76), wt_font23(), WT_MUT);
+    // Two fixes share the card one rung down, each on its own line.
+    card_line(card, a, SY(18), two ? wt_font28() : wt_font34(), wt_accent());
+    if (b[0]) card_line(card, b, two ? SY(68) : SY(76), two ? wt_font28() : wt_font23(),
+                        two ? wt_accent() : WT_MUT);
     card_line(card, c, SY(130), wt_font23(), WT_INK);
     kiss_wipe(a, sizeof a);
     kiss_wipe(b, sizeof b);
@@ -309,8 +321,9 @@ static void use_cb(lv_event_t *e)
 
 // Tries that reach a key derivation are about one in 16 of the changes on 12
 // seed words (one in 256 on 24): the checksum bits. The swaps and the look
-// alike pass, which come first, are a few dozen derivations, so the time left
-// is the changes left in the last pass at the rate measured so far.
+// alike pass, which come first, are a few dozen derivations; after them every
+// place in the order is one real try, the small mistakes and then every other
+// word, so the time left is the tries left at the rate measured so far.
 static void progress_show(void)
 {
     if (!s_pct) return;
@@ -323,9 +336,9 @@ static void progress_show(void)
     const uint32_t n = s_prog_n ? s_prog_n : 12;
     const uint32_t next = __atomic_load_n(&s_prog_next, __ATOMIC_ACQUIRE);
     const uint32_t derived = __atomic_load_n(&s_prog_derived, __ATOMIC_ACQUIRE);
-    const uint32_t last = (n - 1) + n * 2048u;        // where the last pass starts
+    const uint32_t last = (n - 1) + n * 2048u;        // where the small mistakes start
     const uint32_t per = n == 24 ? 256u : 16u;
-    const uint32_t all = n * 2048u / per;
+    const uint32_t all = (s_prog_total > last ? s_prog_total - last : 0) / per;
     const uint32_t from = next > last ? next : last;
     const uint32_t left = (s_prog_total > from ? s_prog_total - from : 0) / per;
     int pct = all ? (int)(100u * (all - (left < all ? left : all)) / all) : 0;

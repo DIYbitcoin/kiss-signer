@@ -276,22 +276,30 @@ static inline int kiss_slip_skip(int total, int page)
     return page * (total / pages) + (page < rem ? page : rem);
 }
 
-// ---- one wrong seed word, found by the code under the seed words ----
-// Every set of seed words one mistake away from the typed ones: one seed word
-// changed to any other list word, or two neighbouring seed words swapped.
+// ---- the seed words' mistakes, found by the fingerprint under them ----
+// Every set of seed words a mistake or two away from the typed ones, as
+// btcrecover's seed search plans it: one seed word changed to any other list
+// word, or up to two small mistakes, each a seed word written as one spelled
+// like it (kiss_spelled_alike, kiss_lookalike) or two neighbours swapped.
 // The checksum drops most of them for the price of a hash; each one left is
-// judged by the code it gives (kiss_seed_words_fp, one full key derivation),
-// and the search stops at the first that gives the code on the paper.
+// judged by the fingerprint it gives (kiss_seed_words_fp, one full key
+// derivation), and the search stops at the first that gives the one on the
+// paper.
 //
-// Order: the swaps, then every look alike twin (kiss_lookalike.h), then every
-// other word, position by position. On 12 seed words about 1,540 tries reach
-// the key derivation, on 24 about 190 (the checksum is 4 bits against 8).
+// Order, cheapest first: one swap, one look alike twin, the small mistakes
+// (each spelled alike word alone, then every two at different seed words),
+// then every other word, position by position. On 12 seed words about 380
+// tries reach the key derivation in the small mistakes and 1,540 in the last
+// pass; on 24 about 100 and 190 (the checksum is 4 bits against 8).
 //
 // Stepped, so a screen can show progress and a worker can run it. The state
 // holds the seed words: kiss_fpsearch_wipe when done with it, whatever the end.
 #define KISS_FIX_CHANGE 0   // word `pos` is list word `word`
 #define KISS_FIX_SWAP   1   // words `pos` and `pos + 1` trade places
 typedef struct { uint8_t kind, pos; uint16_t word; } kiss_fix_t;
+// Spelled alike words for one seed word: "wine" style words have up to 36.
+#define KISS_CLOSE_MAX 40
+#define KISS_SMALL_MAX (23 + 24 * KISS_CLOSE_MAX)
 typedef struct {
     uint16_t idx[24];
     uint8_t n;
@@ -300,7 +308,15 @@ typedef struct {
     uint32_t derived;       // tries that reached the key derivation
     bool done, found;
     bool failed;            // a key derivation failed: ended, nothing judged
-    kiss_fix_t fix;         // valid when found
+    uint8_t nfix;           // fixes in the answer, 1 or 2, when found
+    kiss_fix_t fix, fix2;   // valid when found; fix2 only when nfix is 2
+    // The small mistakes: the n - 1 swaps, then each seed word's spelled
+    // alike words (twins included), seed word by seed word.
+    uint16_t nsmall;
+    uint8_t small_pos[KISS_SMALL_MAX];
+    uint16_t small_word[KISS_SMALL_MAX];
+    uint32_t small_at, small_n;  // the small mistakes pass in the order
+    uint16_t ca, cb;        // its place: mistake ca, with cb (ca alone when equal)
 } kiss_fpsearch_t;
 // 0, or -1 when `mnemonic` is not 12 or 24 list words. The words need not
 // pass the checksum.

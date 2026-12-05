@@ -12,6 +12,7 @@
 #include "kiss_gword.h"
 #include "kiss_cards_q.h"
 #include "kiss_seed.h"
+#include "kiss_lookalike.h"
 
 #define DEV_WORDS "abandon abandon abandon abandon abandon abandon " \
                   "abandon abandon abandon abandon abandon about"
@@ -197,6 +198,31 @@ int test_seed_layer(void) {
                  kiss_slip_on_page(7, 0) == 3 && kiss_slip_on_page(7, 1) == 2
                  && kiss_slip_on_page(7, 2) == 2 && kiss_slip_skip(7, 2) == 5);
         }
+        // btcrecover's spelled alike test, held to Python's difflib over the
+        // whole list: get_close_matches(w, list, cutoff=0.65) gives 17,655
+        // pairs in all and at most 36 for one word, every twin among them.
+        {
+            int all = 0, most = 0, twin_out = 0;
+            for (int i = 0; i < 2048; i++) {
+                const char *w = kiss_lastword_word((uint16_t)i);
+                int c = 0;
+                for (int k = 0; k < 2048; k++) {
+                    const char *x = kiss_lastword_word((uint16_t)k);
+                    const bool close = kiss_spelled_alike(w, x);
+                    c += close;
+                    if (kiss_lookalike(w, x) && !close) twin_out++;
+                }
+                all += c;
+                if (c > most) most = c;
+            }
+            schk("spelled alike: as many pairs as difflib", all == 17655);
+            schk("spelled alike: the most for one word fits the search",
+                 most == 36 && most <= KISS_CLOSE_MAX);
+            schk("spelled alike: every twin is spelled alike", twin_out == 0);
+            schk("spelled alike: usage for sausage, not itself",
+                 kiss_spelled_alike("usage", "sausage") && !kiss_spelled_alike("usage", "usage")
+                 && !kiss_spelled_alike("usage", "zoo"));
+        }
         // One wrong seed word, found by the code under the seed words.
         {
             static const char *orig = "legal winner thank year wave sausage "
@@ -231,8 +257,39 @@ int test_seed_layer(void) {
             schk("find: a code no fix gives is not found, after every try",
                  ok && fs.done && !fs.found && fs.next == fs.total
                  && kiss_fpsearch_words(&fs, got, sizeof got) != 0);
-            schk("find: about one change in 16 reaches a derivation on 12 words",
-                 fs.derived > 1300 && fs.derived < 1800);
+            schk("find: about one try in 16 reaches a derivation on 12 words",
+                 fs.derived > 1600 && fs.derived < 2400);
+            kiss_fpsearch_wipe(&fs);
+            // Two small mistakes, as btcrecover's first pass finds them.
+            ok = kiss_fpsearch_init(&fs, "legal winner thank year wave usage "
+                                    "worth useful legal winter thank yellow", fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: two misspelled seed words are found together",
+                 ok && fs.found && fs.nfix == 2
+                 && fs.fix.kind == KISS_FIX_CHANGE && fs.fix.pos == 5
+                 && fs.fix2.kind == KISS_FIX_CHANGE && fs.fix2.pos == 9
+                 && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, orig));
+            schk("find: two mistakes come before the any word pass",
+                 fs.next <= fs.small_at + fs.small_n);
+            kiss_fpsearch_wipe(&fs);
+            ok = kiss_fpsearch_init(&fs, "legal winner thank year sausage wave "
+                                    "worth useful legal winner tank yellow", fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: a swap and a misspelled seed word are found together",
+                 ok && fs.found && fs.nfix == 2
+                 && fs.fix.kind == KISS_FIX_SWAP && fs.fix.pos == 4
+                 && fs.fix2.kind == KISS_FIX_CHANGE && fs.fix2.pos == 10
+                 && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, orig));
+            kiss_fpsearch_wipe(&fs);
+            // One spelled alike word that is no one letter twin: found alone in
+            // the small mistakes, before the any word pass.
+            ok = kiss_fpsearch_init(&fs, "legal winner thank year wave usage "
+                                    "worth useful legal winner thank yellow", fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: one spelled alike word is found in the small mistakes",
+                 ok && fs.found && fs.nfix == 1 && fs.fix.pos == 5
+                 && fs.next > fs.small_at && fs.next <= fs.small_at + fs.small_n
+                 && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, orig));
             kiss_fpsearch_wipe(&fs);
             static const char *o24 = "legal winner thank year wave sausage worth "
                 "useful legal winner thank year wave sausage worth useful legal "

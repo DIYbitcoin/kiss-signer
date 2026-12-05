@@ -370,9 +370,12 @@ static const char *SIM_WORDS[] = {
   "ecology", "stable", "narrow", "fence", "abandon", "ability", "able",
   "about", "zone", "zoo"};
 // SEARCH BY FINGERPRINT's search, in shape: the real one is held to BIP39 by kisstest.
-// The order's length is the real one's, walked a block a step so the walk sees
-// the progress move. Code 5EED0C0D is found at word #5, "fold" in place of
-// "system", 60% of the way through the last pass; any other code runs out.
+// The order's length is the real one's in form (the small mistakes pass has a
+// stand in length), walked a block a step so the walk sees the progress move.
+// Code 5EED0C0D is found at word #5, "fold" in place of "system", 60% of the
+// way through the last pass; 5EED0C0E halfway through the small mistakes, as
+// two fixes: word #3 changed and words #7 and #8 swapped. Any other code runs
+// out.
 int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *m, const uint8_t fp[4]) {
   if (!s || !m || !fp) return -1;
   memset(s, 0, sizeof *s);
@@ -392,7 +395,9 @@ int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *m, const uint8_t fp[4]) {
   if (n != 12 && n != 24) { memset(s, 0, sizeof *s); return -1; }
   s->n = (uint8_t)n;
   memcpy(s->fp, fp, 4);
-  s->total = (uint32_t)(n - 1) + 2u * (uint32_t)n * 2048u;
+  s->small_at = (uint32_t)(n - 1) + (uint32_t)n * 2048u;
+  s->small_n = 6000;
+  s->total = s->small_at + s->small_n + (uint32_t)n * 2048u;
   return 0;
 }
 // Tries a step: the walk slows it to hold a search past the login deadline.
@@ -401,16 +406,24 @@ static uint32_t g_sim_find_stride = 1024;
 static bool g_sim_find_fail;
 int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget) {
   static const uint8_t hit[4] = { 0x5E, 0xED, 0x0C, 0x0D };
+  static const uint8_t hit2[4] = { 0x5E, 0xED, 0x0C, 0x0E };
   if (!s || !s->n) return 1;
   if (g_sim_find_fail) { s->failed = s->done = true; return 1; }
-  const uint32_t last = (uint32_t)(s->n - 1) + (uint32_t)s->n * 2048u;
+  const uint32_t last = s->small_at + s->small_n;
   const uint32_t at = last + (uint32_t)s->n * 2048u * 6u / 10u;
+  const uint32_t at2 = s->small_at + s->small_n / 2u;
   for (int i = 0; i < budget && !s->done; i++) {
     s->next += g_sim_find_stride;
     s->derived++;
     if (!memcmp(s->fp, hit, 4) && s->next >= at) {
       s->found = s->done = true;
+      s->nfix = 1;
       s->fix.kind = KISS_FIX_CHANGE; s->fix.pos = 4; s->fix.word = 9;
+    } else if (!memcmp(s->fp, hit2, 4) && s->next >= at2) {
+      s->found = s->done = true;
+      s->nfix = 2;
+      s->fix.kind = KISS_FIX_CHANGE; s->fix.pos = 2; s->fix.word = 10;
+      s->fix2.kind = KISS_FIX_SWAP; s->fix2.pos = 6;
     } else if (s->next >= s->total) {
       s->next = s->total;
       s->done = true;
@@ -430,14 +443,16 @@ int kiss_fpsearch_typed(const char *m, const uint8_t fp[4]) {
 }
 int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n) {
   if (!s || !out || !s->found) return -1;
-  size_t o = 0;
-  for (int i = 0; i < s->n && o < n; i++) {
-    const uint16_t k = s->fix.kind == KISS_FIX_CHANGE && i == s->fix.pos ? s->fix.word
-                     : s->fix.kind == KISS_FIX_SWAP && i == s->fix.pos ? s->idx[i + 1]
-                     : s->fix.kind == KISS_FIX_SWAP && i == s->fix.pos + 1 ? s->idx[i - 1]
-                     : s->idx[i];
-    o += (size_t)snprintf(out + o, n - o, "%s%s", i ? " " : "", SIM_WORDS[k % 24]);
+  uint16_t c[24];
+  memcpy(c, s->idx, sizeof c);
+  for (int f = 0; f < (s->nfix == 2 ? 2 : 1); f++) {
+    const kiss_fix_t *x = f ? &s->fix2 : &s->fix;
+    if (x->kind == KISS_FIX_SWAP) { c[x->pos] = s->idx[x->pos + 1]; c[x->pos + 1] = s->idx[x->pos]; }
+    else c[x->pos] = x->word;
   }
+  size_t o = 0;
+  for (int i = 0; i < s->n && o < n; i++)
+    o += (size_t)snprintf(out + o, n - o, "%s%s", i ? " " : "", SIM_WORDS[c[i] % 24]);
   return o < n ? 0 : -1;
 }
 void kiss_fpsearch_wipe(kiss_fpsearch_t *s) { if (s) memset(s, 0, sizeof *s); }
@@ -8070,8 +8085,8 @@ int main(void) {
         g_walk_fails++;
       }
     }
-    pump(6000);                                     // on to the answer
-    g_sim_find_stride = 1024;
+    g_sim_find_stride = 1024;                       // on to the answer
+    pump(600);
     must_show("restore/fp find: found after the deadline", tr(STR_W_FIND_OK_T));
     tap_str(STR_W_FIND_USE, 3, 8);
     must_not_show("restore/fp find: closed", tr(STR_W_FIND_OK_T));
@@ -8321,6 +8336,17 @@ int main(void) {
         g_walk_fails++;
       }
     }
+    for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
+    // Two small mistakes: both fixes said, one rung down, and BACK.
+    fpfind_type("5EED0C0E");
+    tap_str(STR_W_FIND_GO, 3, 8);
+    pump(600);
+    save("/tmp/sim_find_found_two.ppm");
+    must_show_exact("find: the first of two fixes", "word #3 is club");
+    must_show_exact("find: the second of two fixes", "word #7 and word #8 are swapped");
+    must_not_show("find: two fixes say no one word typed", "you typed");
+    tap_str(STR_C_BACK, 3, 8);
+    must_show("find: BACK from two fixes goes to the code", tr(STR_W_FIND_S));
     for (int i = 0; i < 8; i++) tap_str(STR_W_DICE_UNDO, 3, 3);
     fpfind_type("5EED0C0D");
     // The code on the paper: the wrong word found, and taken.

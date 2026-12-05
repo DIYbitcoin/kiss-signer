@@ -2406,7 +2406,7 @@ out:
     return found;
 }
 
-// ---- one wrong seed word, found by its code (see kiss_seed.h) ----
+// ---- the seed words' mistakes, found by the fingerprint (see kiss_seed.h) ----
 static int word_index(const char *w)
 {
     for (int k = 0; k < BIP39_WORDLIST_LEN; k++) {
@@ -2450,10 +2450,10 @@ static int idx_words(const uint16_t *idx, int n, char *out, size_t len)
     return 0;
 }
 
-int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t fp[4])
+// The typed seed words as list indices, `idx` wiped on any refusal. The
+// count, or -1 when they are not 12 or 24 list words.
+static int fp_parse(const char *mnemonic, uint16_t idx[24])
 {
-    if (!s || !mnemonic || !fp) return -1;
-    memset(s, 0, sizeof *s);
     char w[12];
     int n = 0;
     for (const char *p = mnemonic; *p;) {
@@ -2467,32 +2467,124 @@ int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t f
             w[l] = 0;
             k = word_index(w);
         }
-        if (k < 0) { wally_bzero(w, sizeof w); kiss_fpsearch_wipe(s); return -1; }
-        s->idx[n++] = (uint16_t)k;
+        if (k < 0) { n = -1; break; }
+        idx[n++] = (uint16_t)k;
         p += l;
     }
     wally_bzero(w, sizeof w);
-    if (n != 12 && n != 24) { kiss_fpsearch_wipe(s); return -1; }
+    if (n != 12 && n != 24) { wally_bzero(idx, 24 * sizeof *idx); return -1; }
+    return n;
+}
+
+#define NO_WORD 0xFFFFu   // small_word of a swap
+
+// Small mistake m as a fix, and the seed words it touches as bits.
+static uint32_t small_fix(const kiss_fpsearch_t *s, uint16_t m, kiss_fix_t *f)
+{
+    f->pos = s->small_pos[m];
+    if (s->small_word[m] == NO_WORD) {
+        f->kind = KISS_FIX_SWAP;
+        f->word = 0;
+        return 3u << f->pos;
+    }
+    f->kind = KISS_FIX_CHANGE;
+    f->word = s->small_word[m];
+    return 1u << f->pos;
+}
+
+// Whether (a, b) is a try of the small mistakes pass. Alone (a == b), only a
+// spelled alike word that is no twin: the swaps and twins had their own pass.
+// Together, two mistakes on different seed words, a swap that changes nothing
+// never one of them.
+static bool small_valid(const kiss_fpsearch_t *s, uint16_t a, uint16_t b)
+{
+    kiss_fix_t fa, fb;
+    const uint32_t ma = small_fix(s, a, &fa);
+    if (fa.kind == KISS_FIX_SWAP && s->idx[fa.pos] == s->idx[fa.pos + 1]) return false;
+    if (a == b)
+        return fa.kind == KISS_FIX_CHANGE
+            && !kiss_lookalike(bip39_get_word_by_index(NULL, s->idx[fa.pos]),
+                               bip39_get_word_by_index(NULL, fa.word));
+    const uint32_t mb = small_fix(s, b, &fb);
+    if (fb.kind == KISS_FIX_SWAP && s->idx[fb.pos] == s->idx[fb.pos + 1]) return false;
+    return !(ma & mb);
+}
+
+// The small mistakes pass's next try at or after (ca, cb), the place moved
+// past it. False when the pass has none left.
+static bool small_next(kiss_fpsearch_t *s, uint16_t *a, uint16_t *b)
+{
+    while (s->ca < s->nsmall) {
+        if (s->cb >= s->nsmall) { s->ca++; s->cb = s->ca; continue; }
+        const uint16_t x = s->ca, y = s->cb++;
+        if (small_valid(s, x, y)) { *a = x; *b = y; return true; }
+    }
+    return false;
+}
+
+int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t fp[4])
+{
+    if (!s || !mnemonic || !fp) return -1;
+    memset(s, 0, sizeof *s);
+    const int n = fp_parse(mnemonic, s->idx);
+    if (n < 0) { kiss_fpsearch_wipe(s); return -1; }
     s->n = (uint8_t)n;
     memcpy(s->fp, fp, 4);
-    s->total = (uint32_t)(n - 1) + 2u * (uint32_t)n * BIP39_WORDLIST_LEN;
+    uint16_t m = 0;
+    for (int p = 0; p + 1 < n; p++) {
+        s->small_pos[m] = (uint8_t)p;
+        s->small_word[m++] = NO_WORD;
+    }
+    for (int p = 0; p < n; p++) {
+        const char *t = bip39_get_word_by_index(NULL, s->idx[p]);
+        int c = 0;
+        for (int k = 0; k < BIP39_WORDLIST_LEN && c < KISS_CLOSE_MAX; k++) {
+            const char *x = bip39_get_word_by_index(NULL, (size_t)k);
+            if (k == s->idx[p] || !x || !(kiss_lookalike(t, x) || kiss_spelled_alike(t, x)))
+                continue;
+            s->small_pos[m] = (uint8_t)p;
+            s->small_word[m++] = (uint16_t)k;
+            c++;
+        }
+    }
+    s->nsmall = m;
+    for (uint16_t a = 0; a < m; a++)
+        for (uint16_t b = a; b < m; b++)
+            if (small_valid(s, a, b)) s->small_n++;
+    s->small_at = (uint32_t)(n - 1) + (uint32_t)n * BIP39_WORDLIST_LEN;
+    s->total = s->small_at + s->small_n + (uint32_t)n * BIP39_WORDLIST_LEN;
     return 0;
 }
 
+static void fix_apply(uint16_t c[24], const uint16_t idx[24], const kiss_fix_t *f)
+{
+    if (f->kind == KISS_FIX_SWAP) { c[f->pos] = idx[f->pos + 1]; c[f->pos + 1] = idx[f->pos]; }
+    else c[f->pos] = f->word;
+}
+
 // Try `t` of the search's order: 0 when it is not a candidate, 1 when it
-// failed the checksum or the code, 2 when it gives the code.
+// failed the checksum or the fingerprint, 2 when it gives the fingerprint,
+// -1 when it could not be judged.
 static int fpsearch_try(kiss_fpsearch_t *s, uint32_t t, int *derived)
 {
     const int n = s->n;
-    kiss_fix_t f = {0};
+    kiss_fix_t f = {0}, g = {0};
+    int nf = 1;
+    const uint32_t any_at = s->small_at + s->small_n;
     if (t < (uint32_t)(n - 1)) {
         f.kind = KISS_FIX_SWAP;
         f.pos = (uint8_t)t;
         if (s->idx[t] == s->idx[t + 1]) return 0;
+    } else if (t >= s->small_at && t < any_at) {
+        uint16_t a, b;
+        // Each place in this pass is one try: the count at the start is the
+        // same walk, so running out early means the state was broken.
+        if (!small_next(s, &a, &b)) return -1;
+        small_fix(s, a, &f);
+        if (b != a) { small_fix(s, b, &g); nf = 2; }
     } else {
-        t -= (uint32_t)(n - 1);
-        const bool twins = t < (uint32_t)n * BIP39_WORDLIST_LEN;
-        if (!twins) t -= (uint32_t)n * BIP39_WORDLIST_LEN;
+        const bool twins = t < s->small_at;
+        t -= twins ? (uint32_t)(n - 1) : any_at;
         f.kind = KISS_FIX_CHANGE;
         f.pos = (uint8_t)(t / BIP39_WORDLIST_LEN);
         f.word = (uint16_t)(t % BIP39_WORDLIST_LEN);
@@ -2503,8 +2595,8 @@ static int fpsearch_try(kiss_fpsearch_t *s, uint32_t t, int *derived)
     }
     uint16_t c[24];
     memcpy(c, s->idx, sizeof c);
-    if (f.kind == KISS_FIX_SWAP) { c[f.pos] = s->idx[f.pos + 1]; c[f.pos + 1] = s->idx[f.pos]; }
-    else c[f.pos] = f.word;
+    fix_apply(c, s->idx, &f);
+    if (nf == 2) fix_apply(c, s->idx, &g);
     int r = 1;
     const int cs = idx_checksum(c, n);
     if (cs < 0) r = -1;
@@ -2513,11 +2605,13 @@ static int fpsearch_try(kiss_fpsearch_t *s, uint32_t t, int *derived)
         uint8_t got[4];
         (*derived)++;
         // A derivation that fails judged nothing: the search cannot go on to
-        // say that no correction gives the code.
+        // say that no correction gives the fingerprint.
         if (idx_words(c, n, m, sizeof m) != 0 || kiss_seed_words_fp(m, got) != 0)
             r = -1;
         else if (!memcmp(got, s->fp, 4)) {
             s->fix = f;
+            s->fix2 = g;
+            s->nfix = (uint8_t)nf;
             r = 2;
         }
         wally_bzero(m, sizeof m);
@@ -2544,18 +2638,20 @@ int kiss_fpsearch_step(kiss_fpsearch_t *s, int budget)
 
 int kiss_fpsearch_typed(const char *mnemonic, const uint8_t fp[4])
 {
-    kiss_fpsearch_t t;
-    if (!fp || kiss_fpsearch_init(&t, mnemonic, fp) != 0) return -1;
-    int r = idx_checksum(t.idx, t.n);
+    uint16_t idx[24];
+    if (!mnemonic || !fp) return -1;
+    const int n = fp_parse(mnemonic, idx);
+    if (n < 0) return -1;
+    int r = idx_checksum(idx, n);
     if (r == 1) {                       // valid: its own fingerprint may be the one
         char m[WSEED_MAX_MNEMONIC];       // rebuilt, so spacing never matters
         uint8_t have[4];
-        r = idx_words(t.idx, t.n, m, sizeof m) != 0 || kiss_seed_words_fp(m, have) != 0
+        r = idx_words(idx, n, m, sizeof m) != 0 || kiss_seed_words_fp(m, have) != 0
             ? -1 : !memcmp(have, fp, 4);
         wally_bzero(m, sizeof m);
         wally_bzero(have, sizeof have);
     }
-    kiss_fpsearch_wipe(&t);
+    wally_bzero(idx, sizeof idx);
     return r;
 }
 
@@ -2564,12 +2660,8 @@ int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n)
     if (!s || !out || !s->found) return -1;
     uint16_t c[24];
     memcpy(c, s->idx, sizeof c);
-    if (s->fix.kind == KISS_FIX_SWAP) {
-        c[s->fix.pos] = s->idx[s->fix.pos + 1];
-        c[s->fix.pos + 1] = s->idx[s->fix.pos];
-    } else {
-        c[s->fix.pos] = s->fix.word;
-    }
+    fix_apply(c, s->idx, &s->fix);
+    if (s->nfix == 2) fix_apply(c, s->idx, &s->fix2);
     int r = idx_words(c, s->n, out, n);
     wally_bzero(c, sizeof c);
     if (r) wally_bzero(out, n);

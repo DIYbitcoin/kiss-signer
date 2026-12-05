@@ -57,3 +57,40 @@ static inline int kiss_lookalike_twins(const char *w, const char *out[], int max
     }
     return n;
 }
+
+// ---- spelled alike: the wider test btcrecover's seed search uses ----
+// Python's difflib.get_close_matches(typed, wordlist) at its 0.65 cutoff, as
+// btcrecover runs it to find a seed word written as another spelled like it:
+// SequenceMatcher(None, x, typed).ratio() >= 0.65. The ratio is twice the
+// letters in matching blocks over both lengths; the blocks are difflib's, the
+// longest match first (earliest in x, then earliest in typed), then the same
+// on each side of it. No junk: difflib only junks in strings of 200 or more.
+// About 8 or 9 list words for each word, against under 1 for the twins above.
+static inline int kiss_spelled_blocks(const char *a, int alo, int ahi,
+                                      const char *b, int blo, int bhi)
+{
+    if (alo >= ahi || blo >= bhi) return 0;
+    int besti = alo, bestj = blo, best = 0;
+    uint8_t prev[17] = {0}, row[17];       // [j + 1]: block length ending at j
+    for (int i = alo; i < ahi; i++) {
+        memset(row, 0, sizeof row);
+        for (int j = blo; j < bhi; j++) {
+            if (a[i] != b[j]) continue;
+            const int k = row[j + 1] = (uint8_t)(prev[j] + 1);
+            if (k > best) { besti = i - k + 1; bestj = j - k + 1; best = k; }
+        }
+        memcpy(prev, row, sizeof prev);
+    }
+    if (!best) return 0;
+    return best + kiss_spelled_blocks(a, alo, besti, b, blo, bestj)
+                + kiss_spelled_blocks(a, besti + best, ahi, b, bestj + best, bhi);
+}
+
+static inline bool kiss_spelled_alike(const char *typed, const char *x)
+{
+    if (!typed || !x || !strcmp(typed, x)) return false;
+    const int lt = (int)strlen(typed), lx = (int)strlen(x);
+    if (lt > 16 || lx > 16 || !lt || !lx) return false;
+    // 2m / (lx + lt) >= 0.65, in whole numbers: 40m >= 13 (lx + lt).
+    return 40 * kiss_spelled_blocks(x, 0, lx, typed, 0, lt) >= 13 * (lx + lt);
+}

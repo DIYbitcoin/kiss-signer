@@ -3,9 +3,10 @@
 // A restore whose seed words give another code than the one on the paper has
 // a wrong seed word in it, and the look alike repairs only cover pen slips.
 // Here the owner types the 8 character code from the paper, and the signer
-// tries every set of seed words one mistake away from the typed ones (one
-// seed word changed, or two neighbours swapped) until one gives that code
-// (kiss_fpsearch_*, kiss_seed.h). It runs on the second core with a progress
+// tries every set of seed words a mistake or two away from the typed ones
+// (one seed word changed, or up to two misspelled or swapped ones, as
+// btcrecover plans it) until one gives that code (kiss_fpsearch_*, kiss_seed.h).
+// It runs on the second core with a progress
 // bar and a STOP; each try that passes the checksum is a full key derivation.
 //
 // The screens stack over whatever is on show and take every tap. The found
