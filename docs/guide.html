@@ -1953,12 +1953,13 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           </li>
           <li>
             <h3>Start the page</h3>
+            <p>In the same terminal:</p>
+<pre><code>cd kiss-signer-&lt;version&gt;-offline
+python3 serve.py</code></pre>
             <p>
-              Double click <code>serve.command</code> on macOS or
-              <code>serve.bat</code> on Windows, or run <code>./serve.sh</code>
-              on Linux. A window opens with an address that begins
-              <code>http://localhost</code>. Leave that window open while you
-              flash.
+              On Windows type <code>py serve.py</code> instead. It prints an
+              address that begins <code>http://localhost</code>. Leave the
+              terminal open while you flash.
             </p>
           </li>
           <li>
@@ -1981,15 +1982,17 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
 
         <h3>If something stops you</h3>
         <p>
-          <strong>Your computer warns about serve.command or serve.bat.</strong>
-          It is right to: those files carry no Apple or Microsoft signature,
-          and this project does not buy one. Open Terminal in the unzipped folder
-          and run <code>python3 serve.py</code> instead (on Windows, Command
-          Prompt and <code>py serve.py</code>), which raises no warning.
+          <strong>It says python3 or py is not found.</strong> The page needs
+          Python 3. On macOS say yes when it offers to install the developer
+          tools, or run <code>xcode-select --install</code>. On Windows install
+          it from <a href="https://www.python.org/downloads/">python.org</a>.
         </p>
         <p>
-          <strong>It says Python 3 is missing.</strong> The page needs Python 3
-          to start, and the window says how to get it for your computer.
+          <strong>You would rather double click.</strong>
+          <code>serve.command</code> on macOS and <code>serve.bat</code> on
+          Windows do the same, but your computer warns about them, rightly:
+          they carry no Apple or Microsoft signature, and this project does not
+          buy one.
         </p>
         <p>
           <strong>Opening the install page file directly does not work.</strong>
