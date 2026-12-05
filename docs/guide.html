@@ -1961,22 +1961,28 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc kiss-signer-&lt;version
           </li>
           <li>
             <h3>Unzip, then turn the network off</h3>
-<pre><code>tar -xf kiss-signer-&lt;version&gt;-offline.zip</code></pre>
             <p>
-              On Linux type <code>unzip</code> in place of <code>tar -xf</code>.
-              Nothing from here on needs a connection. The folder also has a
-              <code>00-START-HERE.txt</code> with these same steps.
+              Double click the zip. Nothing from here on needs a connection.
+              The folder also has a <code>00-START-HERE.txt</code> with these
+              same steps.
             </p>
           </li>
           <li>
             <h3>Start the page</h3>
-            <p>In the same terminal:</p>
-<pre><code>cd kiss-signer-&lt;version&gt;-offline
-python3 serve.py</code></pre>
             <p>
-              On Windows type <code>py serve.py</code> instead. It prints an
-              address that begins <code>http://localhost</code>. Leave the
-              terminal open while you flash.
+              In the unzipped folder, double click <code>serve.command</code>
+              on macOS or <code>serve.bat</code> on Windows (Windows puts it
+              one folder deeper). On Linux run <code>./serve.sh</code>.
+            </p>
+            <p>
+              Your computer warns first, because these files carry no Apple or
+              Microsoft signature. On macOS open System Settings, Privacy and
+              Security, and press Open Anyway at the bottom. On Windows press
+              More info, then Run anyway.
+            </p>
+            <p>
+              A window opens with an address that begins
+              <code>http://localhost</code>. Leave it open while you flash.
             </p>
           </li>
           <li>
@@ -1999,17 +2005,8 @@ python3 serve.py</code></pre>
 
         <h3>If something stops you</h3>
         <p>
-          <strong>It says python3 or py is not found.</strong> The page needs
-          Python 3. On macOS say yes when it offers to install the developer
-          tools, or run <code>xcode-select --install</code>. On Windows install
-          it from <a href="https://www.python.org/downloads/">python.org</a>.
-        </p>
-        <p>
-          <strong>You would rather double click.</strong>
-          <code>serve.command</code> on macOS and <code>serve.bat</code> on
-          Windows do the same, but your computer warns about them, rightly:
-          they carry no Apple or Microsoft signature, and this project does not
-          buy one.
+          <strong>It says Python 3 is missing.</strong> The page needs Python 3
+          to start, and the window says how to get it for your computer.
         </p>
         <p>
           <strong>Opening the install page file directly does not work.</strong>
