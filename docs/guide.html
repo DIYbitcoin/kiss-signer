@@ -1928,17 +1928,21 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>
             <h3>Check the signature</h3>
             <p>
-              In a terminal, in the folder you downloaded to, before you unzip:
+              Open Terminal (Command Prompt on Windows). Your browser saved the
+              files in Downloads. Type the start of a file name and press Tab
+              to fill in the rest.
             </p>
-<pre><code>gpg --import kiss_signer_pgp.asc
-gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
-             kiss-signer-&lt;version&gt;-offline.zip</code></pre>
+<pre><code>cd Downloads
+gpg --import kiss_signer_pgp.asc
+gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc kiss-signer-&lt;version&gt;-offline.zip</code></pre>
             <p>
               It must say <code>Good signature</code> and show this
               fingerprint:
             </p>
             <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
             <p>
+              It also prints <code>WARNING: This key is not certified</code>.
+              That is normal: the fingerprint is what proves the key.
               No <code>gpg</code> command? Linux has it; on macOS install
               <a href="https://gpgtools.org">GPG Suite</a>, on Windows
               <a href="https://gpg4win.org">Gpg4win</a>.
@@ -1946,7 +1950,9 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           </li>
           <li>
             <h3>Unzip, then turn the network off</h3>
+<pre><code>tar -xf kiss-signer-&lt;version&gt;-offline.zip</code></pre>
             <p>
+              On Linux type <code>unzip</code> in place of <code>tar -xf</code>.
               Nothing from here on needs a connection. The folder also has a
               <code>00-START-HERE.txt</code> with these same steps.
             </p>

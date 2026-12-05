@@ -162,8 +162,8 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 
 > [!TIP]
 > **No internet on that computer?** Download `kiss-signer-VERSION-offline.zip`
-> and its `.asc` instead. Verify the zip with `gpg --verify`, unzip it, run the
-> serve script inside, and use the install page offline. The
+> and its `.asc` instead. Verify the zip with `gpg --verify`, unzip it, run
+> `python3 serve.py` inside, and use the install page offline. The
 > [guide](https://diybitcoin.github.io/kiss-signer/guide.html#offline) has the
 > steps.
 
