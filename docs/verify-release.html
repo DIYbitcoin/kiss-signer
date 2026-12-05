@@ -170,20 +170,30 @@
         <h2>2. Is the release signed</h2>
         <p class="mut" style="margin-top:0">
           Download <b>SHA256SUMS</b>, <b>SHA256SUMS.asc</b> and
-          <b>kiss_signer_pgp.asc</b> from the release, then run two commands in
-          a terminal, in that folder:
+          <b>kiss_signer_pgp.asc</b> from the release, into the folder with
+          your firmware file. Easiest in
+          <a href="https://sparrowwallet.com">Sparrow</a>: open <b>Tools</b>,
+          then <b>Verify Download</b>. Press <b>Browse...</b> beside Public Key
+          and pick <b>kiss_signer_pgp.asc</b>, then <b>Browse...</b> beside
+          Signature and pick <b>SHA256SUMS.asc</b>. Release File must show your
+          firmware file; if not, press its <b>Browse...</b> and pick it.
         </p>
-        <div class="mono" style="margin:10px 0">gpg --import kiss_signer_pgp.asc<br>gpg --verify SHA256SUMS.asc SHA256SUMS</div>
         <p class="mut">
-          It must say <b>Good signature</b> and show this fingerprint:
+          Verified must say <b>Ready to install</b>, and holding the pointer
+          over the Signed By line must show this fingerprint:
         </p>
         <div class="mono">166A CBF3 7786 FCEA A694 96DE 886F 1BFE B84E F1C0</div>
         <p class="mut">
+          Or in a terminal, if you already have gpg, in that folder:
+        </p>
+        <div class="mono" style="margin:10px 0">gpg --import kiss_signer_pgp.asc<br>gpg --verify SHA256SUMS.asc SHA256SUMS</div>
+        <p class="mut">
+          It must say <b>Good signature</b> and show the same fingerprint.
+        </p>
+        <p class="mut">
           Check that fingerprint against a second source before you trust it,
           such as the release notes on the Releases page. A key you only ever
-          saw next to the file it signs proves nothing. No <b>gpg</b> command?
-          Linux has it; on macOS install GPG Suite (gpgtools.org), on Windows
-          Gpg4win (gpg4win.org).
+          saw next to the file it signs proves nothing.
         </p>
       </div>
 

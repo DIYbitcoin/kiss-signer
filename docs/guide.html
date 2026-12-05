@@ -1776,7 +1776,7 @@
           Verified must say <strong>Ready to install</strong>, and holding the
           pointer over the Signed By line must show the fingerprint below.
         </p>
-        <p>Or in a terminal:</p>
+        <p>Or in a terminal, if you already have gpg:</p>
 <pre><code>cd Downloads
 gpg --import kiss_signer_pgp.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
@@ -1790,9 +1790,6 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
         <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
         <p>
           Then the line for your firmware file must end in <code>OK</code>.
-          No <code>gpg</code> command? Linux has it; on macOS install
-          <a href="https://gpgtools.org">GPG Suite</a>, on Windows
-          <a href="https://gpg4win.org">Gpg4win</a>.
         </p>
         <p>
           One warning looks alarming but is normal:
@@ -1809,8 +1806,7 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
           Hash with <code>Get-FileHash kiss-signer-&lt;version&gt;.bin</code>
           (<code>-ws35.bin</code> on the Waveshare 3.5in, <code>-jc1060.bin</code>
           on the Guition 7in)
-          in PowerShell and compare against <code>SHA256SUMS</code> by eye. The
-          two gpg lines work the same in Gpg4win.
+          in PowerShell and compare against <code>SHA256SUMS</code> by eye.
         </p>
         <p>
           The install page, including the one in the offline zip, checks the
@@ -1974,9 +1970,6 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc kiss-signer-&lt;version
               It must say <code>Good signature</code> and the same fingerprint.
               It also prints <code>WARNING: This key is not certified</code>.
               That is normal: the fingerprint is what proves the key.
-              No <code>gpg</code> command? Linux has it; on macOS install
-              <a href="https://gpgtools.org">GPG Suite</a>, on Windows
-              <a href="https://gpg4win.org">Gpg4win</a>.
             </p>
           </li>
           <li>
