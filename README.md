@@ -7,7 +7,7 @@
 <img src="docs/media/kiss-reveal.gif" alt="Drawing the word KISS on the game menu, which opens the signer" width="560">
 
 **Draw KISS on the menu to enter.** After setup, KISS opens a decoy, and a
-word you write yourself opens your real keys.
+drawing of your own opens your real keys.
 
 <table>
 <tr>
@@ -85,7 +85,7 @@ These unsigned test builds are not a release; build availability does not
 mean every board and chip combination has been tested on hardware. See the
 [hardware roadmap](docs/ROADMAP.md#hardware) for the distinction.
 
-Boards with test builds only, support coming soon:
+Boards with test builds only:
 
 | Board | Maker | Screen | Where to buy |
 |---|---|---|---|
