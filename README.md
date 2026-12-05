@@ -112,7 +112,7 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 | | How | You need |
 | --- | --- | --- |
 | 🟢 **Easy** | Install page in your browser | Chrome or Brave, a USB cable |
-| 🟡 **Medium** | Verify the files yourself, then flash | Sparrow, a terminal, `esptool` |
+| 🟡 **Medium** | Verify the download yourself, then flash it offline | Sparrow, Chrome or Brave |
 | 🔴 **Hard** | Build it from source | Docker |
 
 > [!WARNING]
@@ -128,49 +128,28 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 ### 🟡 Medium: verify, then flash
 
 1. From the [latest release](https://github.com/DIYbitcoin/kiss-signer/releases/latest),
-   download your board's firmware plus `SHA256SUMS`, `SHA256SUMS.asc` and
-   `kiss_signer_pgp.asc`.
+   download `kiss-signer-VERSION-offline.zip`, its signature
+   `kiss-signer-VERSION-offline.zip.asc` and the key `kiss_signer_pgp.asc`.
 
-   | Board | Firmware |
-   | --- | --- |
-   | Guition 4.3in | `kiss-signer-VERSION.bin` |
-   | Waveshare 3.5in | `kiss-signer-VERSION-ws35.bin` |
-   | Guition 7in | `kiss-signer-VERSION-jc1060.bin` |
+2. Verify in [Sparrow](https://sparrowwallet.com): Tools → Verify Download,
+   pick `kiss_signer_pgp.asc` as Public Key and the zip's `.asc` as
+   Signature. It must say Ready to install, and Signed By must show this
+   fingerprint when you hold the pointer over it (the release notes print it
+   too):
 
-2. Verify. Easiest in [Sparrow](https://sparrowwallet.com): Tools → Verify
-   Download, pick `kiss_signer_pgp.asc` as Public Key and `SHA256SUMS.asc` as
-   Signature; it must say Ready to install, and Signed By must show this
-   fingerprint when you hold the pointer over it. Or in a terminal, where gpg
-   must say `Good signature` with this fingerprint, which the release notes
-   print too, and your file's line must end in `OK`:
+   `166A CBF3 7786 FCEA A694  96DE 886F 1BFE B84E F1C0`
 
-   ```sh
-   gpg --import kiss_signer_pgp.asc
-   gpg --verify SHA256SUMS.asc SHA256SUMS      # expect this fingerprint:
-   # 166A CBF3 7786 FCEA A694  96DE 886F 1BFE B84E F1C0
-   shasum -a 256 --ignore-missing -c SHA256SUMS   # macOS (Linux: sha256sum)
-   ```
-
-3. Flash.
-
-   ```sh
-   # esptool 5 or newer: brew install esptool (macOS) | pipx install esptool (Linux) | py -m pip install esptool (Windows)
-   # port: /dev/cu.usbmodem* or /dev/cu.wchusbserial* (macOS) | /dev/ttyACM* (Linux) | COMx (Windows)
-   esptool --chip esp32p4 -p <port> -b 460800 \
-     --before default-reset --after no-reset write-flash \
-     --flash-mode dio --flash-size 16MB --flash-freq 80m \
-     0 kiss-signer-VERSION.bin
-   ```
+3. Unzip it, double click `serve.command` (macOS) or `serve.bat` (Windows),
+   or run `./serve.sh` (Linux). Open the `http://localhost` address it shows
+   in Chrome or Brave, pick your board and click **Connect and install**. No
+   network is needed from here.
 
 4. Unplug, wait 3 seconds, plug back in.
 
-> [!TIP]
-> **No internet on that computer?** Download `kiss-signer-VERSION-offline.zip`
-> and its `.asc` instead. Verify the zip the same way (its `.asc` is the
-> Signature), unzip it, double click `serve.command` (macOS) or `serve.bat`
-> (Windows), and use the install page offline. The
-> [guide](https://diybitcoin.github.io/kiss-signer/guide.html#offline) has the
-> steps.
+The [guide](https://diybitcoin.github.io/kiss-signer/guide.html#offline) has
+each step with the warnings you may see. Prefer a terminal? Its
+[command line](https://diybitcoin.github.io/kiss-signer/guide.html#esptool)
+topic checks the files with gpg and flashes them with esptool.
 
 ### 🔴 Hard: build it from source
 
