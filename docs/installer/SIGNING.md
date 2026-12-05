@@ -43,7 +43,8 @@ That key lives on the same YubiKey as the one below, moved there with
 `keytocard` rather than regenerated, so the fingerprint users check is
 unchanged. `gpg --card-edit`, `admin`, `uif 1 on` makes every release signature
 need a physical tap as well as the PIN; `gpg --card-status` should read
-`UIF setting: Sign=on`. Signing `SHA256SUMS` and the offline zip is two taps.
+`UIF setting: Sign=on`. Signing `SHA256SUMS`, the offline zip and the release
+tag is three taps.
 
 minisign (optional extra):
 
@@ -72,6 +73,19 @@ firmware images, `SHA256SUMS`, `SHA256SUMS.asc`, `release.json`,
 `release-notes.md` as the GitHub Release body so every release keeps the same
 shape: download, verify, install, changelog. The installer page is a later
 GitHub Pages path, not the beta install path.
+
+Tag the release with the same key, so someone building from source can check
+the code is the one released. It is one more tap on the YubiKey:
+
+```sh
+git -c gpg.format=openpgp tag -s -u 166ACBF37786FCEAA69496DE886F1BFEB84EF1C0 \
+    v<version> -m "KISS Signer <version>"
+git tag -v v<version>    # must say Good signature from "KISS Signer releases"
+```
+
+`-c gpg.format=openpgp` keeps the tag on the release key even though everyday
+commits are signed with a separate SSH key on the computer. Nothing else is
+ever signed with the release key.
 
 A release carries one image per board, and every step above runs for each of
 them. The Guition 4.3in keeps the names releases have always had:
