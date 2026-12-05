@@ -1,7 +1,7 @@
 # Security policy
 
 KISS Signer holds private keys. A bug here can cost someone their coins, so a
-security report is the most valuable thing you can send us.
+security report is the most valuable thing you can send me.
 
 ## Reporting a vulnerability
 
@@ -39,23 +39,19 @@ What to expect:
 | Fix and public advisory | as fast as the severity deserves |
 
 If a week passes with no reply, assume the mail was lost and ping the
-[Telegram group](https://t.me/KISS_signer) asking us to check our inbox. Send no
+[Telegram group](https://t.me/KISS_signer) asking me to check the inbox. Send no
 details there.
 
 ## Responsible disclosure
 
-We ask for the usual bargain, and we hold up our end of it.
+Report privately first, give me a reasonable window to ship a fix, and do not
+access, modify or move anyone else's funds or data while researching. Test
+against your own device and your own coins.
 
-**You:** report privately first, give us a reasonable window to ship a fix, and
-do not access, modify or move anyone else's funds or data while researching.
-Test against your own device and your own coins.
+I will confirm I received it, keep you updated, and ask whether you want to be
+credited in the changelog.
 
-**Us:** we will confirm we received it, keep you updated, credit you in the
-advisory and the changelog unless you would rather stay anonymous, and never
-take legal action over research done under this policy. We will not sit on a
-fix to protect a release date.
-
-There is no bug bounty. This is a hobby project with no funding behind it.
+There is no bug bounty.
 
 ## Scope
 
@@ -76,11 +72,11 @@ Known and accepted, so not vulnerabilities on their own:
 - **Physical attacks on an unlocked device.** If someone has your unlocked
   signer, they have your keys. That is true of every signer.
 - **Invasive hardware attacks.** Decapping, glitching and probing the die are
-  out of the ESP32-P4's threat model and ours. Tell us anyway if you have
-  something concrete; we would rather document it than pretend.
-- **The C6 boot window.** Between power on and our first instruction, the radio
-  chip may briefly run its factory firmware. No secret is decrypted that early.
-  A way to exploit it *is* in scope.
+  out of the ESP32-P4's threat model. Tell me anyway if you have something
+  concrete; I would rather document it than pretend.
+- **The C6 boot window.** Between power on and the firmware's first
+  instruction, the radio chip may briefly run its factory firmware. No secret
+  is decrypted that early. A way to exploit it *is* in scope.
 - Anything in the desktop simulator that cannot happen on the device. The
   simulator is a development tool, not a signer.
 
@@ -93,5 +89,5 @@ hashes, so report against a `main` tag where you can.
 ## Verifying what you run
 
 Every release publishes a reproducible build hash. Rebuild the tag and compare
-before you trust a binary, especially one you did not download from us. If the
-hashes disagree, that is a report worth sending.
+before you trust a binary, especially one you did not download from the
+Releases page. If the hashes disagree, that is a report worth sending.
