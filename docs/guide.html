@@ -1880,7 +1880,8 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
 
 # find your device's port:
 #   macOS    /dev/cu.usbmodem*  (the 3.5in may show as /dev/cu.wchusbserial*)
-#   Linux    /dev/ttyACM*
+#   Linux    /dev/ttyACM*  (Permission denied? run
+#            sudo usermod -aG dialout $USER, log out and back in)
 #   Windows  COM3, COM4, ...
 
 # check the download first, the same check as the page before this one
@@ -2005,6 +2006,10 @@ python3 serve.py</code></pre>
           The browser only lets the page reach USB at the
           <code>http://localhost</code> address, so always start it with a
           serve file.
+        </p>
+        <p>
+          <strong>On Linux the port shows but will not open.</strong> Your
+          user is not allowed to use it yet: run <code>sudo usermod -aG dialout $USER</code> once, then log out and back in.
         </p>
         <p>
           <strong>You only have Safari or Firefox.</strong> They cannot reach
