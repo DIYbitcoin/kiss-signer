@@ -131,6 +131,11 @@ pre {
 }
 .docs-body .steps li::after { left: 34px; top: 40px; }
 .docs-body .steps .step-led { top: 13.5px; }   /* centred on the 32px ring */
+/* a phone gives the LED its room back from the gaps, not the text */
+@media (max-width: 520px) {
+  .docs-body .steps li { grid-template-columns: 45px minmax(0, 1fr); column-gap: 12px; }
+  .docs-body .steps li::after { left: 29px; }
+}
 .docs-body .steps h3 { font-size: 0.9rem; margin: 5px 0 0; }   /* 18 */
 .docs-body .steps p { font-size: var(--t-body); line-height: 1.7; }
 .step-where { font-size: var(--t-label); letter-spacing: 0.14em; margin-top: 6px; }
