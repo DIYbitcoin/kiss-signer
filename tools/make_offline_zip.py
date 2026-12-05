@@ -195,7 +195,7 @@ OFFLINE_INDEX = """<!doctype html>
         <ol class="install-steps">
           <li>
             <h3>Plug it in</h3>
-            <p>Connect the device by USB. Chrome or Brave only &mdash; Safari and Firefox cannot talk to it.</p>
+            <p>Connect the device by USB. Chrome or Brave only: Safari and Firefox cannot talk to it.</p>
           </li>
           <li>
             <h3>Install</h3>
@@ -260,8 +260,8 @@ OFFLINE_INDEX = """<!doctype html>
         </div>
 
         <p class="browser-note" id="browser-note" hidden>
-          Use Chrome or Brave to install over USB, or
-          <a href="guide.html#esptool">flash from the command line</a>.
+          Safari and Firefox cannot reach USB. Open this page in Chrome or
+          Brave to install.
         </p>
 
         <p class="fineprint">
