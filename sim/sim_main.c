@@ -453,6 +453,7 @@ int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n) {
   size_t o = 0;
   for (int i = 0; i < s->n && o < n; i++)
     o += (size_t)snprintf(out + o, n - o, "%s%s", i ? " " : "", SIM_WORDS[c[i] % 24]);
+  memset(c, 0, sizeof c);
   return o < n ? 0 : -1;
 }
 void kiss_fpsearch_wipe(kiss_fpsearch_t *s) { if (s) memset(s, 0, sizeof *s); }

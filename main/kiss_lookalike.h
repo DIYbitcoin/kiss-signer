@@ -59,9 +59,11 @@ static inline int kiss_lookalike_twins(const char *w, const char *out[], int max
 }
 
 // ---- spelled alike: the wider test btcrecover's seed search uses ----
-// Python's difflib.get_close_matches(typed, wordlist) at its 0.65 cutoff, as
-// btcrecover runs it to find a seed word written as another spelled like it:
-// SequenceMatcher(None, x, typed).ratio() >= 0.65. The ratio is twice the
+// The cutoff test inside Python's difflib.get_close_matches(typed, wordlist,
+// n, 0.65), which btcrecover runs to find a seed word written as another
+// spelled like it: SequenceMatcher(None, x, typed).ratio() >= 0.65, x first.
+// Unlike get_close_matches this never ranks or cuts to a top few, and never
+// answers the typed word itself. The ratio is twice the
 // letters in matching blocks over both lengths; the blocks are difflib's, the
 // longest match first (earliest in x, then earliest in typed), then the same
 // on each side of it. No junk: difflib only junks in strings of 200 or more.
@@ -91,6 +93,17 @@ static inline bool kiss_spelled_alike(const char *typed, const char *x)
     if (!typed || !x || !strcmp(typed, x)) return false;
     const int lt = (int)strlen(typed), lx = (int)strlen(x);
     if (lt > 16 || lx > 16 || !lt || !lx) return false;
-    // 2m / (lx + lt) >= 0.65, in whole numbers: 40m >= 13 (lx + lt).
-    return 40 * kiss_spelled_blocks(x, 0, lx, typed, 0, lt) >= 13 * (lx + lt);
+    // 2m / (lx + lt) >= 0.65, in whole numbers: 40m >= 13 (lx + lt). The
+    // matched letters are at most the shorter word, and at most the letters
+    // both words share (difflib's real_quick_ratio and quick_ratio): either
+    // under the cutoff rules the word out without finding the blocks.
+    const int need = 13 * (lx + lt);
+    if (40 * (lx < lt ? lx : lt) < need) return false;
+    uint8_t have[26] = {0};
+    int shared = 0;
+    for (int i = 0; i < lt; i++) if (typed[i] >= 'a' && typed[i] <= 'z') have[typed[i] - 'a']++;
+    for (int i = 0; i < lx; i++)
+        if (x[i] >= 'a' && x[i] <= 'z' && have[x[i] - 'a']) { have[x[i] - 'a']--; shared++; }
+    if (40 * shared < need) return false;
+    return 40 * kiss_spelled_blocks(x, 0, lx, typed, 0, lt) >= need;
 }

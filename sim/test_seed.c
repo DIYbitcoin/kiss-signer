@@ -199,8 +199,9 @@ int test_seed_layer(void) {
                  && kiss_slip_on_page(7, 2) == 2 && kiss_slip_skip(7, 2) == 5);
         }
         // btcrecover's spelled alike test, held to Python's difflib over the
-        // whole list: get_close_matches(w, list, cutoff=0.65) gives 17,655
-        // pairs in all and at most 36 for one word, every twin among them.
+        // whole list: SequenceMatcher(None, x, w).ratio() >= 0.65 holds for
+        // 17,655 pairs of different words, at most 36 for one w, every twin
+        // among them.
         {
             int all = 0, most = 0, twin_out = 0;
             for (int i = 0; i < 2048; i++) {
@@ -219,6 +220,9 @@ int test_seed_layer(void) {
             schk("spelled alike: the most for one word fits the search",
                  most == 36 && most <= KISS_CLOSE_MAX);
             schk("spelled alike: every twin is spelled alike", twin_out == 0);
+            // x first, as difflib orders them: one way passes, the other not.
+            schk("spelled alike: the typed word is difflib's second sequence",
+                 kiss_spelled_alike("zztide", "zzdiet") && !kiss_spelled_alike("zzdiet", "zztide"));
             schk("spelled alike: usage for sausage, not itself",
                  kiss_spelled_alike("usage", "sausage") && !kiss_spelled_alike("usage", "usage")
                  && !kiss_spelled_alike("usage", "zoo"));
@@ -255,7 +259,7 @@ int test_seed_layer(void) {
                                     "music useful legal winner thank yellow", bad) == 0;
             while (ok && !kiss_fpsearch_step(&fs, 64)) {}
             schk("find: a code no fix gives is not found, after every try",
-                 ok && fs.done && !fs.found && fs.next == fs.total
+                 ok && fs.done && !fs.found && !fs.failed && fs.next == fs.total
                  && kiss_fpsearch_words(&fs, got, sizeof got) != 0);
             schk("find: about one try in 16 reaches a derivation on 12 words",
                  fs.derived > 1600 && fs.derived < 2400);
@@ -303,11 +307,22 @@ int test_seed_layer(void) {
                  ok && fs.found && fs.fix.kind == KISS_FIX_CHANGE && fs.fix.pos == 22
                  && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, o24));
             kiss_fpsearch_wipe(&fs);
+            // Two swaps, at the first and the last neighbours of 24.
+            ok = kiss_fpsearch_init(&fs, "winner legal thank year wave sausage worth "
+                "useful legal winner thank year wave sausage worth useful legal "
+                "winner thank year wave sausage title worth", fp) == 0;
+            while (ok && !kiss_fpsearch_step(&fs, 64)) {}
+            schk("find: two swaps on 24 seed words, the last neighbours included",
+                 ok && fs.found && fs.nfix == 2
+                 && fs.fix.kind == KISS_FIX_SWAP && fs.fix.pos == 0
+                 && fs.fix2.kind == KISS_FIX_SWAP && fs.fix2.pos == 22
+                 && kiss_fpsearch_words(&fs, got, sizeof got) == 0 && !strcmp(got, o24));
+            kiss_fpsearch_wipe(&fs);
             // Seed words that already give the code are never their own fix.
             ok = kiss_fpsearch_init(&fs, o24, fp) == 0;
             while (ok && !kiss_fpsearch_step(&fs, 64)) {}
             schk("find: the typed seed words are not offered as a fix",
-                 ok && fs.done && !fs.found);
+                 ok && fs.done && !fs.found && !fs.failed && fs.next == fs.total);
             kiss_fpsearch_wipe(&fs);
             schk("find: 11 seed words refused",
                  kiss_fpsearch_init(&fs, "legal winner thank year wave sausage "
@@ -317,6 +332,10 @@ int test_seed_layer(void) {
                                     "wurth useful legal winner thank yellow", fp) == -1);
             schk("find: a refused start leaves nothing behind",
                  fs.n == 0 && fs.idx[0] == 0 && fs.idx[5] == 0);
+            ok = kiss_fpsearch_init(&fs, orig, fp) == 0;
+            schk("find: a start with no seed words wipes the last search",
+                 ok && kiss_fpsearch_init(&fs, NULL, fp) == -1
+                 && fs.n == 0 && fs.idx[0] == 0 && fs.nsmall == 0);
             kiss_fpsearch_wipe(&fs);
             // The typed seed words, judged before any search.
             schk("find: the true code again", kiss_seed_words_fp(orig, fp) == 0);

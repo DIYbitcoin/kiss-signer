@@ -2524,8 +2524,9 @@ static bool small_next(kiss_fpsearch_t *s, uint16_t *a, uint16_t *b)
 
 int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t fp[4])
 {
-    if (!s || !mnemonic || !fp) return -1;
-    memset(s, 0, sizeof *s);
+    if (!s) return -1;
+    kiss_fpsearch_wipe(s);              // a refused start leaves nothing either
+    if (!mnemonic || !fp) return -1;
     const int n = fp_parse(mnemonic, s->idx);
     if (n < 0) { kiss_fpsearch_wipe(s); return -1; }
     s->n = (uint8_t)n;
@@ -2535,22 +2536,36 @@ int kiss_fpsearch_init(kiss_fpsearch_t *s, const char *mnemonic, const uint8_t f
         s->small_pos[m] = (uint8_t)p;
         s->small_word[m++] = NO_WORD;
     }
+    // The pass's length, counted seed word by seed word rather than pair by
+    // pair (small_valid over the whole triangle is too slow for the screen's
+    // thread): each spelled alike word that is no twin alone, every two
+    // changes on different seed words, each swap with every change off its
+    // two seed words, and every two swaps that share no seed word.
+    uint32_t chg[24] = {0}, all = 0, singles = 0;
     for (int p = 0; p < n; p++) {
         const char *t = bip39_get_word_by_index(NULL, s->idx[p]);
-        int c = 0;
-        for (int k = 0; k < BIP39_WORDLIST_LEN && c < KISS_CLOSE_MAX; k++) {
+        for (int k = 0; k < BIP39_WORDLIST_LEN && chg[p] < KISS_CLOSE_MAX; k++) {
             const char *x = bip39_get_word_by_index(NULL, (size_t)k);
-            if (k == s->idx[p] || !x || !(kiss_lookalike(t, x) || kiss_spelled_alike(t, x)))
-                continue;
+            if (k == s->idx[p] || !x) continue;
+            const bool twin = kiss_lookalike(t, x);
+            if (!twin && !kiss_spelled_alike(t, x)) continue;
             s->small_pos[m] = (uint8_t)p;
             s->small_word[m++] = (uint16_t)k;
-            c++;
+            chg[p]++;
+            singles += !twin;
         }
+        all += chg[p];
     }
     s->nsmall = m;
-    for (uint16_t a = 0; a < m; a++)
-        for (uint16_t b = a; b < m; b++)
-            if (small_valid(s, a, b)) s->small_n++;
+    uint32_t pairs = 0, sq = 0;
+    for (int p = 0; p < n; p++) sq += chg[p] * chg[p];
+    pairs += (all * all - sq) / 2;
+    for (int p = 0; p + 1 < n; p++) {
+        if (s->idx[p] == s->idx[p + 1]) continue;
+        pairs += all - chg[p] - chg[p + 1];
+        for (int q = p + 2; q + 1 < n; q++) pairs += s->idx[q] != s->idx[q + 1];
+    }
+    s->small_n = singles + pairs;
     s->small_at = (uint32_t)(n - 1) + (uint32_t)n * BIP39_WORDLIST_LEN;
     s->total = s->small_at + s->small_n + (uint32_t)n * BIP39_WORDLIST_LEN;
     return 0;
@@ -2577,13 +2592,17 @@ static int fpsearch_try(kiss_fpsearch_t *s, uint32_t t, int *derived)
         if (s->idx[t] == s->idx[t + 1]) return 0;
     } else if (t >= s->small_at && t < any_at) {
         uint16_t a, b;
-        // Each place in this pass is one try: the count at the start is the
-        // same walk, so running out early means the state was broken.
+        // Each place in this pass is one try: running out early, or (below)
+        // late, means the count at the start was wrong.
         if (!small_next(s, &a, &b)) return -1;
         small_fix(s, a, &f);
         if (b != a) { small_fix(s, b, &g); nf = 2; }
     } else {
         const bool twins = t < s->small_at;
+        // The small pass must have run out exactly here: a count that came
+        // out short would end it with tries never made.
+        uint16_t a, b;
+        if (t == any_at && small_next(s, &a, &b)) return -1;
         t -= twins ? (uint32_t)(n - 1) : any_at;
         f.kind = KISS_FIX_CHANGE;
         f.pos = (uint8_t)(t / BIP39_WORDLIST_LEN);

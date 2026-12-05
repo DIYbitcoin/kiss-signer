@@ -287,8 +287,10 @@ static inline int kiss_slip_skip(int total, int page)
 // paper.
 //
 // Order, cheapest first: one swap, one look alike twin, the small mistakes
-// (each spelled alike word alone, then every two at different seed words),
-// then every other word, position by position. On 12 seed words about 380
+// (mistake by mistake: each one alone when it is a spelled alike word, then
+// with every later mistake on other seed words), then every other word,
+// position by position. A spelled alike word tried alone is tried again in
+// that last pass: about 6 derivations, kept for a simpler order. On 12 seed words about 380
 // tries reach the key derivation in the small mistakes and 1,540 in the last
 // pass; on 24 about 100 and 190 (the checksum is 4 bits against 8).
 //
