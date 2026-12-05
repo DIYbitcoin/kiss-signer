@@ -88,6 +88,8 @@ hashes, so report against a `main` tag where you can.
 
 ## Verifying what you run
 
-Every release publishes a reproducible build hash. Rebuild the tag and compare
-before you trust a binary, especially one you did not download from the
-Releases page. If the hashes disagree, that is a report worth sending.
+Every release is rebuilt by the reproducible build job on `main`. Rebuild the
+tag without the signature (see "Build it from source" in the README) and
+compare with that job's image before you trust a binary, especially one you
+did not download from the Releases page. If they disagree, that is a report
+worth sending.

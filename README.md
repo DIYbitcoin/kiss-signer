@@ -155,17 +155,21 @@ topic flashes the files with esptool.
 
 ### 🔴 Hard: build it from source
 
-You only need Docker. Builds are reproducible, so your hashes should match
-[CI](.github/workflows/reproducible-build.yml)'s.
+You only need Docker. `KISS_UNSIGNED=1` builds without the release key, so
+you get the same firmware without its signature.
 
 ```sh
-tools/build_release.sh                   # Guition 4.3in
-KISS_BOARD=ws35 tools/build_release.sh   # Waveshare 3.5in
-KISS_BOARD=jc1060 tools/build_release.sh # Guition 7in
+KISS_UNSIGNED=1 tools/build_release.sh                   # Guition 4.3in
+KISS_UNSIGNED=1 KISS_BOARD=ws35 tools/build_release.sh   # Waveshare 3.5in
+KISS_UNSIGNED=1 KISS_BOARD=jc1060 tools/build_release.sh # Guition 7in
 ```
 
-Each writes its image to its own `build-release*` folder; hash it with
-`shasum -a 256` and compare.
+Each writes its image to its own `build-release*` folder. Compare it with the
+image the [reproducible build](.github/workflows/reproducible-build.yml) job
+made for that release on `main`, not with `SHA256SUMS`, which lists the signed
+images. On an Apple silicon Mac a few stamped bytes differ, so compare with
+`python3 tools/check_repro_match.py`, which tells those apart from a real
+difference.
 
 ## 🔄 Updating
 
