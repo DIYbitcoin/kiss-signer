@@ -145,7 +145,8 @@
       .docs-body .steps li {
         position: relative;
         display: grid;
-        grid-template-columns: 30px minmax(0, 1fr);
+        /* 14px of it is the LED's, left of the number */
+        grid-template-columns: 44px minmax(0, 1fr);
         gap: 2px 16px;
         border: 0;
         border-radius: 0;
@@ -166,6 +167,7 @@
         grid-column: 1;
         grid-row: 1;
         align-self: start;
+        justify-self: end;
         display: grid;
         place-items: center;
         width: 30px;
@@ -183,14 +185,83 @@
       .docs-body .steps li::after {
         content: "";
         position: absolute;
-        left: 15px;
+        left: 29px;
         top: 36px;
         bottom: 6px;
         width: 1px;
         background: var(--control);
+        transition: background 300ms ease;
       }
       .docs-body .steps li:last-child::after {
         display: none;
+      }
+      /* The thread fills down to the step the reader is on. */
+      .docs-body .steps li.past::after {
+        background: var(--accent);
+      }
+
+      /* ---------- the step LED ----------
+         Off on every step, blinking on the one "On this page" is on, the
+         way a board's LED says what it is doing. It wears the accent, so it
+         follows the colour picked in the top bar. */
+      .docs-body .steps .step-led {
+        position: absolute;
+        grid-column: 1;
+        grid-row: 1;
+        left: 0;
+        top: 12.5px;
+        width: 9px;
+        height: 5px;
+        border-radius: 1.5px;
+        background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+      }
+      .docs-body .steps li.here .step-led {
+        animation: step-led 1s steps(1) infinite;
+      }
+      @keyframes step-led {
+        0% {
+          background: var(--accent);
+          box-shadow: 0 0 8px var(--accent);
+        }
+        50% {
+          background: color-mix(in srgb, var(--accent) 16%, var(--bg));
+          box-shadow: none;
+        }
+      }
+
+      /* ---------- parts rise in, the way the guides site does ---------- */
+      .rv {
+        opacity: 0;
+        transform: translateY(16px);
+        transition: opacity 500ms ease, transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .rv.rv-on {
+        opacity: 1;
+        transform: none;
+      }
+      /* what "More" holds settles in as it opens */
+      details.more[open] > :not(summary) {
+        animation: more-in 220ms ease-out;
+      }
+      @keyframes more-in {
+        from { opacity: 0; transform: translateY(-6px); }
+        to { opacity: 1; transform: none; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .rv,
+        .rv.rv-on {
+          opacity: 1;
+          transform: none;
+          transition: none;
+        }
+        details.more[open] > :not(summary) {
+          animation: none;
+        }
+        .docs-body .steps li.here .step-led {
+          animation: none;
+          background: var(--accent);
+          box-shadow: 0 0 8px var(--accent);
+        }
       }
       .docs-body .steps h3 {
         margin: 4px 0 0;
@@ -1472,13 +1543,13 @@
 <!-- The first page of the Docs: the real firmware, running in the page, doing
      what the rest of the Docs explain. live.js builds the device and its
      demos here from tours.js; without scripts the page still says where to go. -->
-<section class="doc-card reveal" id="tour" aria-label="See it work">
+<section class="doc-card" id="tour" aria-label="See it work">
         <p class="eyebrow">00 / see it work</p>
         <h2>KISS Signer, running in this page</h2>
         <p class="lede">The real firmware, not a video. Pick a step, or tap the device.</p>
       </section>
 
-<section class="doc-card reveal" id="how" aria-label="How it works">
+<section class="doc-card" id="how" aria-label="How it works">
         <p class="eyebrow">01 / start here</p>
         <h2>How signing works</h2>
         <p class="lede">Your keys never leave this device. The part that goes online is a separate app on your phone or computer, called a coordinator.</p>
@@ -1549,7 +1620,7 @@
           sure about yours? <a href="https://t.me/KISS_signer">Ask in Telegram</a>.
         </p>
       </section>
-<section class="doc-card reveal" id="features" aria-label="Features">
+<section class="doc-card" id="features" aria-label="Features">
         <p class="eyebrow">02 / features</p>
         <h2>What it does</h2>
         <div class="feats">
@@ -1609,7 +1680,7 @@
           </article>
         </div>
       </section>
-<section class="doc-card reveal" id="hardware">
+<section class="doc-card" id="hardware">
         <p class="eyebrow">03 / the device</p>
         <h2>The device, and the one mod it needs</h2>
         <p>
@@ -1674,7 +1745,7 @@
           lid.
         </div>
       </section>
-<section class="doc-card reveal" id="verify">
+<section class="doc-card" id="verify">
         <p class="eyebrow">04 / trust, then flash</p>
         <h2>Check the download before you trust it</h2>
         <p>Everything for a release sits on the GitHub Releases tab:</p>
@@ -1732,7 +1803,7 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
           release.
         </p>
       </section>
-<section class="doc-card reveal" id="sdupdate" aria-label="Update from an SD card">
+<section class="doc-card" id="sdupdate" aria-label="Update from an SD card">
         <p class="eyebrow">05 / no cable, no computer</p>
         <h2>Update from an SD card</h2>
         <p class="lede">
@@ -1792,7 +1863,7 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
           device.
         </p>
       </section>
-<section class="doc-card reveal" id="esptool" aria-label="Flash from the command line">
+<section class="doc-card" id="esptool" aria-label="Flash from the command line">
         <p class="eyebrow">06 / esptool, over usb</p>
         <h2>Flash it from the command line</h2>
         <p class="lede">
@@ -1833,7 +1904,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           always starts fresh.
         </p>
       </section>
-<section class="doc-card reveal" id="offline" aria-label="Flash with no internet">
+<section class="doc-card" id="offline" aria-label="Flash with no internet">
         <p class="eyebrow">07 / nothing reaches the network</p>
         <h2>Flash on a machine with no internet</h2>
         <p class="lede">
@@ -1933,7 +2004,7 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           <code>site/installer/firmware</code>.
         </p>
       </section>
-<section class="doc-card reveal" id="encryption">
+<section class="doc-card" id="encryption">
         <p class="eyebrow">08 / read twice, flash once</p>
         <h2>Flash encryption, the final signer build</h2>
         <p>
@@ -2000,7 +2071,7 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           the moment to create keys you care about.
         </p>
       </section>
-<section class="doc-card reveal" id="firstboot">
+<section class="doc-card" id="firstboot">
         <p class="eyebrow">09 / seed words and passphrase</p>
         <h2>Create your keys</h2>
         <p class="lede">
@@ -2320,7 +2391,7 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           </li>
         </ol>
       </section>
-<section class="doc-card reveal" id="roundtrip">
+<section class="doc-card" id="roundtrip">
         <p class="eyebrow">10 / do it once with play money</p>
         <h2>Your first TESTNET round trip</h2>
         <p class="lede">
@@ -2370,7 +2441,7 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           </figure>
         </div>
       </section>
-<section class="doc-card reveal" id="cautions">
+<section class="doc-card" id="cautions">
         <p class="eyebrow">11 / it checks, you confirm</p>
         <h2>What KISS-signer checks before you sign</h2>
         <p class="lede">
@@ -2453,7 +2524,7 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
             <strong>THIS DEVICE</strong> adds the commit it was built from.</li>
         </ul>
       </section>
-<section class="doc-card reveal" id="storage">
+<section class="doc-card" id="storage">
         <p class="eyebrow">12 / three storage modes</p>
         <h2>Where your seed words are kept</h2>
         <p class="lede">
@@ -2574,7 +2645,7 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           Change modes under SETTINGS; in the simulator it costs nothing to try.
         </p>
       </section>
-<section class="doc-card reveal" id="simulator">
+<section class="doc-card" id="simulator">
         <p class="eyebrow">13 / no hardware required</p>
         <h2>Try it without hardware</h2>
         <p>
@@ -2599,26 +2670,6 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
     <script src="tours.js"></script>
     <script src="live.js"></script>
     <script>
-      const revealEls = document.querySelectorAll(".reveal");
-      if ("IntersectionObserver" in window) {
-        const observer = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                entry.target.classList.add("is-visible");
-                observer.unobserve(entry.target);
-              }
-            });
-          },
-          // a share of the topic's height never arrives for a topic several
-          // screens tall on a phone, so trigger on a fixed edge of the screen
-          { threshold: 0, rootMargin: "0px 0px -12% 0px" }
-        );
-        revealEls.forEach((el) => observer.observe(el));
-      } else {
-        revealEls.forEach((el) => el.classList.add("is-visible"));
-      }
-
       /* ---------- where you have been ----------
          localStorage, so it is this reader's browser and nothing else. Every
          access is guarded: a private window, cleared site data or a browser
@@ -3064,9 +3115,79 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           return a;
         }
 
+        /* ---------- motion, the way the guides site moves ----------
+           A topic fades in each time a reader opens one. The first time it
+           opens in a visit, its parts rise in one after another: what is on
+           screen at once, the rest as it scrolls into view. Nothing here
+           runs when the reader's system asks for less motion. */
+        const still = matchMedia("(prefers-reduced-motion: reduce)");
+        const risen = new Set();
+        let riseWatch = null;
+        let current = null;
+
+        function rise(els) {
+          els.forEach((el, i) => {
+            el.classList.add("rv");
+            el.style.transitionDelay = Math.min(i, 8) * 0.07 + "s";
+          });
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            els.forEach((el) => el.classList.add("rv-on"));
+          }));
+          /* once in, a part goes back to its own styles */
+          setTimeout(() => {
+            els.forEach((el) => {
+              el.classList.remove("rv", "rv-on");
+              el.style.transitionDelay = "";
+            });
+          }, 9 * 70 + 700);
+        }
+
+        function motion(target, opened) {
+          if (riseWatch) { riseWatch.disconnect(); riseWatch = null; }
+          /* anything still waiting in the topic just left shows now, so it
+             is never hidden on a later visit */
+          document.querySelectorAll(".rv:not(.rv-on)").forEach((el) => {
+            el.classList.remove("rv");
+            el.style.transitionDelay = "";
+          });
+          const changed = target !== current;
+          current = target;
+          if (still.matches) return;
+          if (opened && changed) {
+            target.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+          }
+          /* the live firmware moves on its own */
+          if (target.id === "tour" || risen.has(target.id)) return;
+          risen.add(target.id);
+          const parts = [];
+          Array.from(target.children).forEach((el) => {
+            if (el.matches("ol, ul")) parts.push(...el.children);
+            else parts.push(el);
+          });
+          const shown = [], below = [];
+          parts.forEach((el) => {
+            (el.getBoundingClientRect().top < innerHeight ? shown : below).push(el);
+          });
+          rise(shown);
+          below.forEach((el) => el.classList.add("rv"));
+          if (!below.length || !("IntersectionObserver" in window)) {
+            if (below.length) rise(below);
+            return;
+          }
+          riseWatch = new IntersectionObserver((entries) => {
+            const batch = [];
+            entries.forEach((e) => {
+              if (e.isIntersecting) { batch.push(e.target); riseWatch.unobserve(e.target); }
+            });
+            if (batch.length) rise(batch);
+          }, { rootMargin: "0px 0px -8% 0px" });
+          below.forEach((el) => riseWatch.observe(el));
+        }
+
         function show(id, opened) {
           const target = cards.find((c) => c.id === id) || cards[0];
           cards.forEach((c) => { c.hidden = c !== target; });
+          motion(target, opened);
 
           /* Motion runs only on a topic the reader opened, never on the one
              they merely landed on, and it stops the moment they leave. */
@@ -3126,77 +3247,114 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
       (function () {
         var toc = document.getElementById("docs-toc");
         if (!toc) return;
-        var spy;
+        var card = null, heads = [], links = [], pick = -1, queued = false;
 
-        function build(card) {
-          toc.textContent = "";
-          if (spy) { window.removeEventListener("scroll", spy); spy = null; }
-
-          /* Step and feature headings count. They were excluded because
-             listing them repeats the list beside itself, which is true, and
-             the price of being right about it was no column at all on the
-             topic most people land on. A reader arriving at a long topic
-             wants to see its shape more than they want the column to avoid
-             saying a thing twice. Callout headings stay out: a warning is an
-             interruption to the reading, not a section of it. */
-          var heads = card
-            ? Array.from(card.querySelectorAll("h3")).filter(function (h) {
-                return !h.closest(".danger, .note");
-              })
-            : [];
-          /* One is enough to be worth listing. Five topics have no subheading
-             at all and still show nothing, because a column headed "On this
-             page" with nothing under it is worse than the space it takes. */
-          if (heads.length < 1) { toc.hidden = true; return; }
-
-          var title = document.createElement("p");
-          title.textContent = "On this page";
-          toc.appendChild(title);
-
-          var links = new Map();
-          heads.forEach(function (h, i) {
-            if (!h.id) h.id = card.id + "-h" + i;
-            var a = document.createElement("a");
-            a.href = "#" + h.id;
-            a.textContent = h.textContent.trim();
-            /* the hash drives which topic shows, so a heading link has to move
-               the page itself rather than change it */
-            a.addEventListener("click", function (e) {
-              e.preventDefault();
-              h.scrollIntoView({ behavior: "smooth", block: "start" });
-            });
-            toc.appendChild(a);
-            links.set(h, a);
-          });
-          toc.hidden = false;
-
-          /* Which heading you are in is a scroll position question, not a
-             visibility one, and an observer cannot answer it at the foot of
-             the page: the last heading never reaches the band under the
-             topbar, so the mark sat one heading behind for the whole final
-             screen of every topic. Read the positions instead, and treat the
-             end of the document as the last heading outright. */
-          spy = function () {
-            var line = 140;
-            var cur = heads[0];
-            heads.forEach(function (h) {
-              if (h.getBoundingClientRect().top <= line) cur = h;
-            });
-            /* Headings in the last screenful never reach the line, because
-               there is no scroll left to carry them there. Once the page has
-               run out, the last heading is the one you are in. The few pixels
-               of slack cover a page that grows slightly as it settles. */
-            var doc = document.documentElement;
-            if (window.scrollY >= doc.scrollHeight - window.innerHeight - 4) {
-              cur = heads[heads.length - 1];
-            }
-            links.forEach(function (a, h) {
-              a.classList.toggle("is-here", h === cur);
-            });
-          };
-          window.addEventListener("scroll", spy, { passive: true });
-          spy();
+        /* A heading inside a closed "More" has no position: it reads as top
+           0, which is above any line, so it used to win from the first
+           scroll and the column sat on the last folded heading for the whole
+           topic. Only headings a reader can see are listed, and the list is
+           rebuilt when a fold opens or closes. */
+        function seen(h) {
+          var d = h.closest("details.more");
+          return !d || d.open;
         }
+
+        function build(c) {
+          if (c) card = c;
+          toc.textContent = "";
+          heads = []; links = []; pick = -1;
+          if (!card) { toc.hidden = true; return; }
+
+          /* Step and feature headings count; callout headings stay out: a
+             warning is an interruption to the reading, not a section of it. */
+          heads = Array.from(card.querySelectorAll("h3")).filter(function (h) {
+            return !h.closest(".danger, .note") && seen(h);
+          });
+
+          /* Every numbered step carries an LED, lit while it is the place
+             the reader is on, like the one on a board. */
+          card.querySelectorAll(".steps > li").forEach(function (li) {
+            if (!li.querySelector(":scope > .step-led")) {
+              var led = document.createElement("i");
+              led.className = "step-led";
+              led.setAttribute("aria-hidden", "true");
+              li.prepend(led);
+            }
+          });
+
+          if (heads.length) {
+            var title = document.createElement("p");
+            title.textContent = "On this page";
+            toc.appendChild(title);
+            heads.forEach(function (h, i) {
+              if (!h.id) h.id = card.id + "-h" + i;
+              var a = document.createElement("a");
+              a.href = "#" + h.id;
+              a.textContent = h.textContent.trim();
+              /* the hash drives which topic shows, so a heading link moves
+                 the page itself; the one picked stays lit until the reader
+                 scrolls on their own */
+              a.addEventListener("click", function (e) {
+                e.preventDefault();
+                pick = i;
+                mark();
+                h.scrollIntoView({ behavior: "smooth", block: "start" });
+              });
+              toc.appendChild(a);
+              links.push(a);
+            });
+          }
+          /* One heading is enough to list. A column headed "On this page"
+             with nothing under it is worse than the space it takes. */
+          toc.hidden = heads.length < 1;
+          mark();
+        }
+
+        /* Which heading you are in: the last one whose top has passed a
+           reading line. The line slides from under the top bar down to the
+           foot of the screen as the page scrolls from top to bottom, so the
+           headings light in even steps, each only once it is on screen, and
+           the last one by the bottom of the page. A fixed line never reached
+           the headings in the last screenful. */
+        function mark() {
+          queued = false;
+          var here = -1;
+          if (pick >= 0) {
+            here = pick;
+          } else if (heads.length) {
+            var max = document.documentElement.scrollHeight - innerHeight;
+            var line = 140 + (max > 0 ? (innerHeight - 140) * Math.min(1, scrollY / max) : 0);
+            here = 0;
+            heads.forEach(function (h, i) {
+              if (h.getBoundingClientRect().top < line) here = i;
+            });
+          }
+          links.forEach(function (a, i) { a.classList.toggle("is-here", i === here); });
+
+          var li = here >= 0 && heads[here].closest(".steps > li");
+          if (!card) return;
+          card.querySelectorAll(".steps > li").forEach(function (x) {
+            var past = false;
+            if (li && x.parentNode === li.parentNode) {
+              past = !!(x.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING);
+            }
+            x.classList.toggle("here", x === li);
+            x.classList.toggle("past", past);
+          });
+        }
+
+        function later() {
+          if (!queued) { queued = true; requestAnimationFrame(mark); }
+        }
+        addEventListener("scroll", later, { passive: true });
+        addEventListener("resize", later, { passive: true });
+        ["wheel", "touchmove", "keydown"].forEach(function (t) {
+          addEventListener(t, function () { pick = -1; }, { passive: true });
+        });
+        /* toggle does not bubble, so it is caught on the way down */
+        document.addEventListener("toggle", function (e) {
+          if (card && e.target.matches && e.target.matches("details.more") && card.contains(e.target)) build();
+        }, true);
 
         window.__docsToc = build;
         build(document.querySelector(".docs-body .doc-card:not([hidden])"));

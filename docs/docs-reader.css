@@ -121,7 +121,7 @@ pre {
 /* ---------- the four steps ---------- */
 .docs-body .steps { margin: 24px 0 8px; }
 .docs-body .steps li {
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: 50px minmax(0, 1fr);   /* 14 of it the step LED's */
   gap: 4px 18px;
   padding-bottom: 28px;
 }
@@ -129,7 +129,8 @@ pre {
   width: 32px; height: 32px;
   font-size: 0.65rem;            /* 13, digits in a ring */
 }
-.docs-body .steps li::after { left: 16px; top: 40px; }
+.docs-body .steps li::after { left: 34px; top: 40px; }
+.docs-body .steps .step-led { top: 13.5px; }   /* centred on the 32px ring */
 .docs-body .steps h3 { font-size: 0.9rem; margin: 5px 0 0; }   /* 18 */
 .docs-body .steps p { font-size: var(--t-body); line-height: 1.7; }
 .step-where { font-size: var(--t-label); letter-spacing: 0.14em; margin-top: 6px; }
@@ -255,7 +256,8 @@ pre {
 
   /* every topic prints, not only the one on screen */
   .docs-body .doc-card[hidden] { display: block !important; }
-  .reveal { opacity: 1 !important; transform: none !important; }
+  .rv { opacity: 1 !important; transform: none !important; }
+  .docs-body .steps .step-led { display: none; }
 
   /* the furniture is for the screen */
   .topbar,
