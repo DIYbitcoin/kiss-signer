@@ -2116,6 +2116,25 @@ static void cam_stop(void) {
   ioctl(s_cam.fd, VIDIOC_STREAMOFF, &type);
   for (int i = 0; i < 50 && s_cam.task; i++) vTaskDelay(pdMS_TO_TICKS(20));
   s_cam.streaming = false;
+  // The last pictures go with the stream. A QR code that was scanned, or the
+  // frames entropy was drawn from, must not stay in RAM as pixels until the
+  // next session overwrites them. The decoder scrubs its own copy
+  // (k_quirc_destroy); these are the capture buffers and, on the SPI boards,
+  // the preview scratch. Only once the stream task is gone: until then they
+  // are its to write. The sync pushes the zeros through the cache to the RAM.
+  if (s_cam.inited && !s_cam.task) {
+    for (int i = 0; i < CAM_BUF_NUM; i++) {
+      if (!s_cam.buf[i]) continue;   // inited means every one mapped
+      memset(s_cam.buf[i], 0, s_cam.buf_len);
+      esp_cache_msync(s_cam.buf[i], s_cam.buf_len, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+    }
+#if KISS_PANEL_SPI
+    if (s_scratch) {
+      memset(s_scratch, 0, s_scratch_len);
+      esp_cache_msync(s_scratch, s_scratch_len, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+    }
+#endif
+  }
   // After the join, never before: the strips are what the stream task draws.
   osd_strips_close();
   // Drop any preview rect with the stream that asked for it. A rect left set
