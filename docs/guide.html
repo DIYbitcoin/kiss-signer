@@ -1872,11 +1872,16 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
           terminal.
         </p>
         <p>
-          One tool, one command. macOS and Linux as written. On Windows use WSL
-          or Git Bash, or retype the last command on one line without the
-          <code>\</code> marks.
+          One tool, one command. macOS and Linux as written. On Windows, in
+          Command Prompt, type <code>py -m esptool</code> in place of
+          <code>esptool</code> and <code>^</code> in place of each
+          <code>\</code>.
         </p>
-<pre><code>pip install esptool        # or: pipx install esptool
+<pre><code># install esptool 5 or newer (older ones refuse this command):
+#   macOS    brew install esptool
+#   Linux    pipx install esptool
+#   Windows  py -m pip install esptool
+esptool version
 
 # find your device's port:
 #   macOS    /dev/cu.usbmodem*  (the 3.5in may show as /dev/cu.wchusbserial*)

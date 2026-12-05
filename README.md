@@ -150,7 +150,7 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 3. Flash.
 
    ```sh
-   pip install esptool
+   # esptool 5 or newer: brew install esptool (macOS) | pipx install esptool (Linux) | py -m pip install esptool (Windows)
    # port: /dev/cu.usbmodem* or /dev/cu.wchusbserial* (macOS) | /dev/ttyACM* (Linux) | COMx (Windows)
    esptool --chip esp32p4 -p <port> -b 460800 \
      --before default-reset --after no-reset write-flash \
