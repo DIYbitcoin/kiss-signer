@@ -112,7 +112,7 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 | | How | You need |
 | --- | --- | --- |
 | 🟢 **Easy** | Install page in your browser | Chrome or Brave, a USB cable |
-| 🟡 **Medium** | Verify the files yourself, then flash | A terminal, `gpg`, `esptool` |
+| 🟡 **Medium** | Verify the files yourself, then flash | Sparrow, a terminal, `esptool` |
 | 🔴 **Hard** | Build it from source | Docker |
 
 > [!WARNING]
@@ -166,8 +166,9 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 
 > [!TIP]
 > **No internet on that computer?** Download `kiss-signer-VERSION-offline.zip`
-> and its `.asc` instead. Verify the zip with `gpg --verify`, unzip it, run
-> `python3 serve.py` inside, and use the install page offline. The
+> and its `.asc` instead. Verify the zip the same way (its `.asc` is the
+> Signature), unzip it, double click `serve.command` (macOS) or `serve.bat`
+> (Windows), and use the install page offline. The
 > [guide](https://diybitcoin.github.io/kiss-signer/guide.html#offline) has the
 > steps.
 
