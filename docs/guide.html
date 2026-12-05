@@ -1696,8 +1696,17 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 
 shasum -a 256 --ignore-missing -c SHA256SUMS     # macOS
 sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
-        <p>Check one line: the key fingerprint gpg prints must read exactly:</p>
+        <p>
+          gpg must say <code>Good signature</code>, and the fingerprint it
+          prints must read exactly:
+        </p>
         <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
+        <p>
+          Then the line for your firmware file must end in <code>OK</code>.
+          No <code>gpg</code> command? Linux has it; on macOS install
+          <a href="https://gpgtools.org">GPG Suite</a>, on Windows
+          <a href="https://gpg4win.org">Gpg4win</a>.
+        </p>
         <p>
           One warning looks alarming but is normal:
           <code>WARNING: This key is not certified</code> shows for every key
@@ -1705,16 +1714,16 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
           fingerprint, not the name on it.
         </p>
         <p>
-          Also check this fingerprint somewhere other than this page, in case
-          the page itself was tampered with.
+          Also check it against the release notes on the Releases page, which
+          print it too, in case this page itself was tampered with.
         </p>
         <h3>Windows</h3>
         <p>
           Hash with <code>Get-FileHash kiss-signer-&lt;version&gt;.bin</code>
           (<code>-ws35.bin</code> on the Waveshare 3.5in, <code>-jc1060.bin</code>
           on the Guition 7in)
-          in PowerShell and compare against <code>SHA256SUMS</code> by eye. Verify the
-          signature with <a href="https://gpg4win.org">Gpg4win</a>.
+          in PowerShell and compare against <code>SHA256SUMS</code> by eye. The
+          two gpg lines work the same in Gpg4win.
         </p>
         <p>
           The install page, including the one in the offline zip, checks the

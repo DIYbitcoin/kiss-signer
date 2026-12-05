@@ -137,7 +137,8 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
    | Waveshare 3.5in | `kiss-signer-VERSION-ws35.bin` |
    | Guition 7in | `kiss-signer-VERSION-jc1060.bin` |
 
-2. Verify. Cross-check the fingerprint somewhere other than this page.
+2. Verify. gpg must say `Good signature` with this fingerprint, which the
+   release notes print too, and your file's line must end in `OK`.
 
    ```sh
    gpg --import kiss_signer_pgp.asc
