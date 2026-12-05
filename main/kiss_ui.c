@@ -17,7 +17,7 @@
 #include "kiss_scan.h"    // kiss_scan_open_raw: passphrase-from-QR
 #include "kiss_duress_ui.h"  // last setup step: the word that opens this signer
 #include "kiss_lastword.h"   // repair words by index, no allocation
-#include "kiss_fpfind.h"     // FIND WRONG WORD: the wrong word, by the paper's code
+#include "kiss_fpfind.h"     // SEARCH BY FINGERPRINT: the wrong word, by the paper's code
 #include "kiss_seed.h"
 #include "kiss_setup.h"   // optional full post-creation recovery rehearsal
 #include "pass_edit.h"      // insert/delete at the caret, tested in sim/test_passedit.c
@@ -1349,7 +1349,7 @@ static void fp_tap_cb(lv_event_t *e) {
   // Nor while the OTHER CODE list covers it: the owner is still comparing
   // codes, and TAP TO OPEN commits on a plain tap.
   if (e && s_slipscr) return;
-  // Nor while FIND WRONG WORD covers it.
+  // Nor while SEARCH BY FINGERPRINT covers it.
   if (e && kiss_fpfind_active()) return;
   // Nor for staged words other than the ones this screen showed: the owner
   // sees the fingerprint of what would be saved before saving it.
@@ -1511,7 +1511,7 @@ void kiss_ui_idle_wipe(void) {
   // the wipe would redraw the fingerprint under the empty passphrase. Its
   // repairs go too, so a tap already on its way finds nothing to stage.
   //
-  // A FIND WRONG WORD search stays, whatever page of it is up. It takes
+  // A SEARCH BY FINGERPRINT search stays, whatever page of it is up. It takes
   // minutes with nobody touching and works on the seed words alone, which
   // are staged and have no deadline in setup; its answer is staged with the
   // owner asked for the passphrase again (fp_find_found). The passphrase
@@ -2253,7 +2253,7 @@ static void show_fingerprint(void) {
   // Restoring, a paper whose code is not the SEED WORDS one has a slip the
   // checksum let through (1 time in 16). OTHER CODE lists the look alike
   // repairs that keep the checksum, each with its code (there is one for
-  // about 43% of 12 word seeds), and FIND WRONG WORD searches every other one
+  // about 43% of 12 word seeds), and SEARCH BY FINGERPRINT searches every other one
   // wrong seed word or swapped pair for the code on the paper.
   //
   // Typed restores only. Words out of an encrypted backup are not a copy in
@@ -2404,7 +2404,7 @@ static void fp_slips_more_cb(lv_event_t *e) {
   else fp_redraw_restaged();
 }
 
-// FIND WRONG WORD took seed words: staged in place of the typed ones, as a
+// SEARCH BY FINGERPRINT took seed words: staged in place of the typed ones, as a
 // repair is, if they are still the ones this screen was drawn from. The idle
 // wipe may have taken the passphrase and this screen during the search: the
 // words are staged all the same, and the login under the search asks for the

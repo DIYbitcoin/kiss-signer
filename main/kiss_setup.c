@@ -25,7 +25,7 @@
 #include "kiss_tapent.h"   // source 3: the timing of the user's own taps
 #include "kiss_dice.h"     // alternate path: verifiable off-device dice rolls
 #include "kiss_lastword.h"
-#include "kiss_fpfind.h"     // FIND WRONG WORD, over the check screen
+#include "kiss_fpfind.h"     // SEARCH BY FINGERPRINT, over the check screen
 #include "kiss_lookalike.h"
 #include "kiss_rehearse.h" // cards path: the checksum valid last words
 #include "kiss_cards_q.h"  // and whether those words were drawn or chosen
@@ -3568,7 +3568,7 @@ static int slips_find(int page)
     return s_nslip;
 }
 
-// FIND WRONG WORD took seed words: they go in place of the typed ones and on
+// SEARCH BY FINGERPRINT took seed words: they go in place of the typed ones and on
 // the way a repair goes, so the degenerate gate and the staging judge them.
 // Taken whenever the seed words fit: store_and_finish says itself what came
 // of them, on the setup screens under the search.
