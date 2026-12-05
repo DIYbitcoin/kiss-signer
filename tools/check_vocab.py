@@ -504,7 +504,6 @@ DOCS = [
     "SECURITY.md",
     "docs/index.html",
     "docs/guide.html",
-    "docs/verify-release.html",
     "docs/walkthrough.md",
     "docs/blind-draw.md",
     "docs/ecash-cold-storage.md",

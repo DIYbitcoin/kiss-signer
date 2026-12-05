@@ -58,7 +58,6 @@ INDEX = ROOT / "docs" / "index.html"
 # The one form a manifest name may take: release.json hands it to the page, and
 # the page turns it into a URL, so anything else is refused on both sides.
 MANIFEST_RE = re.compile(r"^manifest[\w-]*\.json$")
-DIGEST_RE = re.compile(r"\b[0-9a-f]{64}\b")
 
 
 def release_boards(release: dict) -> list:
@@ -69,52 +68,6 @@ def release_boards(release: dict) -> list:
         return [{"id": "guition", "manifest": "manifest.json",
                  "browserFirmware": release.get("browserFirmware") or {}}]
     return boards if isinstance(boards, list) else []
-
-
-def expect_var(board_id: str) -> str:
-    """The verify page's variable for a board's hash. The Guition's kept the
-    name it had when it was the only one."""
-    return "EXPECT" if board_id == "guition" else "EXPECT_" + board_id.upper()
-
-
-def verify_page_problems(text: str, boards: list) -> list:
-    """What docs/verify-release.html bakes, held against the release's boards.
-
-    A board in the release needs its hash, size and file name in the script and
-    in its line at the foot of the page. A board the page has a slot for and the
-    release does not carry needs that slot empty: left alone it would go on
-    passing the previous release's image as a match.
-    """
-    problems = []
-    by_id = {b.get("id"): b for b in boards}
-    slots = re.findall(r'<p class="mut expect" data-board="([\w-]+)">(.*?)</p>',
-                       text, flags=re.S)
-    slot_text = dict(slots)
-    for bid, board in by_id.items():
-        bf = board.get("browserFirmware") or {}
-        name = pathlib.PurePosixPath(bf.get("path", "")).name
-        var = expect_var(bid)
-        for decl in (f'var {var} = "{bf.get("sha256")}";',
-                     f'var {var}_SIZE = {bf.get("size")};',
-                     f'var {var}_NAME = "{name}";'):
-            if decl not in text:
-                problems.append(f"docs/verify-release.html lacks `{decl}` "
-                                f"from release.json")
-        line = slot_text.get(bid)
-        if line is None:
-            problems.append(f"docs/verify-release.html has no expected-hash line "
-                            f"for board {bid!r}")
-        elif bf.get("sha256", "-") not in line or name not in line:
-            problems.append(f"docs/verify-release.html's line for board {bid!r} "
-                            f"does not show {name} and its hash")
-    for bid, line in slots:
-        if bid in by_id:
-            continue
-        var = expect_var(bid)
-        if f'var {var} = "";' not in text or DIGEST_RE.search(line):
-            problems.append(f"docs/verify-release.html still carries a hash for "
-                            f"board {bid!r}, which this release has no image for")
-    return problems
 
 
 def install_button_live() -> bool:
@@ -225,34 +178,6 @@ def selftest() -> int:
     ]:
         got = [(b["id"], b["manifest"]) for b in release_boards(release)]
         ok = got == want
-        print("  %-52s %s (%s)" % (name, "ok" if ok else "FAILED", got))
-        bad += not ok
-        count += 1
-
-    # The verify page, in the three states a board's slot can be in.
-    def page(ws35_hash, ws35_line):
-        return (f'var EXPECT = "{"a" * 64}";\nvar EXPECT_SIZE = 3;\n'
-                f'var EXPECT_NAME = "kiss-signer-1.bin";\n'
-                f'var EXPECT_WS35 = "{ws35_hash}";\n'
-                f'var EXPECT_WS35_SIZE = {4 if ws35_hash else 0};\n'
-                f'var EXPECT_WS35_NAME = "{"kiss-signer-1-ws35.bin" if ws35_hash else ""}";\n'
-                f'<p class="mut expect" data-board="guition">Guition, '
-                f'<span class="mono">kiss-signer-1.bin</span>: {"a" * 64}</p>\n'
-                f'<p class="mut expect" data-board="ws35">{ws35_line}</p>\n')
-    one = [{"id": "guition", "browserFirmware": guition_fw}]
-    two = one + [{"id": "ws35", "browserFirmware": ws35_fw}]
-    for name, text, boards, want in [
-        ("a page baked for both boards passes",
-         page("b" * 64, "Waveshare, kiss-signer-1-ws35.bin: " + "b" * 64), two, 0),
-        ("an absent board with an empty slot passes",
-         page("", "Waveshare: no image in this release"), one, 0),
-        ("an absent board still showing a hash is caught",
-         page("b" * 64, "Waveshare, kiss-signer-1-ws35.bin: " + "b" * 64), one, 1),
-        ("a release board the page never baked is caught",
-         page("", "Waveshare: no image in this release"), two, 2),
-    ]:
-        got = len(verify_page_problems(text, boards)) >= 1
-        ok = got == bool(want)
         print("  %-52s %s (%s)" % (name, "ok" if ok else "FAILED", got))
         bad += not ok
         count += 1
@@ -450,17 +375,6 @@ def main() -> int:
     for board in boards or [{"id": "guition", "manifest": "manifest.json",
                              "browserFirmware": {}}]:
         problems += manifest_problems(board, version)
-
-    # docs/verify-release.html bakes the expected hash, size and filename so it
-    # works over file:// from the offline bundle with no network. A baked value
-    # that drifts is worse than no page at all: it tells someone their genuine
-    # download is corrupt, or worse, stays green for the previous release.
-    verify_page = ROOT / "docs" / "verify-release.html"
-    if verify_page.is_file() and release is not None:
-        text = verify_page.read_text()
-        problems += verify_page_problems(text, boards)
-        if version not in text:
-            problems.append(f"docs/verify-release.html does not name {version!r}")
 
     live = install_button_live()
 

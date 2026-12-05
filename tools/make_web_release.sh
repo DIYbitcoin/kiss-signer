@@ -683,63 +683,6 @@ json.dump({
 print(f"wrote {out}/release.json for {len(boards)} board(s) (authenticity: {status})")
 PY
 
-# 5.5 re-bake docs/verify-release.html against the release just written.
-# The page hashes a dropped file with no network, so the expected values have to
-# live inside it rather than be fetched. A stale bake is worse than no page: it
-# would call a genuine download corrupt, or stay green for the previous release.
-# tools/check_installer_version.py fails the build if these drift.
-#
-# Every board the table knows gets its slot rewritten, including a board this
-# release does not carry: its slot is emptied and says so, because a slot left
-# alone would go on vouching for the previous release's image. The Guition's
-# variables keep their old names (EXPECT, EXPECT_SIZE, EXPECT_NAME); another
-# board's carry its id (EXPECT_WS35, ...). A slot that is not in the page, or is
-# there twice, stops the release rather than being skipped.
-VERSION="$VERSION" TABLE_ROWS="$TABLE_ROWS" "$PY" - <<'PY'
-import json, os, pathlib, re, sys
-
-version = os.environ["VERSION"]
-page = pathlib.Path("docs/verify-release.html")
-if page.is_file():
-    rel = json.loads(pathlib.Path("docs/installer/release.json").read_text())
-    by_id = {b["id"]: b for b in rel["boards"]}
-    t = page.read_text()
-    for line in os.environ["TABLE_ROWS"].splitlines():
-        if not line:
-            continue
-        bid, label = line.split("|")
-        var = "EXPECT" + ("" if bid == "guition" else "_" + bid.upper())
-        bf = by_id[bid]["browserFirmware"] if bid in by_id else None
-        digest = bf["sha256"] if bf else ""
-        size = bf["size"] if bf else 0
-        name = pathlib.PurePosixPath(bf["path"]).name if bf else ""
-        if bf:
-            row = (f'{label}, <span class="mono">{name}</span>:\n'
-                   f'        <span class="mono">{digest}</span>')
-        else:
-            row = f"{label}: no image in this release"
-        counts = []
-        for pattern, value in (
-            (rf'var {var} = "[0-9a-f]*";', f'var {var} = "{digest}";'),
-            (rf'var {var}_SIZE = \d+;', f'var {var}_SIZE = {size};'),
-            (rf'var {var}_NAME = "[^"]*";', f'var {var}_NAME = "{name}";'),
-        ):
-            t, n = re.subn(pattern, lambda m, v=value: v, t)
-            counts.append(n)
-        t, n = re.subn(rf'(<p class="mut expect" data-board="{bid}">).*?(</p>)',
-                       lambda m, r=row: m.group(1) + r + m.group(2), t, flags=re.S)
-        counts.append(n)
-        if counts != [1, 1, 1, 1]:
-            sys.exit(f"FAIL: docs/verify-release.html has no single slot for the "
-                     f"{label} image ({var}: {counts}); nothing was re-baked")
-    t, n = re.subn(r'Expected for <b>[^<]*</b>',
-                   lambda m: f'Expected for <b>{rel["version"]}</b>', t)
-    if n != 1:
-        sys.exit("FAIL: docs/verify-release.html has no single 'Expected for' line")
-    page.write_text(t)
-    print("re-baked docs/verify-release.html")
-PY
-
 # 6. release notes, written before the zip so the zip can carry them: inside an
 # offline bundle they are the only copy of the verify commands, the fingerprint
 # and the changelog that does not need a network to read.

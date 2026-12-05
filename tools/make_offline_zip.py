@@ -56,11 +56,6 @@ SITE_REQUIRED = [
     # their network has bought it, and what they need is the one card that
     # flashes. OFFLINE_INDEX below is that page, and it is what the zip serves.
     "guide.html",
-    # The standalone release check. It bakes the expected hash and carries its
-    # own SHA256, so it is the one page here that still does something useful
-    # with no network at all — which is exactly the situation someone who
-    # unpacked this zip on an offline machine is in.
-    "verify-release.html",
     "app.js",
     "styles.css",
     # The guide's reader layer: the prose face, the type floor and the single
@@ -181,7 +176,7 @@ OFFLINE_INDEX = """<!doctype html>
       </a>
       <nav class="topnav" aria-label="Site">
         <a href="guide.html">Docs</a>
-        <a href="verify-release.html">Check the file</a>
+        <a href="guide.html#verify">Check the file</a>
       </nav>
     </header>
 
@@ -272,7 +267,7 @@ OFFLINE_INDEX = """<!doctype html>
         <p class="fineprint">
           <a class="motion-link" href="guide.html#firstboot">What happens next &rarr;</a>
           <a class="motion-link" href="guide.html#storage">Where your seed words are kept &rarr;</a>
-          <a class="motion-link" href="verify-release.html">Check the file yourself &rarr;</a>
+          <a class="motion-link" href="guide.html#verify">Check the file yourself &rarr;</a>
         </p>
       </section>
 

@@ -99,29 +99,11 @@ starts loading a file the bundle does not carry.
 
 ## Verifying a download (user)
 
-Most people should use [`docs/verify-release.html`](../verify-release.html),
-which hashes the file in the browser with no network and compares it against
-the published value, then gives the one GPG command below. It travels in the
-offline zip, so it works on an airgapped machine. The rest of this section is
-the same thing done entirely by hand.
-
-```sh
-# 1. the manifest is signed by the project key
-gpg --import kiss_signer_pgp.asc
-gpg --verify SHA256SUMS.asc SHA256SUMS
-
-# 2. the firmware matches the signed manifest
-shasum -a 256 -c SHA256SUMS --ignore-missing
-
-# the offline installer zip is signed on its own
-gpg --verify kiss-signer-<version>-offline.zip.asc kiss-signer-<version>-offline.zip
-
-# optional extra check (minisign)
-minisign -Vm kiss-signer-<version>.bin -p kiss_signer.pub
-```
-
-Cross-check the key fingerprint against a second channel (repo history,
-release notes, maintainer profile) before trusting it.
+Check a download in Sparrow: Tools, Verify Download, with
+`kiss_signer_pgp.asc` as Public Key and `SHA256SUMS.asc` (or the offline
+zip's `.asc`) as Signature. It must say Ready to install, and Signed By must
+show the fingerprint the release notes print. The
+[guide](../guide.html#verify) has the steps.
 
 ## The device side: SD firmware updates
 
