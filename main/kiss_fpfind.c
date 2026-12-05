@@ -292,7 +292,9 @@ static void none_draw(const char *title, const char *body)
 // the owner is told so here, and the answer stays to go BACK from.
 static void use_cb(lv_event_t *e)
 {
-    (void)e;
+    // Only from the answer on show: a retired USE button, still waiting to
+    // be deleted, must not retry an answer that was refused.
+    if (!s_scr || !wt_obj_within(lv_event_get_current_target(e), s_scr)) return;
     char m[WSEED_MAX_MNEMONIC];
     bool (*cb)(const char *) = s_found_cb;
     const bool ok = !running() && s_fs.found

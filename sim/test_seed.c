@@ -267,6 +267,9 @@ int test_seed_layer(void) {
             bad[3] ^= 1;
             schk("find: typed seed words that give the fingerprint match",
                  kiss_fpsearch_typed(orig, fp) == 1);
+            schk("find: typed seed words with extra spaces still match",
+                 kiss_fpsearch_typed("  legal winner thank year wave  sausage worth "
+                                     "useful legal winner thank yellow ", fp) == 1);
             schk("find: typed seed words with another fingerprint do not",
                  kiss_fpsearch_typed(orig, bad) == 0);
             schk("find: typed seed words failing the checksum are searched",

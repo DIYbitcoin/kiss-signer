@@ -2547,9 +2547,12 @@ int kiss_fpsearch_typed(const char *mnemonic, const uint8_t fp[4])
     kiss_fpsearch_t t;
     if (!fp || kiss_fpsearch_init(&t, mnemonic, fp) != 0) return -1;
     int r = idx_checksum(t.idx, t.n);
-    if (r == 1) {                       // valid: its own code may be the one
+    if (r == 1) {                       // valid: its own fingerprint may be the one
+        char m[WSEED_MAX_MNEMONIC];       // rebuilt, so spacing never matters
         uint8_t have[4];
-        r = kiss_seed_words_fp(mnemonic, have) != 0 ? -1 : !memcmp(have, fp, 4);
+        r = idx_words(t.idx, t.n, m, sizeof m) != 0 || kiss_seed_words_fp(m, have) != 0
+            ? -1 : !memcmp(have, fp, 4);
+        wally_bzero(m, sizeof m);
         wally_bzero(have, sizeof have);
     }
     kiss_fpsearch_wipe(&t);

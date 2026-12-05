@@ -2235,7 +2235,15 @@ static void show_fingerprint(void) {
                                      : STR_L_FP_PAPER_NEW_FMT), code);
         facts[nf++] = (wt_fact_t){ .cap = tr(STR_L_FP_PAPER_CAP),
                                    .val = paper, .icon = LV_SYMBOL_EDIT };
-        snprintf(s_fp_paper, sizeof s_fp_paper, "%s", paper);
+        // The repair list covers the card, so "this fingerprint" would point
+        // at nothing there: it always gets the digits.
+        if (nopass && s_restore_mode) {
+          char dig[12];
+          snprintf(dig, sizeof dig, "%02X%02X%02X%02X", sfp[0], sfp[1], sfp[2], sfp[3]);
+          snprintf(s_fp_paper, sizeof s_fp_paper, tr(STR_L_FP_PAPER_OLD_FMT), dig);
+        } else {
+          snprintf(s_fp_paper, sizeof s_fp_paper, "%s", paper);
+        }
       }
       kiss_wipe(sfp, sizeof sfp);
     }
@@ -2414,12 +2422,18 @@ static bool fp_find_found(const char *m) {
   return true;
 }
 
+// The search left with nothing taken. Other seed words may have been staged
+// meanwhile: the fingerprint screen under it is drawn again from them.
+static void fp_find_back(void) {
+  if (s_fpscr && kiss_seed_stage_gen() != s_fp_gen) fp_redraw_restaged();
+}
+
 static void fp_find_open(void) {
   if (!s_fpscr || kiss_seed_stage_gen() != s_fp_gen) { fp_redraw_restaged(); return; }
   char m[WSEED_MAX_MNEMONIC];
   if (kiss_seed_load(m, sizeof m) == 0) {
     fp_slips_close(false);
-    kiss_fpfind_open(m, fp_find_found, NULL);
+    kiss_fpfind_open(m, fp_find_found, fp_find_back);
   }
   kiss_wipe(m, sizeof m);
 }
