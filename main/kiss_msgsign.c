@@ -30,11 +30,9 @@
 //                   one shown; the coordinator's own check then fails.
 //
 // WHAT IS SIGNED is always the double SHA256 of the fixed header, the length
-// and the message. The header starts every signed text, so no input chooses
-// the 32 bytes that are signed. The text hashed for a transaction is never
-// such a text (it ends in hash type bytes a message here cannot hold, or is
-// hashed another way for taproot), so one signature standing for both would
-// take two different texts with the same SHA256.
+// and the message, built here. The request supplies the message and nothing
+// else: it cannot hand this signer 32 bytes to sign as they are, so it
+// cannot hand it a transaction's.
 #include "kiss_msgsign.h"
 
 #include <string.h>

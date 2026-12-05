@@ -1279,8 +1279,10 @@ int main(void)
             int rc = kiss_msg_parse(t, n, &rq);
             if (rc == KISS_MSG_OK) {
                 taken++;
-                int whole = rq.msg > t && rq.msg_len >= 1 &&
-                            rq.msg + rq.msg_len == t + n;
+                // The length first, so no pointer is formed from a length
+                // a faulty parser made up.
+                int whole = rq.msg_len >= 1 && rq.msg_len < n &&
+                            rq.msg == t + (n - rq.msg_len);
                 for (size_t k = 0; whole && k < rq.msg_len; k++) {
                     unsigned char c = (unsigned char)rq.msg[k];
                     if (c != '\n' && (c < 0x20 || c > 0x7E)) whole = 0;
