@@ -12,7 +12,7 @@ WALLY=components/libwally-core
 # kiss_psbt.c streams the signature fingerprint through cUR's sha256 instead
 # of filling 4KB of stack (468aa2a6). sim/build_test.sh gained the include and
 # the source that day; this compile did not, and broke on the header.
-clang -O1 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-const-int-float-conversion -Wno-missing-field-initializers -Wno-deprecated-declarations \
+python3 sim/kcc.py clang -O1 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-const-int-float-conversion -Wno-missing-field-initializers -Wno-deprecated-declarations \
   -DNDEBUG=1 -DBUILD_MINIMAL=1 -DECMULT_WINDOW_SIZE=8 \
   -I"$WALLY" \
   -I"$WALLY/upstream" \

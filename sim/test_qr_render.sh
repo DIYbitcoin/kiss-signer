@@ -18,7 +18,7 @@ if [[ ${KISS_QR_RENDER_SANITIZE:-0} == 1 ]]; then
   SANITIZE="-g -fsanitize=address,undefined -fno-omit-frame-pointer"
 fi
 # Word splitting of the simulator source lists/board flags is intentional.
-clang -O1 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-implicit-const-int-float-conversion \
+python3 sim/kcc.py clang -O1 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-implicit-const-int-float-conversion \
   -Wno-missing-field-initializers -Wno-deprecated-declarations $SANITIZE \
   $KISS_BOARD_CFLAGS -DSIMULATOR -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
   -DK_QUIRC_ADAPTIVE_THRESHOLD -DK_QUIRC_BILINEAR_THRESHOLD \
