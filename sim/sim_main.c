@@ -6189,14 +6189,15 @@ int main(void) {
     static char ms_long[1400];
     {
       // Sentences that name their own number, so a page can be asked for the
-      // exact line that must be on it and for the one that must not.
+      // exact line that must be on it, and one last word that cannot be cut
+      // in two: on a small screen the last sentence itself runs over a page.
       size_t o = (size_t)snprintf(ms_long, sizeof ms_long,
                                   "signmessage m/84h/%dh/0h/1/7 ascii:",
                                   kiss_testnet() ? 1 : 0);
       for (int i = 1; i <= 24 && o + 60 < sizeof ms_long; i++)
         o += (size_t)snprintf(ms_long + o, sizeof ms_long - o,
                               "L%02d: this line of the statement is here to be read.%s",
-                              i, i == 24 ? "" : (i % 6 == 0 ? "\n\n" : " "));
+                              i, i == 24 ? " [END]" : (i % 6 == 0 ? "\n\n" : " "));
     }
     char ms_short[96], ms_chars[96];
     snprintf(ms_short, sizeof ms_short,
@@ -6247,7 +6248,7 @@ int main(void) {
         must_show("msg/long next", tr(STR_MS_NEXT));
         must_not_show("msg/long no slide before the last page",
                       tr(STR_S_HOLD_TO_SIGN));
-        must_not_show("msg/long last line is not on page 1", "L24:");
+        must_not_show("msg/long the end is not on page 1", "[END]");
         // A double tap on NEXT PAGE turns one page, not two: the second tap
         // lands inside the new page's hold and is not taken.
         tap_str(STR_MS_NEXT, 3, 3);
@@ -6259,13 +6260,13 @@ int main(void) {
         int turns = 0;
         while (turns < 40 &&
                !find_label_text(lv_screen_active(), tr(STR_S_HOLD_TO_SIGN))) {
-          must_not_show("msg/long no last line without the slide",
-                        "L24:");
+          must_not_show("msg/long no end without the slide",
+                        "[END]");
           tap_str(STR_MS_NEXT, 3, 30);   // a page holds 300 ms before it turns
           turns++;
         }
         save("/tmp/sim_msg_page_last.ppm");
-        must_show("msg/long last line", "L24:");
+        must_show("msg/long the end is on the last page", "[END]");
         must_show("msg/long slide on the last page", tr(STR_S_HOLD_TO_SIGN));
         must_not_show("msg/long no next on the last page", tr(STR_MS_NEXT));
         if (turns < 1) {
