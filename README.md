@@ -155,8 +155,9 @@ topic flashes the files with esptool.
 
 ### 🔴 Hard: build it from source
 
-You only need Docker. `KISS_UNSIGNED=1` builds without the release key, so
-you get the same firmware without its signature.
+You only need Docker. Check out the release's tag, then build.
+`KISS_UNSIGNED=1` builds without the release key, so you get the same firmware
+without its signatures.
 
 ```sh
 KISS_UNSIGNED=1 tools/build_release.sh                   # Guition 4.3in
@@ -164,12 +165,17 @@ KISS_UNSIGNED=1 KISS_BOARD=ws35 tools/build_release.sh   # Waveshare 3.5in
 KISS_UNSIGNED=1 KISS_BOARD=jc1060 tools/build_release.sh # Guition 7in
 ```
 
-Each writes its image to its own `build-release*` folder. Compare it with the
-image the [reproducible build](.github/workflows/reproducible-build.yml) job
-made for that release on `main`, not with `SHA256SUMS`, which lists the signed
-images. On an Apple silicon Mac a few stamped bytes differ, so compare with
-`python3 tools/check_repro_match.py`, which tells those apart from a real
-difference.
+Each board writes to its own `build-release*` folder. Check the image you
+downloaded against it:
+
+```sh
+python3 tools/check_repro_match.py --release kiss-signer-VERSION.bin build-release
+```
+
+It passes when the download is your build plus the release signatures, which
+only the release key can make. It allows the few bytes that differ between
+computers (a hash of the debug data), and nothing else. If you built a
+different commit from the release's, it says which commit to check out.
 
 ## 🔄 Updating
 

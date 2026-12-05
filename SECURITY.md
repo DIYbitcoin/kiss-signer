@@ -88,8 +88,8 @@ hashes, so report against a `main` tag where you can.
 
 ## Verifying what you run
 
-Every release is rebuilt by the reproducible build job on `main`. Rebuild the
-tag without the signature (see "Build it from source" in the README) and
-compare with that job's image before you trust a binary, especially one you
-did not download from the Releases page. If they disagree, that is a report
-worth sending.
+Every release can be rebuilt from its tag. Rebuild it (see "Build it from
+source" in the README) and check the image with
+`tools/check_repro_match.py --release` before you trust a binary, especially
+one you did not download from the Releases page. If they disagree, that is a
+report worth sending.

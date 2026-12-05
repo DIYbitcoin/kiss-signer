@@ -21,6 +21,7 @@ build reproduces rather than asserting it.
 
     python3 tools/check_repro_match.py A.bin B.bin
     python3 tools/check_repro_match.py --build-dirs DIR_A DIR_B
+    python3 tools/check_repro_match.py --release RELEASE.bin BUILD_DIR
     python3 tools/check_repro_match.py --selftest
 
 --build-dirs is the per-board form, one call per board's release build. It
@@ -30,6 +31,11 @@ ota data byte for byte -- and it refuses two directories that built different
 boards before it compares a byte. With two boards there are two app names, and
 an image checked against the other board's image differs everywhere, which
 reads as a broken toolchain rather than as the wrong pair of files.
+
+--release compares a downloaded release image, the full kiss-signer-VERSION.bin
+or the SD card -update.bin, with your own unsigned build of the commit it was
+made from: every part at its offset, erased flash between them, and after the
+app nothing but its signatures, which only the release key can make.
 
 Exit 0 when the images differ only where they must.
 """
@@ -157,6 +163,113 @@ def compare_dirs(dir_a, dir_b):
     return lines, failed
 
 
+# What the release adds after the app: espsecure's ECDSA V2 signature sector,
+# and on the SD update image also the post quantum one (tools/pq_sign.py).
+# Neither is code the bootloader loads, and neither can be rebuilt without the
+# release key, so a rebuild is compared with everything up to them.
+SIG_SECTOR = 4096
+ECDSA_MAGIC = b"\xe7\x03\x00\x00"
+PQ_MAGIC = b"KPQ1"
+HEX = set(b"0123456789abcdef")
+
+
+def stamp_hint(a, b, offending):
+    """A line naming the build commits when the only bytes that differ are the
+    short commit hash build_release.sh bakes into the image, else None."""
+    lo, hi = offending[0], offending[-1] + 1
+    if hi - lo != len(offending) or hi - lo > 16:
+        return None
+    while lo > 0 and a[lo - 1] in HEX and b[lo - 1] in HEX:
+        lo -= 1
+    while a[hi] in HEX and b[hi] in HEX:
+        hi += 1
+    ra, rb = a[lo:hi], b[lo:hi]
+    if not 7 <= len(ra) <= 12 or a[hi] != 0 or b[hi] != 0:
+        return None
+    return (f"      The only difference is the build commit stamped into the "
+            f"image: the release says {ra.decode()}, your build says "
+            f"{rb.decode()}.\n      Check out {ra.decode()} and build again.")
+
+
+def compare_release(release, build_dir):
+    """(lines, failed) for a published image against a release build directory
+    of the same board: the merged kiss-signer-VERSION.bin, or the SD update
+    kiss-signer-VERSION-update.bin, which is the app alone."""
+    got = load_parts(build_dir)
+    if isinstance(got, str):
+        return [f"FAIL: {got}"], True
+    app, parts = got
+    try:
+        with open(release, "rb") as f:
+            rel = f.read()
+        blobs = {}
+        for off, name in parts.items():
+            with open(os.path.join(build_dir, name), "rb") as f:
+                blobs[int(off, 16)] = (name, f.read())
+    except OSError as exc:
+        return [f"FAIL: {exc}"], True
+
+    app_off = next(o for o, (n, _) in blobs.items() if n == app)
+    app_len = len(blobs[app_off][1])
+    if len(rel) - app_len in (SIG_SECTOR, 3 * SIG_SECTOR) and \
+            rel[app_len:app_len + 4] == ECDSA_MAGIC:
+        # The SD update image: the app at offset 0 and its signatures.
+        blobs = {0: blobs[app_off]}
+        app_off = 0
+    lines, failed = [], False
+
+    # Every byte of the release up to the signatures is accounted for: each
+    # part at its offset, and erased flash (0xFF) between them.
+    pos = 0
+    for off in sorted(blobs):
+        name, mine = blobs[off]
+        gap = rel[pos:off]
+        if gap.strip(b"\xff"):
+            lines.append(f"FAIL: bytes before {name} at {off:#x} are not erased "
+                         f"flash")
+            failed = True
+        theirs = rel[off:off + len(mine)]
+        pos = off + len(mine)
+        if name != app:
+            if theirs == mine:
+                lines.append(f"PASS: {name} at {off:#x} is byte-identical")
+            else:
+                lines.append(f"FAIL: {name} at {off:#x} differs")
+                failed = True
+            continue
+        got = compare(theirs, mine)
+        if isinstance(got, str):
+            lines.append(f"FAIL: {name}: {got}")
+            failed = True
+        elif got[1]:
+            lines.append(f"FAIL: {name} at {off:#x}: {len(got[1])} byte(s) "
+                         f"differ outside the allowed windows, first at "
+                         f"{got[1][0]:#08x}")
+            hint = stamp_hint(theirs, mine, got[1])
+            if hint:
+                lines.append(hint)
+            failed = True
+        else:
+            lines.append(f"PASS: {name} at {off:#x}, {len(mine)} bytes, "
+                         f"{got[0]} differ and all inside the allowed windows")
+
+    tail = rel[pos:]
+    want = [ECDSA_MAGIC] if len(tail) == SIG_SECTOR else \
+        [ECDSA_MAGIC, PQ_MAGIC] if len(tail) == 3 * SIG_SECTOR else None
+    if want is None or tail[:4] != want[0] or \
+            (len(want) > 1 and tail[SIG_SECTOR:SIG_SECTOR + 4] != want[1]):
+        lines.append(f"FAIL: the release has {len(tail)} bytes after the app "
+                     f"that are not its signatures")
+        failed = True
+    else:
+        lines.append(f"PASS: after the app, {len(tail)} bytes of signature "
+                     f"({'ECDSA' if len(want) == 1 else 'ECDSA and SLH-DSA'})")
+    if failed:
+        lines.append("      This release is not the firmware this directory "
+                     "built.")
+    return lines, failed
+
+
 def selftest():
     bad = 0
     cases = 0
@@ -250,6 +363,65 @@ def selftest():
         made.append(e)
         check("a directory with no flasher_args.json is refused",
               compare_dirs(a, e)[1], True)
+
+        # --release: a published image against a build directory. The merged
+        # image is the parts at their offsets with erased flash between them,
+        # then the ECDSA sector; the SD update is the app, ECDSA, then SLH-DSA.
+        sig = ECDSA_MAGIC + b"\x00" * 1212 + b"\xff" * (SIG_SECTOR - 1216)
+        pq = PQ_MAGIC + b"\x11" * (2 * SIG_SECTOR - 4)
+        boot = b"boot" * 64
+        app_rel = poke(base, ELF_SHA_OFF, ELF_SHA_LEN)
+
+        def merged(app_bytes, gap=b"\xff"):
+            out = bytearray(b"\xff" * 0x20000)
+            out[0x2000:0x2000 + len(boot)] = boot
+            if gap != b"\xff":
+                out[0x3000] = gap[0]
+            return bytes(out) + app_bytes
+
+        def release(blob):
+            fd, path = tempfile.mkstemp()
+            os.write(fd, blob)
+            os.close(fd)
+            made.append(path)
+            return path
+
+        def rel_fails(blob):
+            return compare_release(release(blob), a)[1]
+
+        check("a merged release of the same build passes",
+              rel_fails(merged(app_rel) + sig), False)
+        check("an SD update of the same build passes",
+              rel_fails(app_rel + sig + pq), False)
+        check("a byte of code in the release is NOT allowed",
+              rel_fails(merged(poke(app_rel, code)) + sig), True)
+        check("a byte of code in the SD update is NOT allowed",
+              rel_fails(poke(app_rel, code) + sig + pq), True)
+        check("a bootloader byte in the release is NOT allowed",
+              rel_fails(merged(app_rel).replace(boot, b"boot" * 63 + b"bopt")
+                        + sig), True)
+        check("bytes between the parts must be erased flash",
+              rel_fails(merged(app_rel, gap=b"\x00") + sig), True)
+        check("a release with no signature after the app is refused",
+              rel_fails(merged(app_rel)), True)
+        check("anything after the signature is refused",
+              rel_fails(merged(app_rel) + sig + b"\x00"), True)
+        check("a sector after the app that is not a signature is refused",
+              rel_fails(merged(app_rel) + b"\x00" * SIG_SECTOR), True)
+        check("an SD update whose second signature is not SLH-DSA is refused",
+              rel_fails(app_rel + sig + b"\x00" * 2 * SIG_SECTOR), True)
+
+        # The stamp: a build of the wrong commit says which one to build.
+        stamped = bytearray(base)
+        stamped[0x200:0x209] = b"143cbcd9\x00"
+        theirs = bytearray(stamped)
+        theirs[0x200:0x208] = b"9f63c65c"
+        got = compare(bytes(theirs), bytes(stamped))
+        hint = stamp_hint(bytes(theirs), bytes(stamped), got[1]) or ""
+        check("a different build commit is named",
+              "release says 9f63c65c, your build says 143cbcd9" in hint, True)
+        check("a difference in code is not called a stamp",
+              stamp_hint(base, poke(base, code), [code]), None)
     finally:
         for d in made:
             shutil.rmtree(d, ignore_errors=True)
@@ -268,6 +440,15 @@ def main(argv):
         if failed:
             return 1
         print(f"PASS: {argv[2]} and {argv[3]} built the same firmware.")
+        return 0
+    if len(argv) == 4 and argv[1] == "--release":
+        lines, failed = compare_release(argv[2], argv[3])
+        for line in lines:
+            print(line)
+        if failed:
+            return 1
+        print(f"PASS: {argv[2]} is the firmware {argv[3]} built, "
+              f"plus its signatures.")
         return 0
     if len(argv) != 3:
         print(__doc__.strip())

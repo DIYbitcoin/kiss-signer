@@ -75,11 +75,14 @@ shape: download, verify, install, changelog. The installer page is a later
 GitHub Pages path, not the beta install path.
 
 Tag the release with the same key, so someone building from source can check
-the code is the one released. It is one more tap on the YubiKey:
+the code is the one released. Tag the commit the images were built from, the
+`commit:` line `tools/build_release.sh` printed, because that hash is baked
+into the firmware and a rebuild of any other commit differs in it. It is one
+more tap on the YubiKey:
 
 ```sh
 git -c gpg.format=openpgp tag -s -u 166ACBF37786FCEAA69496DE886F1BFEB84EF1C0 \
-    v<version> -m "KISS Signer <version>"
+    v<version> <build commit> -m "KISS Signer <version>"
 git tag -v v<version>    # must say Good signature from "KISS Signer releases"
 ```
 
