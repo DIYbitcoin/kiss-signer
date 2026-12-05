@@ -27,17 +27,13 @@ gpg --armor --export <KEYID> > docs/installer/kiss_signer_pgp.asc   # commit thi
 
 > **The key committed today is that uid**, since 0d56077f, and its fingerprint
 > is `166A CBF3 7786 FCEA A694 96DE 886F 1BFE B84E F1C0`. It carries two older
-> uids underneath, from before the rename; `gpg --verify` prints the primary one
-> and nothing else, so what a user sees is the line above.
+> uids underneath, from before the rename; Sparrow's Signed By line shows the
+> primary one, so what a user sees is the line above.
 >
-> A uid is unauthenticated free text and the fingerprint is the real identity,
-> but `docs/guide.html` quotes the **actual** output of `gpg --verify`, uid and
-> all, so nobody is told to expect a line they will never see. It named the
-> older uid for 540 commits after the export was refreshed, which is the drift
-> this note exists to catch.
->
-> **If you rotate this key or change its uid, update that block in
-> `docs/guide.html` in the same commit** — the uid line and the fingerprint.
+> **If you rotate this key, change its fingerprint everywhere it is printed in
+> the same commit:** `docs/installer/release.json` (the install page, the
+> offline zip and the release notes read it from there), `docs/guide.html`,
+> `README.md` and `docs/security-plan.md`, and the @KISS_signer profile on X.
 
 That key lives on the same YubiKey as the one below, moved there with
 `keytocard` rather than regenerated, so the fingerprint users check is
