@@ -1222,8 +1222,11 @@ int main(void)
     // ── a message signing request: the text of one QR code ─────────────────
     // Each text is handed over in a heap block of exactly its length with no
     // NUL after it, so a read past the end is an ASAN stop. What the parser
-    // lets through must be a message the screen can show whole, and no text
-    // but the one that was reviewed gets a signature.
+    // lets through must be printable text that runs to the end of the block,
+    // and the signing call must agree with the review about which texts are
+    // the reviewed request. The review is the yardstick here, so this run is
+    // about memory and agreement; sim/test_msgsign.c holds the outside
+    // vectors and the length limit (no text here is long enough to meet it).
     {
         static const char ok[] =
             "signmessage m/84h/0h/0h/0/5 ascii:I own this address.\nSigned today.";
@@ -1277,7 +1280,7 @@ int main(void)
             if (rc == KISS_MSG_OK) {
                 taken++;
                 int whole = rq.msg > t && rq.msg_len >= 1 &&
-                            rq.msg_len <= KISS_MSG_MAX && rq.msg + rq.msg_len == t + n;
+                            rq.msg + rq.msg_len == t + n;
                 for (size_t k = 0; whole && k < rq.msg_len; k++) {
                     unsigned char c = (unsigned char)rq.msg[k];
                     if (c != '\n' && (c < 0x20 || c > 0x7E)) whole = 0;
@@ -1310,7 +1313,7 @@ int main(void)
             }
             free(t);
         }
-        chkb("msg fuzz: what the parser takes is a message the screen can show", loose == 0);
+        chkb("msg fuzz: what the parser takes is printable text to the end", loose == 0);
         chkb("msg fuzz: only the reviewed request is signed", wrong == 0);
         chkb("msg fuzz: some bent requests still parse and review", taken > 1000 && reviewed > 100);
         printf("PASS: 200000 message requests (%d parsed, %d reviewed)\n", taken, reviewed);

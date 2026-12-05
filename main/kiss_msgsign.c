@@ -31,8 +31,10 @@
 //
 // WHAT IS SIGNED is always the double SHA256 of the fixed header, the length
 // and the message. The header starts every signed text, so no input chooses
-// the 32 bytes that are signed, and the bytes a transaction signature is made
-// over hold zero bytes that a message here cannot.
+// the 32 bytes that are signed. The text hashed for a transaction is never
+// such a text (it ends in hash type bytes a message here cannot hold, or is
+// hashed another way for taproot), so one signature standing for both would
+// take two different texts with the same SHA256.
 #include "kiss_msgsign.h"
 
 #include <string.h>
@@ -41,8 +43,8 @@ static const char KW[]  = "signmessage ";
 static const char TAG[] = "ascii:";
 
 // One path part: decimal, no sign, no leading zero, under 2^31, then at most
-// one of ' h H. The canonical form is the only one a coordinator writes, and
-// taking only that leaves no second spelling of a path to reason about.
+// one of ' h H. Those three marks are the same hardened part, so a path has
+// one number per part and no second key behind another spelling.
 static int path_part(const char **pp, const char *end, uint32_t *out)
 {
     const char *p = *pp;
@@ -143,8 +145,10 @@ static int review_keyed(const char *txt, size_t len, kiss_msg_review_t *rv,
     int rc = kiss_msg_parse(txt, len, &rq);
     if (rc != KISS_MSG_OK)
         return rc;
-    // The transaction signer's rule, not a copy of it: what may sign a spend
-    // and what may sign a message are the same set of keys by construction.
+    // The transaction signer's rule for its ordinary inputs, not a copy of
+    // it: a key that may sign a message is one that may sign such a spend.
+    // (The silent payment keys the transaction signer also uses are not
+    // reachable here.)
     const uint32_t purpose = kiss_psbt_path_purpose(rq.path, 5);
     if (!purpose)
         return kiss_psbt_path_other_network(rq.path, 5) ? KISS_MSG_E_NETWORK

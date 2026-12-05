@@ -191,6 +191,7 @@ static void signature_screen(void)
     }
     rows[o] = 0;
     lv_obj_t *t = wt_lbl(s_scr, rows, COL_X, WT_LANE_Y, f, WT_INK);
+    kiss_wipe(rows, sizeof rows);
     lv_obj_update_layout(t);
     const int ny = WT_LANE_Y + lv_obj_get_height(t) + SY(14);
     wt_note(s_scr, tr(STR_MS_SIG_NOTE), COL_X, ny, COL_W,
@@ -247,6 +248,9 @@ static int paginate(const char *m, size_t n, const lv_font_t *f, int max_w,
 // between them. Returns how many bytes of the message the page holds, each
 // of them either a character written to out or the line feed that ended a
 // line, or -1 when the lines do not end exactly where the page does.
+// What this shows is every character, in order, once. Where a line ends is
+// layout: a line feed in the message and a wrap draw alike, and a space at
+// the end of a line draws as nothing.
 static int page_text(int p, char *out, size_t cap)
 {
     const char *m = s_rv.msg;
@@ -292,10 +296,10 @@ static bool glyphs_whole(const lv_font_t *f)
 }
 
 // The pages, laid end to end, are the message: they start at its first byte,
-// each starts where the one before ended, and the last ends at its last.
+// each starts where the one before ended, the last ends at its last, and
+// each one's lines fit its label and end exactly where the page does.
 static bool pages_whole(void)
 {
-    size_t total = 0;
     if (s_npages < 1 || s_pg[0] != 0 || s_pg[s_npages] != s_rv.msg_len)
         return false;
     for (int p = 0; p < s_npages; p++) {
@@ -304,9 +308,8 @@ static bool pages_whole(void)
         const int held = page_text(p, s_ptxt, sizeof s_ptxt);
         if (held < 0 || (size_t)held != (size_t)(s_pg[p + 1] - s_pg[p]))
             return false;
-        total += (size_t)held;
     }
-    return total == s_rv.msg_len;
+    return true;
 }
 
 // ---- review and sign ----
@@ -316,6 +319,13 @@ static void sign_now(lv_timer_t *t)
     s_sign_timer = NULL;
     int rc = kiss_msg_sign(s_txt, s_len, &s_rv, s_sig, sizeof s_sig);
     s_signing = false;
+    // Signed or refused, the request has done its work: only the answer is
+    // kept for the next screen.
+    kiss_wipe(s_txt, sizeof s_txt);
+    kiss_wipe(s_ptxt, sizeof s_ptxt);
+    memset(&s_rv, 0, sizeof s_rv);
+    s_len = 0;
+    s_npages = s_page = 0;
     if (rc != KISS_MSG_OK) {
         refusal_screen(rc);
         return;
@@ -428,7 +438,9 @@ static void review_screen(void)
     lv_obj_set_style_text_letter_space(ml, 0, 0);
     lv_obj_set_style_base_dir(ml, LV_BASE_DIR_LTR, 0);
     lv_obj_set_width(ml, LV_SIZE_CONTENT);
-    lv_label_set_text(ml, s_ptxt);
+    // The label reads s_ptxt where it lies: no copy of the message on the
+    // LVGL heap to outlive the screen, and forget() wipes the one there is.
+    lv_label_set_text_static(ml, s_ptxt);
     lv_obj_set_pos(ml, FRAME_PAD_X, FRAME_PAD_Y);
     lv_obj_update_layout(ml);
     // Laid out, the page is inside its frame, or it is not shown at all.

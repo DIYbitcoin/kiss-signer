@@ -76,8 +76,13 @@ int kiss_msg_review(const char *txt, size_t len, kiss_msg_review_t *rv);
 
 // THE ONE CALL THAT MAKES A SIGNATURE. It does not trust the review it is
 // handed: it reviews the same text again with the keys open now and signs
-// only if that agrees with `shown` in every field, so a request cannot be
-// swapped, and a session, network or seed cannot change, between the screen
-// and the signature. sig is "" on every refusal.
+// only if that agrees with `shown` in the session, the kind of address, the
+// chain, the number, the address and the 32 bytes to sign, so a request
+// cannot be swapped, and a session or seed cannot change, between the screen
+// and the signature. The 32 bytes stand for the message: shown->msg and
+// msg_len are not read. Mainnet against the test networks changes the path
+// rule and the address and so refuses; testnet and signet are one network to
+// a signer with no node (kiss_crypto.h) and a switch between those two
+// changes nothing that is shown or signed. sig is "" on every refusal.
 int kiss_msg_sign(const char *txt, size_t len, const kiss_msg_review_t *shown,
                   char *sig, size_t cap);

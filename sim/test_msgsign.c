@@ -562,6 +562,23 @@ static void test_state(void)
          SIGN(A, &a) == KISS_MSG_E_NETWORK && sig[0] == 0);
     kiss_set_network(KISS_NET_MAIN);
 
+    // Testnet and signet are one network to a signer with no node
+    // (kiss_crypto.h): same coin, same address. A switch between those two
+    // changes nothing shown or signed, so the request stays good.
+    static const char T[] = KW "m/84h/1h/0h/0/3 ascii:hello";
+    kiss_msg_review_t tn;
+    kiss_set_network(KISS_NET_TESTNET);
+    mchk("state: a testnet request reviews",
+         kiss_msg_review(T, strlen(T), &tn) == KISS_MSG_OK);
+    kiss_set_network(KISS_NET_SIGNET);
+    mchk("state: testnet to signet is one network: same address, same signature",
+         SIGN(T, &tn) == KISS_MSG_OK &&
+         strcmp(sig, "H16Iin0AhiHHhbeUuGK/NWvPuBWyFq7iXZii/Cfj2BJcSq5fMOZj4EDw0"
+                     "MIxYtvbdKfELLu1kTyCak4FadkVIWo=") == 0);
+    kiss_set_network(KISS_NET_MAIN);
+    mchk("state: back on mainnet the testnet request is refused",
+         SIGN(T, &tn) == KISS_MSG_E_NETWORK && sig[0] == 0);
+
     // The curve self test stands in front of this signer as it does in front
     // of the transaction signer.
     kiss_sign_selftest_force_fail(1);
