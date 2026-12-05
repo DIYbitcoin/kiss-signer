@@ -134,10 +134,12 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 2. Verify in [Sparrow](https://sparrowwallet.com): Tools → Verify Download,
    pick `kiss_signer_pgp.asc` as Public Key and the zip's `.asc` as
    Signature. It must say Ready to install, and Signed By must show this
-   fingerprint when you hold the pointer over it (the release notes print it
-   too):
+   fingerprint when you hold the pointer over it:
 
    `166A CBF3 7786 FCEA A694  96DE 886F 1BFE B84E F1C0`
+
+   It must also match the fingerprint on X at
+   [@KISS_signer](https://x.com/KISS_signer), which is not on GitHub.
 
 3. Unzip it, double click `serve.command` (macOS) or `serve.bat` (Windows),
    or run `./serve.sh` (Linux). Open the `http://localhost` address it shows

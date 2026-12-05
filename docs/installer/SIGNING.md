@@ -102,7 +102,8 @@ starts loading a file the bundle does not carry.
 Check a download in Sparrow: Tools, Verify Download, with
 `kiss_signer_pgp.asc` as Public Key and `SHA256SUMS.asc` (or the offline
 zip's `.asc`) as Signature. It must say Ready to install, and Signed By must
-show the fingerprint the release notes print. The
+show the fingerprint, which must also match the one on X at
+[@KISS_signer](https://x.com/KISS_signer). The
 [guide](../guide.html#verify) has the steps.
 
 ## The device side: SD firmware updates

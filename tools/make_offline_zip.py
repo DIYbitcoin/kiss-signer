@@ -282,7 +282,7 @@ OFFLINE_INDEX = """<!doctype html>
           <strong id="signature-check">checking</strong>
         </div>
         <div class="receipt-row">
-          <span>Key fingerprint. Check it elsewhere too</span>
+          <span>Key fingerprint. Match it on X at @KISS_signer</span>
           <strong id="key-check">checking</strong>
         </div>
       </details>
@@ -470,8 +470,9 @@ def render_start_here(version: str, images: list[tuple[str, str, str | None]],
             "",
             f"      {grouped}",
             "",
-            "  A fingerprint is only worth as much as where you read it. Look it",
-            "  up somewhere other than this file before you trust it.",
+            "  It must also match the fingerprint on X at @KISS_signer",
+            "  (x.com/KISS_signer). That account is not on GitHub, so someone",
+            "  who took over the GitHub account could not change both.",
         ]
     else:
         key_lines = [
