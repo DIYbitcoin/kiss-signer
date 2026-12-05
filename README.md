@@ -137,8 +137,12 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
    | Waveshare 3.5in | `kiss-signer-VERSION-ws35.bin` |
    | Guition 7in | `kiss-signer-VERSION-jc1060.bin` |
 
-2. Verify. gpg must say `Good signature` with this fingerprint, which the
-   release notes print too, and your file's line must end in `OK`.
+2. Verify. Easiest in [Sparrow](https://sparrowwallet.com): Tools → Verify
+   Download, pick `kiss_signer_pgp.asc` as Public Key and `SHA256SUMS.asc` as
+   Signature; it must say Ready to install, and Signed By must show this
+   fingerprint when you hold the pointer over it. Or in a terminal, where gpg
+   must say `Good signature` with this fingerprint, which the release notes
+   print too, and your file's line must end in `OK`:
 
    ```sh
    gpg --import kiss_signer_pgp.asc
