@@ -287,7 +287,9 @@ the PSBT and broadcasts it; KISS-signer verifies and signs.
 </tr>
 </table>
 
-Rehearse on testnet or signet first: **SETTINGS > SIGNER > NETWORK**.
+The signer starts on testnet, so rehearse there first. For real bitcoin,
+switch **SETTINGS > SIGNER > NETWORK** to MAINNET and pair your coordinator
+again.
 
 Before signing, the device flags a high fee, dust attack inputs, inputs that
 link your addresses, tiny change, and change your coordinator cannot see.
