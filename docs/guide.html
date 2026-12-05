@@ -1848,13 +1848,21 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>
             <h3>Check the signature</h3>
             <p>
-              In a terminal, in the folder you downloaded to, before you unzip.
-              It must say <code>Good signature</code>, with the fingerprint shown
-              in <a href="#verify">Check the download</a>.
+              In a terminal, in the folder you downloaded to, before you unzip:
             </p>
 <pre><code>gpg --import kiss_signer_pgp.asc
 gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
              kiss-signer-&lt;version&gt;-offline.zip</code></pre>
+            <p>
+              It must say <code>Good signature</code> and show this
+              fingerprint:
+            </p>
+            <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
+            <p>
+              No <code>gpg</code> command? Linux has it; on macOS install
+              <a href="https://gpgtools.org">GPG Suite</a>, on Windows
+              <a href="https://gpg4win.org">Gpg4win</a>.
+            </p>
           </li>
           <li>
             <h3>Unzip, then turn the network off</h3>
@@ -1876,7 +1884,8 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc \
           <li>
             <h3>Flash in Chrome or Brave</h3>
             <p>
-              Open that address, choose your board, tick the box and press
+              Open that address, choose your board, tick the box that says
+              it erases the device, and press
               <strong>Connect and install</strong>. When it finishes, unplug,
               wait three seconds and plug back in.
             </p>
