@@ -102,23 +102,11 @@ def render(version: str) -> str:
     which = (names[0] if len(names) == 1
              else ", ".join(names[:-1]) + " and " + names[-1])
 
-    # grouped the way Sparrow and gpg print it, halves split by a double space
+    # grouped the way Sparrow prints it, halves split by a double space
     blocks = [fingerprint[i:i + 4] for i in range(0, len(fingerprint), 4)]
     fp_grouped = (" ".join(blocks[:5]) + "  " + " ".join(blocks[5:])
                   if len(blocks) == 10 else fingerprint)
 
-    verify_cmds = code_block(
-        "sh",
-        f"""gpg --import kiss_signer_pgp.asc
-gpg --verify SHA256SUMS.asc SHA256SUMS
-# expect fingerprint: {fingerprint}
-
-shasum -a 256 --ignore-missing -c SHA256SUMS
-# Linux: sha256sum --ignore-missing -c SHA256SUMS
-
-# the offline zip carries its own signature
-gpg --verify {offline}.asc {offline}""",
-    )
 
     files = "\n".join(
         ["| Board | Flash over USB | SD card update |",
@@ -152,9 +140,7 @@ Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key `ki
 
 ## Verify
 
-Easiest in [Sparrow](https://sparrowwallet.com): Tools → Verify Download, then Browse… beside Public Key for `kiss_signer_pgp.asc` and beside Signature for `SHA256SUMS.asc` (or `{offline}.asc`). It must say Ready to install, and holding the pointer over Signed By must show the fingerprint `{fp_grouped}`. Or in a terminal:
-
-{verify_cmds}
+In [Sparrow](https://sparrowwallet.com): Tools → Verify Download, then Browse… beside Public Key for `kiss_signer_pgp.asc` and beside Signature for `SHA256SUMS.asc` (or `{offline}.asc`). It must say Ready to install, and holding the pointer over Signed By must show the fingerprint `{fp_grouped}`.
 
 SHA256 of each Flash over USB file:
 

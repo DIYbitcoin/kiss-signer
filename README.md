@@ -149,7 +149,7 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 The [guide](https://diybitcoin.github.io/kiss-signer/guide.html#offline) has
 each step with the warnings you may see. Prefer a terminal? Its
 [command line](https://diybitcoin.github.io/kiss-signer/guide.html#esptool)
-topic checks the files with gpg and flashes them with esptool.
+topic flashes the files with esptool.
 
 ### 🔴 Hard: build it from source
 

@@ -1764,7 +1764,7 @@
         </p>
         <p>
           Download the firmware for your board and the three files under it.
-          Easiest in <a href="https://sparrowwallet.com">Sparrow</a>: open
+          Check them in <a href="https://sparrowwallet.com">Sparrow</a>: open
           <strong>Tools</strong>, then <strong>Verify Download</strong>. Press
           <strong>Browse...</strong> beside Public Key and pick
           <code>kiss_signer_pgp.asc</code>, then <strong>Browse...</strong>
@@ -1776,27 +1776,7 @@
           Verified must say <strong>Ready to install</strong>, and holding the
           pointer over the Signed By line must show the fingerprint below.
         </p>
-        <p>Or in a terminal, if you already have gpg:</p>
-<pre><code>cd Downloads
-gpg --import kiss_signer_pgp.asc
-gpg --verify SHA256SUMS.asc SHA256SUMS
-
-shasum -a 256 --ignore-missing -c SHA256SUMS     # macOS
-sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
-        <p>
-          gpg must say <code>Good signature</code>, and the fingerprint it
-          prints must read exactly:
-        </p>
         <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
-        <p>
-          Then the line for your firmware file must end in <code>OK</code>.
-        </p>
-        <p>
-          One warning looks alarming but is normal:
-          <code>WARNING: This key is not certified</code> shows for every key
-          you have not signed yourself. What proves the key is the
-          fingerprint, not the name on it.
-        </p>
         <p>
           Also check it against the release notes on the Releases page, which
           print it too, in case this page itself was tampered with.
@@ -1804,7 +1784,7 @@ sha256sum --ignore-missing -c SHA256SUMS         # Linux</code></pre>
         <p>
           The install page, including the one in the offline zip, checks the
           firmware&rsquo;s hash in your browser before it lets you flash. It
-          does not check the GPG signature, so do that yourself once per
+          does not check the signature, so check that in Sparrow once per
           release.
         </p>
       </section>
@@ -1894,8 +1874,7 @@ esptool version
 #            sudo usermod -aG dialout $USER, log out and back in)
 #   Windows  COM3, COM4, ...
 
-# check the download first, the same check as the page before this one
-shasum -a 256 --ignore-missing -c SHA256SUMS
+# check the download in Sparrow first, as on the Verify page
 
 # your board's image: kiss-signer-&lt;version&gt;.bin on the Guition 4.3in,
 # kiss-signer-&lt;version&gt;-ws35.bin on the Waveshare 3.5in,
@@ -1939,7 +1918,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>
             <h3>Check the signature</h3>
             <p>
-              Easiest in <a href="https://sparrowwallet.com">Sparrow</a>: open
+              In <a href="https://sparrowwallet.com">Sparrow</a>, open
               <strong>Tools</strong>, then <strong>Verify Download</strong>.
               Press <strong>Browse...</strong> beside Public Key and pick
               <code>kiss_signer_pgp.asc</code>, then
@@ -1952,18 +1931,6 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
               pointer over the Signed By line: the fingerprint must read
             </p>
             <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
-            <p>
-              No Sparrow? Open Terminal (Command Prompt on Windows). Type the
-              start of a file name and press Tab to fill in the rest.
-            </p>
-<pre><code>cd Downloads
-gpg --import kiss_signer_pgp.asc
-gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc kiss-signer-&lt;version&gt;-offline.zip</code></pre>
-            <p>
-              It must say <code>Good signature</code> and the same fingerprint.
-              It also prints <code>WARNING: This key is not certified</code>.
-              That is normal: the fingerprint is what proves the key.
-            </p>
           </li>
           <li>
             <h3>Unzip, then turn the network off</h3>
