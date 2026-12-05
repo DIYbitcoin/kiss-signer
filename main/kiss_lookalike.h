@@ -96,7 +96,8 @@ static inline bool kiss_spelled_alike(const char *typed, const char *x)
     // 2m / (lx + lt) >= 0.65, in whole numbers: 40m >= 13 (lx + lt). The
     // matched letters are at most the shorter word, and at most the letters
     // both words share (difflib's real_quick_ratio and quick_ratio): either
-    // under the cutoff rules the word out without finding the blocks.
+    // under the cutoff rules the word out without finding the blocks. The
+    // letter count holds for lowercase a to z only, as every list word is.
     const int need = 13 * (lx + lt);
     if (40 * (lx < lt ? lx : lt) < need) return false;
     uint8_t have[26] = {0};

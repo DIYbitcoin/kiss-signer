@@ -158,6 +158,7 @@ static void sim_rng_rewind(void) { s_sim_rng_pos = 0; }
 // the legacy script flows unchanged; the wizard test at the end wipes first.
 #include <string.h>
 #include "kiss_seed.h"
+#include "kiss_wipe.h"
 static char s_sim_seed[256] =
     "abandon abandon abandon abandon abandon abandon "
     "abandon abandon abandon abandon abandon about";
@@ -453,7 +454,7 @@ int kiss_fpsearch_words(const kiss_fpsearch_t *s, char *out, size_t n) {
   size_t o = 0;
   for (int i = 0; i < s->n && o < n; i++)
     o += (size_t)snprintf(out + o, n - o, "%s%s", i ? " " : "", SIM_WORDS[c[i] % 24]);
-  memset(c, 0, sizeof c);
+  kiss_wipe(c, sizeof c);
   return o < n ? 0 : -1;
 }
 void kiss_fpsearch_wipe(kiss_fpsearch_t *s) { if (s) memset(s, 0, sizeof *s); }

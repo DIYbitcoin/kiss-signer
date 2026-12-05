@@ -332,10 +332,17 @@ int test_seed_layer(void) {
                                     "wurth useful legal winner thank yellow", fp) == -1);
             schk("find: a refused start leaves nothing behind",
                  fs.n == 0 && fs.idx[0] == 0 && fs.idx[5] == 0);
-            ok = kiss_fpsearch_init(&fs, orig, fp) == 0;
-            schk("find: a start with no seed words wipes the last search",
-                 ok && kiss_fpsearch_init(&fs, NULL, fp) == -1
-                 && fs.n == 0 && fs.idx[0] == 0 && fs.nsmall == 0);
+            {
+                static const kiss_fpsearch_t zero;
+                memset(&fs, 0xA5, sizeof fs);
+                const bool no_words = kiss_fpsearch_init(&fs, NULL, fp) == -1
+                                      && !memcmp(&fs, &zero, sizeof fs);
+                memset(&fs, 0xA5, sizeof fs);
+                const bool no_fp = kiss_fpsearch_init(&fs, orig, NULL) == -1
+                                   && !memcmp(&fs, &zero, sizeof fs);
+                schk("find: a start with no seed words wipes the whole state", no_words);
+                schk("find: a start with no fingerprint wipes the whole state", no_fp);
+            }
             kiss_fpsearch_wipe(&fs);
             // The typed seed words, judged before any search.
             schk("find: the true code again", kiss_seed_words_fp(orig, fp) == 0);
