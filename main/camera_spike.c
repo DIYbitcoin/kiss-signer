@@ -27,6 +27,7 @@
 #include <sys/errno.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include "driver/ppa.h"
@@ -38,6 +39,7 @@
 #include "esp_video_device.h"
 #include "esp_video_isp_ioctl.h"
 #include "esp_video_init.h"
+#include "esp_video_ioctl.h"   // VIDIOC_S_DQBUF_TIMEOUT
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -1987,6 +1989,16 @@ static bool cam_init(i2c_master_bus_handle_t bus) {
 
   s_cam.fd = open(ESP_VIDEO_MIPI_CSI_DEVICE_NAME, O_RDWR);
   if (s_cam.fd < 0) { set_status("CAM: open %s", strerror(errno)); return false; }
+  // A wait for a frame that can end. The driver's own default waits for ever,
+  // and turning the stream off does not wake a task already waiting, so a
+  // stop that landed in that wait left the task there: never joined, its
+  // frames never wiped, and still alive when the next session began. With a
+  // deadline the wait returns EPERM, the loop in stream_task sees the stop,
+  // and the task ends. Frames come many times faster than this while the
+  // stream runs.
+  struct timeval dq = {.tv_sec = 0, .tv_usec = 100 * 1000};
+  if (ioctl(s_cam.fd, VIDIOC_S_DQBUF_TIMEOUT, &dq))
+    ESP_LOGW(TAG, "frame wait deadline not set: %s", strerror(errno));
 
   struct v4l2_format f = {.type = V4L2_BUF_TYPE_VIDEO_CAPTURE};
   if (ioctl(s_cam.fd, VIDIOC_G_FMT, &f)) { set_status("CAM: G_FMT failed"); return false; }
@@ -2053,8 +2065,36 @@ static bool prime_buffers(void) {
   return true;
 }
 
+// The last pictures go with the stream. A QR code that was scanned, or the
+// frames entropy was drawn from, must not stay in RAM as pixels until the
+// next session overwrites them. The decoder scrubs its own copy
+// (k_quirc_destroy); these are the capture buffers and, on the SPI boards,
+// the preview scratch. Only for a caller that knows the capture is off and
+// no stream task is alive: until then the buffers are theirs to write. The
+// sync pushes the zeros through the cache to the RAM.
+static void frames_wipe(void) {
+  if (!s_cam.inited) return;
+  for (int i = 0; i < CAM_BUF_NUM; i++) {
+    if (!s_cam.buf[i]) continue;     // inited means every one mapped
+    memset(s_cam.buf[i], 0, s_cam.buf_len);
+    esp_cache_msync(s_cam.buf[i], s_cam.buf_len, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+  }
+#if KISS_PANEL_SPI
+  if (s_scratch) {
+    memset(s_scratch, 0, s_scratch_len);
+    esp_cache_msync(s_scratch, s_scratch_len, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+  }
+#endif
+}
+
 static bool cam_start(void) {
   int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+  // A stream task that outlived its stop still owns the buffers and the
+  // handle. Starting over it would run two of them.
+  if (s_cam.task) {
+    set_status("CAM: still stopping");
+    return false;
+  }
   // Compose the overlay's captions here, on the caller's task, before the
   // stream task exists. Every draw below reads these and none of them
   // allocates, so a frame never waits on a heap the display path is competing
@@ -2087,7 +2127,9 @@ static bool cam_start(void) {
   if (xTaskCreatePinnedToCore(stream_task, "camspike", 8192, NULL, 3,
                               &s_cam.task, 1) != pdPASS) {
     set_status("CAM: task create failed");
-    ioctl(s_cam.fd, VIDIOC_STREAMOFF, &type);
+    // The capture ran for a moment with nobody to stop it later: off, and
+    // whatever it wrote goes now, because no close will come for this start.
+    if (ioctl(s_cam.fd, VIDIOC_STREAMOFF, &type) == 0) frames_wipe();
     osd_strips_close();
     return false;
   }
@@ -2113,28 +2155,19 @@ static bool cam_start(void) {
 static void cam_stop(void) {
   s_cam.stop = true;
   int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-  ioctl(s_cam.fd, VIDIOC_STREAMOFF, &type);
+  // Off means the capture hardware no longer writes the buffers: the driver
+  // said so, or this session never turned it on.
+  const bool was_on = s_cam.streaming;
+  const bool off = ioctl(s_cam.fd, VIDIOC_STREAMOFF, &type) == 0 || !was_on;
+  if (!off) ESP_LOGE(TAG, "STREAMOFF failed: %s", strerror(errno));
   for (int i = 0; i < 50 && s_cam.task; i++) vTaskDelay(pdMS_TO_TICKS(20));
   s_cam.streaming = false;
-  // The last pictures go with the stream. A QR code that was scanned, or the
-  // frames entropy was drawn from, must not stay in RAM as pixels until the
-  // next session overwrites them. The decoder scrubs its own copy
-  // (k_quirc_destroy); these are the capture buffers and, on the SPI boards,
-  // the preview scratch. Only once the stream task is gone: until then they
-  // are its to write. The sync pushes the zeros through the cache to the RAM.
-  if (s_cam.inited && !s_cam.task) {
-    for (int i = 0; i < CAM_BUF_NUM; i++) {
-      if (!s_cam.buf[i]) continue;   // inited means every one mapped
-      memset(s_cam.buf[i], 0, s_cam.buf_len);
-      esp_cache_msync(s_cam.buf[i], s_cam.buf_len, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
-    }
-#if KISS_PANEL_SPI
-    if (s_scratch) {
-      memset(s_scratch, 0, s_scratch_len);
-      esp_cache_msync(s_scratch, s_scratch_len, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
-    }
-#endif
-  }
+  // Wiped only when nothing can write them again: the capture is off and the
+  // stream task has ended (its wait for a frame has a deadline, see cam_init,
+  // so a stop does not leave it waiting).
+  if (off && !s_cam.task) frames_wipe();
+  else ESP_LOGE(TAG, "frames not wiped: %s",
+                off ? "stream task still running" : "capture did not stop");
   // After the join, never before: the strips are what the stream task draws.
   osd_strips_close();
   // Drop any preview rect with the stream that asked for it. A rect left set
