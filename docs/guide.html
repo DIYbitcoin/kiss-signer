@@ -1762,7 +1762,12 @@
           carries the same firmware with an install page and this guide, for
           flashing with no network. It has its own signature.
         </p>
-<pre><code>gpg --import kiss_signer_pgp.asc
+        <p>
+          Download the firmware for your board and the three files under it,
+          then in a terminal:
+        </p>
+<pre><code>cd Downloads
+gpg --import kiss_signer_pgp.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 
 shasum -a 256 --ignore-missing -c SHA256SUMS     # macOS
