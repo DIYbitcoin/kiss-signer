@@ -751,7 +751,7 @@
   "W_FIND_GO": "SEARCH",
   "W_FIND_RUN_T": "SEARCHING",
   "W_FIND_RUN_S": "one wrong word, or two neighbours swapped",
-  "W_FIND_RUN_NOTE": "each fingerprint takes a moment to check, so this takes minutes.",
+  "W_FIND_RUN_NOTE": "each fingerprint takes a moment to check, so this can take minutes.",
   "W_FIND_LEFT_WAIT": "timing the first tries",
   "W_FIND_LEFT_SOON": "under a minute left",
   "W_FIND_LEFT_FMT": "about %d min left",
