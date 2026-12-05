@@ -26,6 +26,7 @@ typedef enum {
     KISS_SCAN_TASK_ADDR,       // an address to check against these keys
     KISS_SCAN_TASK_BACKUP,     // an encrypted backup
     KISS_SCAN_TASK_PASS,       // a passphrase
+    KISS_SCAN_TASK_MSG,        // a message to sign at one of these addresses
 } kiss_scan_task_t;
 
 // Raw single-QR mode: the FIRST decoded payload is handed to on_text as-is

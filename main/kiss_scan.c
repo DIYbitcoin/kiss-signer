@@ -633,6 +633,7 @@ static void scan_open_common(lv_obj_t *parent, kiss_scan_task_t task)
         [KISS_SCAN_TASK_ADDR]   = STR_N_FOR_ADDR,
         [KISS_SCAN_TASK_BACKUP] = STR_W_LOAD_SCAN_NOTE,
         [KISS_SCAN_TASK_PASS]   = STR_N_FOR_PASS,
+        [KISS_SCAN_TASK_MSG]    = STR_N_FOR_MSG,
     };
     const char *ntxt = tr(NOTE[task]);
     lv_obj_t *note = lv_label_create(s_scr);

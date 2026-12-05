@@ -266,7 +266,7 @@ int kiss_session_descriptor(char *out, size_t out_len);
 // BlueWallet doesn't read descriptor strings; it reads exactly this.
 int kiss_session_bw_export(char *out, size_t out_len);
 
-// INTERNAL — signing module (kiss_psbt.c) only. The session's bip32 master,
+// INTERNAL — signing modules (kiss_psbt.c, kiss_msgsign.c) only. The session's bip32 master,
 // or NULL when locked. Never expose beyond the crypto layer.
 struct ext_key;
 const struct ext_key *kiss_session_master(void);

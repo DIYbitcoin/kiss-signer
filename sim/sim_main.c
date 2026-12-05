@@ -1120,6 +1120,53 @@ int kiss_ecash_sign_reviewed(char *reply, size_t cap) {
 }
 void kiss_ecash_review_clear(void) { s_sim_ecash_kept = false; }
 
+// The message signer (main/kiss_msgsign.c). Its parser is the device's own and
+// is linked here; the two calls that need keys are stood in for, as every
+// signer is. The path rule below is the transaction signer's in short (kisstest
+// holds the real one to it), the address is this file's stand-in for that
+// path, and the signature is the dev seed's real one for "hello" at
+// m/84h/0h/0h/0/0, which kisstest pins.
+#include "kiss_msgsign.h"
+int kiss_msg_review(const char *txt, size_t len, kiss_msg_review_t *rv) {
+  const uint32_t Hd = 0x80000000u;
+  kiss_msg_req_t rq;
+  memset(rv, 0, sizeof *rv);
+  int rc = kiss_msg_parse(txt, len, &rq);
+  if (rc != KISS_MSG_OK) return rc;
+  const uint32_t pur = rq.path[0] - Hd;
+  const int shape = rq.path[0] >= Hd && (pur == 44 || pur == 49 || pur == 84) &&
+                    rq.path[2] == Hd && rq.path[3] <= 1 && rq.path[4] < Hd;
+  if (!shape || rq.path[1] != Hd + (s_sim_testnet ? 1u : 0u))
+    return shape && rq.path[1] == Hd + (s_sim_testnet ? 0u : 1u)
+               ? KISS_MSG_E_NETWORK : KISS_MSG_E_PATH;
+  if (s_sim_session_locked || s_sim_card) return KISS_MSG_E_LOCKED;
+  const int keep = s_sim_script;
+  s_sim_script = pur == 44 ? 2 : pur == 49 ? 1 : 0;
+  kiss_session_address((int)rq.path[3], rq.path[4], rv->address, sizeof rv->address);
+  s_sim_script = keep;
+  rv->purpose = pur;
+  rv->change = (int)rq.path[3];
+  rv->index = rq.path[4];
+  rv->msg = rq.msg;
+  rv->msg_len = rq.msg_len;
+  rv->generation = kiss_session_generation();
+  return KISS_MSG_OK;
+}
+int kiss_msg_sign(const char *txt, size_t len, const kiss_msg_review_t *shown,
+                  char *sig, size_t cap) {
+  kiss_msg_review_t now;
+  if (sig && cap) sig[0] = 0;
+  if (!shown || !sig || cap < KISS_MSG_SIG_LEN) return KISS_MSG_E_INTERNAL;
+  int rc = kiss_msg_review(txt, len, &now);
+  if (rc != KISS_MSG_OK) return rc;
+  if (now.generation != shown->generation || now.index != shown->index ||
+      now.change != shown->change || strcmp(now.address, shown->address) != 0)
+    return KISS_MSG_E_CHANGED;
+  snprintf(sig, cap, "IHODzjDtbbZLWluvnq8qLvCqPlmNT/ixmuu4V4o5jB/nViqfiht9fHFcs1hPu"
+                     "+7I9MZnibGk2HS7Sy0cvcykcs4=");
+  return KISS_MSG_OK;
+}
+
 // step-5 seams: no libwally in the sim, so fake the PSBT layer with the same
 // numbers the desktop test fixture uses. A file whose content contains "STOP"
 // renders the blocked verify screen (so the sim can show both states).
@@ -6129,6 +6176,128 @@ int main(void) {
       must_show("ecash/back on the SIGN page", tr(STR_S_SCAN_QR));
       tap_str(STR_C_BACK, 3, 6);                      // BACK -> home
     }
+  }
+
+  // ---- a message signed at an address: SIGN's MESSAGE tab ----
+  // One QR code of text through the message scan: a short message reviewed
+  // and slid to sign, the signature, a long message paged with the slide on
+  // its last page only, and two refusals (a code that is not a request, and a
+  // message with a character the signer does not show). The address is the
+  // stub's and the signature a fixed one; kisstest proves the real ones.
+  {
+    const unsigned long ms_f0 = g_pumped;
+    static char ms_long[1400];
+    {
+      // Sentences that name their own number, so a page can be asked for the
+      // exact line that must be on it and for the one that must not.
+      size_t o = (size_t)snprintf(ms_long, sizeof ms_long,
+                                  "signmessage m/84h/%dh/0h/1/7 ascii:",
+                                  kiss_testnet() ? 1 : 0);
+      for (int i = 1; i <= 24 && o + 60 < sizeof ms_long; i++)
+        o += (size_t)snprintf(ms_long + o, sizeof ms_long - o,
+                              "L%02d: this line of the statement is here to be read.%s",
+                              i, i == 24 ? "" : (i % 6 == 0 ? "\n\n" : " "));
+    }
+    char ms_short[96], ms_chars[96];
+    snprintf(ms_short, sizeof ms_short,
+             "signmessage m/84h/%dh/0h/0/5 ascii:I own this address.\nSigned on 2026-12-05.",
+             kiss_testnet() ? 1 : 0);
+    snprintf(ms_chars, sizeof ms_chars,
+             "signmessage m/84h/%dh/0h/0/5 ascii:caf\xC3\xA9 at noon",
+             kiss_testnet() ? 1 : 0);
+    const char *const ms_req[4] = {
+      ms_short, ms_long,
+      "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+      ms_chars,
+    };
+    for (int k = 0; k < 4; k++) {
+      touch(130, 240); pump(3); release(); pump(6);   // Sign tile -> the page
+      tap_str(STR_S_MSG_TAB, 3, 30);                  // the MESSAGE tab
+      if (k == 0) {
+        save("/tmp/sim_msg_tab.ppm");
+        must_show("msg/tab line", tr(STR_MS_TAB_LINE));
+      }
+      tap_str(STR_S_OPEN_CAM, 3, 6);                  // OPEN CAMERA -> the scan
+      if (k == 0) {
+        save("/tmp/sim_msg_scan.ppm");
+        must_show("msg/scan note", tr(STR_N_FOR_MSG));
+      }
+      kiss_scan_inject(ms_req[k], strlen(ms_req[k]));
+      pump(30);
+      if (k == 0) {
+        save("/tmp/sim_msg_review.ppm");
+        must_show("msg/review title", tr(STR_MS_T));
+        must_show("msg/review receive number", "receive address #5");
+        must_show("msg/review message line 1", "I own this address.");
+        must_show("msg/review message line 2", "Signed on 2026-12-05.");
+        must_show("msg/review slide", tr(STR_S_HOLD_TO_SIGN));
+        must_not_show("msg/review one page has no page count", "1 of 1");
+        slide_grip(STR_S_HOLD_TO_SIGN); slide_go(320);
+        pump(45); release(); pump(60);
+        save("/tmp/sim_msg_signature.ppm");
+        must_show("msg/signature title", tr(STR_MS_SIG_T));
+        must_show("msg/signature note", tr(STR_MS_SIG_NOTE));
+        must_show("msg/signature text", "IHODzjDtbbZLWluvnq8q");
+        tap_str(STR_C_DONE, 3, 6);                    // DONE -> the SIGN page
+      } else if (k == 1) {
+        save("/tmp/sim_msg_page1.ppm");
+        must_show("msg/long change number", "change address #7");
+        must_show("msg/long first line", "L01:");
+        must_show("msg/long page count", "1 of ");
+        must_show("msg/long next", tr(STR_MS_NEXT));
+        must_not_show("msg/long no slide before the last page",
+                      tr(STR_S_HOLD_TO_SIGN));
+        must_not_show("msg/long last line is not on page 1", "L24:");
+        // A double tap on NEXT PAGE turns one page, not two: the second tap
+        // lands inside the new page's hold and is not taken.
+        tap_str(STR_MS_NEXT, 3, 3);
+        tap_str(STR_MS_NEXT, 3, 30);
+        must_show("msg/long double tap turns one page", "2 of ");
+        must_not_show("msg/long double tap does not turn two", "3 of ");
+        // Page by page to the end: the slide appears with the last line and
+        // never before it.
+        int turns = 0;
+        while (turns < 40 &&
+               !find_label_text(lv_screen_active(), tr(STR_S_HOLD_TO_SIGN))) {
+          must_not_show("msg/long no last line without the slide",
+                        "L24:");
+          tap_str(STR_MS_NEXT, 3, 30);   // a page holds 300 ms before it turns
+          turns++;
+        }
+        save("/tmp/sim_msg_page_last.ppm");
+        must_show("msg/long last line", "L24:");
+        must_show("msg/long slide on the last page", tr(STR_S_HOLD_TO_SIGN));
+        must_not_show("msg/long no next on the last page", tr(STR_MS_NEXT));
+        if (turns < 1) {
+          printf("FAIL: msg/long message was not paged\n");
+          g_walk_fails++;
+        }
+        // A stroke right turns back one page, and the slide goes with it.
+        for (int i = 0; i <= 8; i++) { touch(300 + i * 14, 250); pump(3); }
+        release(); pump(30);
+        must_not_show("msg/long swipe back leaves the last page",
+                      tr(STR_S_HOLD_TO_SIGN));
+        must_show("msg/long swipe back shows next again", tr(STR_MS_NEXT));
+        tap_str(STR_MS_NEXT, 3, 30);
+        pump(30);                    // past the slide's deaf moment after a turn
+        slide_grip(STR_S_HOLD_TO_SIGN); slide_go(320);
+        pump(45); release(); pump(60);
+        must_show("msg/long signed", tr(STR_MS_SIG_T));
+        tap_str(STR_C_DONE, 3, 6);
+      } else {
+        save(k == 2 ? "/tmp/sim_msg_refused.ppm" : "/tmp/sim_msg_refused_chars.ppm");
+        must_show("msg/refused title", tr(STR_MS_T));
+        must_show("msg/refused state", tr(STR_EC_NO_T));
+        must_show("msg/refused reason",
+                  tr(k == 2 ? STR_MS_NO_FORMAT : STR_MS_NO_CHARS));
+        must_not_show("msg/refused has no slide", tr(STR_S_HOLD_TO_SIGN));
+        tap_str(STR_C_BACK, 3, 6);                    // BACK -> the SIGN page
+      }
+      must_show("msg/back on the MESSAGE tab", tr(STR_MS_TAB_LINE));
+      tap_str(STR_S_SCAN_QR, 3, 30);   // leave SIGN on its first tab, as found
+      tap_str(STR_C_BACK, 3, 6);                      // BACK -> home
+    }
+    pump_phase(ms_f0);
   }
 
   // Receive lands past the highest address used or shown. Every detail keeps

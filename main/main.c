@@ -27,6 +27,7 @@
 #include "kiss_recv.h"
 #include "kiss_sign.h"
 #include "kiss_ecash_ui.h"
+#include "kiss_msg_ui.h"
 #include "kiss_scan.h"
 #include "kiss_settings.h"
 #include "kiss_fw_ui.h"
@@ -2612,6 +2613,7 @@ static const struct {
   { kiss_scan_active,      kiss_scan_close,     true,  false, 0, false, false, NULL },
   { kiss_sign_active,      kiss_sign_close,     true,  false, 0, false, false, NULL },
   { kiss_ecash_ui_active,  kiss_ecash_ui_close, true,  false, 0, false, false, NULL },
+  { kiss_msg_ui_active,    kiss_msg_ui_close,   true,  false, 0, false, false, NULL },
   { kiss_recv_active,      kiss_recv_close,     true,  false, 0, false, false, NULL },
   { kiss_info_active,      kiss_info_close,     true,  false, 0, false, false, NULL },
   { kiss_fw_ui_active,     kiss_fw_ui_close,    true,  false, 0, false, false, NULL },

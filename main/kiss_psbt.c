@@ -272,6 +272,19 @@ static int path_is_other_network(const uint32_t *path, size_t len)
     return path_purpose_for_coin(path, len, kiss_testnet() ? 0 : 1) != 0;
 }
 
+// The same two answers for the message signer (kiss_msgsign.c), so the keys
+// that may sign a message are the keys that may sign a spend by construction
+// and never by a second copy of the rule.
+uint32_t kiss_psbt_path_purpose(const uint32_t *path, size_t len)
+{
+    return our_purpose(path, len);
+}
+
+int kiss_psbt_path_other_network(const uint32_t *path, size_t len)
+{
+    return path_is_other_network(path, len);
+}
+
 // Build the expected scriptPubKey for a given BIP purpose from a pubkey.
 // 0 on success; *out_len set. out must be >= 25.
 static int expected_spk(const uint8_t pub[33], uint32_t purpose,

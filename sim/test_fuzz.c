@@ -32,9 +32,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #include "kiss_crypto.h"
 #include "kiss_kef.h"
+#include "kiss_msgsign.h"
 #include "kiss_psbt.h"
 #include "kiss_satocard.h"
 #include "kiss_satochip.h"
@@ -1215,6 +1217,103 @@ int main(void)
                 bad++;
         }
         chkb("card noise: a decoded entry is always a valid mnemonic", bad == 0);
+    }
+
+    // ── a message signing request: the text of one QR code ─────────────────
+    // Each text is handed over in a heap block of exactly its length with no
+    // NUL after it, so a read past the end is an ASAN stop. What the parser
+    // lets through must be a message the screen can show whole, and no text
+    // but the one that was reviewed gets a signature.
+    {
+        static const char ok[] =
+            "signmessage m/84h/0h/0h/0/5 ascii:I own this address.\nSigned today.";
+        const size_t okn = sizeof ok - 1;
+        kiss_seed_store("abandon abandon abandon abandon abandon abandon "
+                        "abandon abandon abandon abandon abandon about");
+        kiss_set_network(0);
+        kiss_session_close();
+        chkb("msg fuzz: session opens", kiss_session_open(NULL) == 0);
+        kiss_msg_review_t good;
+        chkb("msg fuzz: the fixture reviews",
+             kiss_msg_review(ok, okn, &good) == KISS_MSG_OK);
+        char out[KISS_MSG_SIG_LEN];
+        chkb("msg fuzz: the fixture signs",
+             kiss_msg_sign(ok, okn, &good, out, sizeof out) == KISS_MSG_OK);
+
+        int loose = 0, wrong = 0, taken = 0, reviewed = 0;
+        for (int i = 0; i < 200000; i++) {
+            char tmp[160];
+            size_t n;
+            if (i % 4 == 3) {                       // noise, often with the keyword
+                n = rnd() % sizeof tmp;
+                for (size_t j = 0; j < n; j++) tmp[j] = (char)rnd();
+                if ((i & 8) && n > 12) memcpy(tmp, ok, 12);
+            } else {                                // the fixture, bent a little
+                memcpy(tmp, ok, okn);
+                n = okn;
+                for (int m = 1 + rnd() % 3; m > 0 && n > 0; m--) {
+                    size_t at = rnd() % n;
+                    switch (rnd() % 5) {
+                    case 0: tmp[at] = (char)rnd(); break;
+                    case 1: tmp[at] = "0123456789h'/m: \n"[rnd() % 17]; break;
+                    case 2: memmove(tmp + at, tmp + at + 1, n - at - 1); n--; break;
+                    case 3:
+                        if (n < sizeof tmp) {
+                            memmove(tmp + at + 1, tmp + at, n - at);
+                            tmp[at] = "0123456789h'/ "[rnd() % 14];
+                            n++;
+                        }
+                        break;
+                    default: n = at; break;
+                    }
+                }
+            }
+            char *t = malloc(n ? n : 1);
+            if (!t) { chkb("msg fuzz: malloc", 0); break; }
+            memcpy(t, tmp, n);
+
+            kiss_msg_req_t rq;
+            int rc = kiss_msg_parse(t, n, &rq);
+            if (rc == KISS_MSG_OK) {
+                taken++;
+                int whole = rq.msg > t && rq.msg_len >= 1 &&
+                            rq.msg_len <= KISS_MSG_MAX && rq.msg + rq.msg_len == t + n;
+                for (size_t k = 0; whole && k < rq.msg_len; k++) {
+                    unsigned char c = (unsigned char)rq.msg[k];
+                    if (c != '\n' && (c < 0x20 || c > 0x7E)) whole = 0;
+                }
+                if (whole && (rq.msg[0] == ' ' || rq.msg[0] == '\n' ||
+                              rq.msg[rq.msg_len - 1] == ' ' ||
+                              rq.msg[rq.msg_len - 1] == '\n'))
+                    whole = 0;
+                if (!whole) loose++;
+            }
+            // The keyed calls cost a derivation each: every refused text's
+            // sixteenth and every text the parser took.
+            if (rc == KISS_MSG_OK || i % 16 == 0) {
+                kiss_msg_review_t rv;
+                int rr = kiss_msg_review(t, n, &rv);
+                if (rr == KISS_MSG_OK) {
+                    reviewed++;
+                    if (rc != KISS_MSG_OK ||
+                        (rv.purpose != 44 && rv.purpose != 49 && rv.purpose != 84) ||
+                        (rv.change != 0 && rv.change != 1) || rv.index >= H)
+                        wrong++;
+                }
+                int same = rr == KISS_MSG_OK &&
+                           strcmp(rv.address, good.address) == 0 &&
+                           memcmp(rv.digest, good.digest, 32) == 0;
+                memset(out, 'x', sizeof out);
+                int rs = kiss_msg_sign(t, n, &good, out, sizeof out);
+                if ((rs == KISS_MSG_OK) != same || (rs != KISS_MSG_OK && out[0] != 0))
+                    wrong++;
+            }
+            free(t);
+        }
+        chkb("msg fuzz: what the parser takes is a message the screen can show", loose == 0);
+        chkb("msg fuzz: only the reviewed request is signed", wrong == 0);
+        chkb("msg fuzz: some bent requests still parse and review", taken > 1000 && reviewed > 100);
+        printf("PASS: 200000 message requests (%d parsed, %d reviewed)\n", taken, reviewed);
     }
 
     kiss_session_close();

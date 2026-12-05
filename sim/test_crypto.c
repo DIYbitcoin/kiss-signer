@@ -36,6 +36,8 @@ int test_backup_layer(void);
 // sim/test_sp.c — step 8 silent payments (BIP352/374/375)
 int test_sp(void);
 int test_ecash(void);
+// sim/test_msgsign.c — a message signed at one of the signer's own addresses
+int test_msgsign(void);
 // sim/test_sdseed.c — the sealed blob SD-card storage writes
 int test_sdseed_layer(void);
 // sim/test_kef.c — the password-locked KEF backup envelope
@@ -1119,6 +1121,13 @@ int main(int argc, char **argv) {
             printf("storage only: %d failure(s)\n", fails);
             return fails ? 1 : 0;
         }
+        // KISS_TEST_ONLY=msgsign: the message signer's suite alone, on the
+        // dev seed the storage suites above leave stored.
+        if (only && strcmp(only, "msgsign") == 0) {
+            fails += test_msgsign();
+            printf("msgsign only: %d failure(s)\n", fails);
+            return fails ? 1 : 0;
+        }
     }
     fails += test_kef();
     fails += test_satocard();
@@ -1141,6 +1150,7 @@ int main(int argc, char **argv) {
     fails += test_fw();
     fails += test_pq();
     fails += test_ecash();
+    fails += test_msgsign();
 
     test_boot_sign_selftest();
     test_bip461();

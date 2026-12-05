@@ -393,6 +393,13 @@ int kiss_psbt_sig_fingerprint(const uint8_t *signed_psbt, size_t len,
 // Drop the held PSBT (call when leaving the sign flow).
 void kiss_psbt_free(void);
 
+// The path rule every input of ours is held to, for the message signer:
+// m/<44|49|84>h/<coin of this network>h/0h/<0|1>/<index, not hardened>.
+// The purpose (44, 49 or 84), or 0 when the path is not one of ours here.
+uint32_t kiss_psbt_path_purpose(const uint32_t *path, size_t len);
+// 1 when the same path would be ours on the other network's coin.
+int kiss_psbt_path_other_network(const uint32_t *path, size_t len);
+
 #ifdef KISS_PSBT_TEST_HOOKS
 // Test builds only (sim/build_test.sh): the PSBT the load gate admitted, so a
 // test can bend it AFTER that gate and show signing holds its own line.

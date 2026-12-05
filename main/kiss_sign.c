@@ -18,6 +18,7 @@
 
 #include "kiss_crypto.h"
 #include "kiss_ecash_ui.h"
+#include "kiss_msg_ui.h"
 #include "kiss_psbt.h"
 #include "kiss_cardtask.h"   // a Satochip card signs on its own task
 #include "kiss_scan.h"
@@ -6698,10 +6699,51 @@ static void scan_pick_cb(lv_event_t *e)
     kiss_scan_open(s_parent, scan_done_cb, scan_cancel_cb);
 }
 
-// ---- the SIGN page: two tabs and the [ ? ] --------------------------------
+// ---- MESSAGE source: one QR code of text, read whole ----------------------
+// Its own scan, not the transaction one: that scan assembles PSBT frames and
+// answers "not a transaction" to anything else, a message request included,
+// and this one hands the first code it reads to the message screens, which
+// refuse everything that is not a message request (kiss_msgsign.h).
+static void msg_done_cb(void)
+{
+    kiss_sign_open(s_parent);                           // back to the MESSAGE tab
+}
+
+static void msg_text_cb(const char *txt, size_t len)
+{
+    SIGN_LOG("message QR: %u bytes", (unsigned)len);
+    kiss_msg_ui_open(s_parent, txt, len, msg_done_cb);
+}
+
+static void msg_pick_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!s_scr) return;        // a second tap before the page is gone
+    platform_sd_unmount();     // as above: the SD tab may have left it mounted
+    lv_obj_delete_async(s_scr); s_scr = NULL;
+    kiss_scan_open_raw(s_parent, KISS_SCAN_TASK_MSG, msg_text_cb, scan_cancel_cb);
+}
+
+// The MESSAGE tab's lane: what a signed message is for, in one line, on a
+// card. The band under it carries OPEN CAMERA, as it does on SCAN QR, so the
+// word is on the glass once; the card takes the tap too, the way SCAN QR's
+// picture does.
+static void msgteach_build(lv_obj_t *p)
+{
+    lv_obj_t *card = wt_card(p, WT_LANE_X, SY(140), WT_LANE_W, SY(132));
+    lv_obj_t *ic = wt_lbl(card, WT_ICON_SIGN, 0, 0, wt_font28(), wt_accent());
+    lv_obj_add_flag(ic, WT_FLAG_ACCENT);
+    lv_obj_align(ic, LV_ALIGN_TOP_LEFT, SX(28), SY(26));
+    wt_note_col(card, tr(STR_MS_TAB_LINE), SX(76), SY(22), SX(600),
+                SY(132) - 2 * SY(22), INK_COL);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(card, msg_pick_cb, LV_EVENT_CLICKED, NULL);
+}
+
+// ---- the SIGN page: three tabs and the [ ? ] ------------------------------
 // The RECEIVE shape, exactly: a bracket strip with the two ways a transaction
-// arrives, the [ ? ] pinned past the divider, and the lane swapping under
-// them. The old chooser -- two floating boxes under an empty strip row --
+// arrives and the message to sign, the [ ? ] pinned past the divider, and the
+// lane swapping under them. The old chooser -- two floating boxes under an empty strip row --
 // read as an unfinished page, and the bench said so.
 static void choose_help_cb(lv_event_t *e);
 
@@ -6778,8 +6820,9 @@ static void sign_tab_build(void)
                       facts, 3);
         return;
     }
-    if (s_cctx.tab == 0) scanteach_build(p);
-    else                 sd_tab_build(p);
+    if (s_cctx.tab == 0)      scanteach_build(p);
+    else if (s_cctx.tab == 1) sd_tab_build(p);
+    else                      msgteach_build(p);
 }
 
 // The band's LEFT action belongs to the tab -- OPEN CAMERA on one, REMOVE
@@ -6799,6 +6842,14 @@ static void sign_band_update(void)
         s_band_act = wt_arrow_action(s_scr, cam, false, true,
                                      WT_ACT_X, WT_ACTION_Y, 0, false,
                                      scan_pick_cb, NULL);
+    } else if (s_cctx.tab == 2) {
+        // The same word and mark as the SCAN QR tab: it opens the same
+        // camera, on the message scan.
+        char cam[WT_ICON_TEXT_MAX];
+        wt_icon_text(cam, sizeof cam, WT_ICON_CAMERA, tr(STR_S_OPEN_CAM));
+        s_band_act = wt_arrow_action(s_scr, cam, false, true,
+                                     WT_ACT_X, WT_ACTION_Y, 0, false,
+                                     msg_pick_cb, NULL);
     } else if (s_nfiles > 0) {
         // Opens a confirm-by-hold screen, so a tap here is never
         // irreversible; WT_WARN says what kind of door it is.
@@ -6821,7 +6872,7 @@ static void sign_go_build(void)
 
 static void sign_tab_go(int tab)
 {
-    if (tab < 0 || tab > 1) return;      // the deck ends where the strip does
+    if (tab < 0 || tab > 2) return;      // the deck ends where the strip does
     // A real tab is also the way back from [ ? ]: tapping the one already
     // selected re-lands on its lane, which wt_pane_go's same-tab refusal
     // would otherwise swallow.
@@ -6887,7 +6938,8 @@ void kiss_sign_open(lv_obj_t *parent)
     s_scr = wt_chrome(parent, tr(STR_S_T));
     s_choose_help = false;               // a view, not a remembered state
     s_band_act = NULL;                   // died with the last screen
-    const int tab = s_cctx.tab == 1 ? 1 : 0;  // remembered across reopens
+    // remembered across reopens
+    const int tab = s_cctx.tab == 1 || s_cctx.tab == 2 ? s_cctx.tab : 0;
     // A fresh entry starts the list at the top; only the one-step-back path
     // returns to the page the owner was reading.
     if (!s_keep_page) s_file_page = 0;
@@ -6895,12 +6947,13 @@ void kiss_sign_open(lv_obj_t *parent)
     memset(&s_cctx, 0, sizeof s_cctx);
     s_cctx.scr = s_scr;
     s_cctx.tab = tab;
-    wt_tab_t t[2] = {
+    wt_tab_t t[3] = {
         { .icon = WT_ICON_QR, .label = tr(STR_S_SCAN_QR) },
         { .icon = WT_ICON_SD, .label = tr(STR_S_FROM_SD) },
+        { .icon = WT_ICON_SIGN, .label = tr(STR_S_MSG_TAB) },
     };
     s_cctx.select = wt_tabs_flex_select;
-    s_cctx.tabs = wt_tabs_flex(s_scr, t, 2, s_cctx.tab, sign_tab_cb);
+    s_cctx.tabs = wt_tabs_flex(s_scr, t, 3, s_cctx.tab, sign_tab_cb);
     wt_pane_tabs_watch(&s_cctx);
     // No band hint: the left lane belongs to the tab's action, so the mark's
     // breathing is the whole first-run invitation, as on RECEIVE.
