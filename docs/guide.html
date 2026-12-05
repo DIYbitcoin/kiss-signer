@@ -1763,9 +1763,20 @@
           flashing with no network. It has its own signature.
         </p>
         <p>
-          Download the firmware for your board and the three files under it,
-          then in a terminal:
+          Download the firmware for your board and the three files under it.
+          Easiest in <a href="https://sparrowwallet.com">Sparrow</a>: open
+          <strong>Tools</strong>, then <strong>Verify Download</strong>. Press
+          <strong>Browse...</strong> beside Public Key and pick
+          <code>kiss_signer_pgp.asc</code>, then <strong>Browse...</strong>
+          beside Signature and pick <code>SHA256SUMS.asc</code>. Release File
+          must show your board&rsquo;s firmware; if not, press its
+          <strong>Browse...</strong> and pick it.
         </p>
+        <p>
+          Verified must say <strong>Ready to install</strong>, and holding the
+          pointer over the Signed By line must show the fingerprint below.
+        </p>
+        <p>Or in a terminal:</p>
 <pre><code>cd Downloads
 gpg --import kiss_signer_pgp.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
@@ -1939,19 +1950,28 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>
             <h3>Check the signature</h3>
             <p>
-              Open Terminal (Command Prompt on Windows). Your browser saved the
-              files in Downloads. Type the start of a file name and press Tab
-              to fill in the rest.
+              Easiest in <a href="https://sparrowwallet.com">Sparrow</a>: open
+              <strong>Tools</strong>, then <strong>Verify Download</strong>.
+              Press <strong>Browse...</strong> beside Public Key and pick
+              <code>kiss_signer_pgp.asc</code>, then
+              <strong>Browse...</strong> beside Signature and pick
+              <code>kiss-signer-&lt;version&gt;-offline.zip.asc</code>. Sparrow
+              finds the zip beside it.
+            </p>
+            <p>
+              Verified must say <strong>Ready to install</strong>. Hold the
+              pointer over the Signed By line: the fingerprint must read
+            </p>
+            <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
+            <p>
+              No Sparrow? Open Terminal (Command Prompt on Windows). Type the
+              start of a file name and press Tab to fill in the rest.
             </p>
 <pre><code>cd Downloads
 gpg --import kiss_signer_pgp.asc
 gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc kiss-signer-&lt;version&gt;-offline.zip</code></pre>
             <p>
-              It must say <code>Good signature</code> and show this
-              fingerprint:
-            </p>
-            <p class="fp">166A CBF3 7786 FCEA A694&nbsp;&nbsp;96DE 886F 1BFE B84E F1C0</p>
-            <p>
+              It must say <code>Good signature</code> and the same fingerprint.
               It also prints <code>WARNING: This key is not certified</code>.
               That is normal: the fingerprint is what proves the key.
               No <code>gpg</code> command? Linux has it; on macOS install
