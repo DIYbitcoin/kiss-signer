@@ -155,7 +155,8 @@ finish() {
     if [ -f "$DIR/next" ]; then
         n=$(cat "$DIR/next"); rm -f "$DIR/next"
         if [ ! -f "$DIR/$n.ok" ] && [ ! -f "$DIR/$n.fail" ] \
-           && ! git merge-base --is-ancestor "$n" "$SHA" 2>/dev/null; then
+           && { [ "$n" = "$SHA" ] \
+                || ! git merge-base --is-ancestor "$n" "$SHA" 2>/dev/null; }; then
             sh "$TOP/tools/fullcheck.sh" --start "$n"
         fi
     fi
@@ -174,8 +175,26 @@ python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
     _ "$T/tree" "$T/sim" > "$T/out" 2>&1 &
 PID=$!
 echo "$PID $SHA $(date +%s)" > "$LOCK"
+STARTED=$(date '+%Y-%m-%d %H:%M:%S')
 wait "$PID"
 RC=$?
+
+# A Mac that slept during the run: no verdict, and the same commit again. With
+# the lid shut a run moves only in the few seconds of each dark wake, every 15
+# minutes, and a walk that spans a sleep saves its first frames hours before
+# its last, so the tap gate calls them stale. On 2026-12-05 the run on 1728f627
+# took from 03:52 to 05:05 that way and failed on frames "49 min behind". A
+# pass made through a sleep stands: sleep only ever fakes a failure.
+if [ "$RC" != 0 ] && pmset -g log 2>/dev/null \
+        | awk -v s="$STARTED" '$1 ~ /^2[0-9][0-9][0-9]-/ && $1 " " $2 >= s \
+              && $4 == "Sleep" { found = 1 } END { exit !found }'; then
+    echo "fullcheck: the Mac slept during the run on $SHORT; it runs again"
+    [ -f "$DIR/next" ] || echo "$SHA" > "$DIR/next"
+    if [ "$NOTIFY" = 1 ]; then
+        osascript -e "display notification \"The Mac slept during the check on $SHORT. It runs again.\" with title \"kiss-signer\"" >/dev/null 2>&1
+    fi
+    finish 2
+fi
 
 # -q prints each failure as it happens and again in the closing table.
 FAILS=$(grep -E ' FAILED$' "$T/out" | sed -E 's/^ +//; s/ +FAILED$//' | awk '!seen[$0]++')
