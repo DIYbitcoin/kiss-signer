@@ -102,6 +102,11 @@ def render(version: str) -> str:
     which = (names[0] if len(names) == 1
              else ", ".join(names[:-1]) + " and " + names[-1])
 
+    # grouped the way Sparrow and gpg print it, halves split by a double space
+    blocks = [fingerprint[i:i + 4] for i in range(0, len(fingerprint), 4)]
+    fp_grouped = (" ".join(blocks[:5]) + "  " + " ".join(blocks[5:])
+                  if len(blocks) == 10 else fingerprint)
+
     verify_cmds = code_block(
         "sh",
         f"""gpg --import kiss_signer_pgp.asc
@@ -146,6 +151,8 @@ The guide also covers flashing from a computer with [no internet]({site}/guide.h
 Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key `kiss_signer_pgp.asc`, `release.json` for tools, and `{offline}` with its `.asc`, the install page and firmware in one file for a computer with no internet.
 
 ## Verify
+
+Easiest in [Sparrow](https://sparrowwallet.com): Tools → Verify Download, then Browse… beside Public Key for `kiss_signer_pgp.asc` and beside Signature for `SHA256SUMS.asc` (or `{offline}.asc`). It must say Ready to install, and holding the pointer over Signed By must show the fingerprint `{fp_grouped}`. Or in a terminal:
 
 {verify_cmds}
 
