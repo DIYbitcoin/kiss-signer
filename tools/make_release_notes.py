@@ -124,7 +124,7 @@ Firmware for the {which}. Every image here is for ESP32-P4 v1.x chips; a board w
 
 ## Install
 
-Easiest: open the [install page]({site}/) in Chrome or Brave, plug the board in over USB, pick your board and press the button.
+Open the [install page]({site}/) in Chrome or Brave, plug the board in over USB, pick your board and press the button.
 
 Already on beta8 or later? Copy your board's SD card update file (table below) to the root of a card, then on the device open SETTINGS → DEVICE → FIRMWARE and slide to install. This keeps your seed words and settings.
 

@@ -6,7 +6,7 @@ Firmware for the Guition 4.3in, Waveshare 3.5in and Guition 7in. Every image her
 
 ## Install
 
-Easiest: open the [install page](https://diybitcoin.github.io/kiss-signer/) in Chrome or Brave, plug the board in over USB, pick your board and press the button.
+Open the [install page](https://diybitcoin.github.io/kiss-signer/) in Chrome or Brave, plug the board in over USB, pick your board and press the button.
 
 Already on beta8 or later? Copy your board's SD card update file (table below) to the root of a card, then on the device open SETTINGS → DEVICE → FIRMWARE and slide to install. This keeps your seed words and settings.
 

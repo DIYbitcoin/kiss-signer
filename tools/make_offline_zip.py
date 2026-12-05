@@ -538,30 +538,10 @@ def render_start_here(version: str, images: list[tuple[str, str, str | None]],
         "  macOS: go to System Settings, Privacy and Security, scroll to the",
         "  bottom, Open Anyway. Windows: More info, then Run anyway.",
         "",
-        "  Or skip the warning: open Terminal (Command Prompt on Windows), type",
-        "  cd and a space, drag this folder onto the window, press return, then",
-        "  type python3 serve.py (on Windows: py serve.py).",
-        "",
         "",
         "CHECKING THIS DOWNLOAD",
         "",
     ] + key_lines + [
-    ] + ([
-        "",
-        f"  The firmware ({images[0][1]}) should hash to:",
-        "",
-        f"      {images[0][2]}",
-        "",
-        "  The install page shows the same value before it offers the button.",
-    ] if single and images[0][2] else []) + ([
-        "",
-        "  Each board's firmware should hash to:",
-        "",
-    ] + [line for board, name, digest in images if digest
-         for line in (f"      {board}, {name}", f"      {digest}", "")] + [
-        "  The install page shows the same value for the board you choose",
-        "  before it offers the button.",
-    ] if not single else []) + [
         "",
         "",
         "MORE",
