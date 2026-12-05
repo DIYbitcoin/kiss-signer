@@ -138,8 +138,8 @@ Pick one. All three end the same way: **unplug, wait 3 seconds, plug back in.**
 
    `166A CBF3 7786 FCEA A694  96DE 886F 1BFE B84E F1C0`
 
-   It must also match the fingerprint on X at
-   [@KISS_signer](https://x.com/KISS_signer), which is not on GitHub.
+   It must also match the fingerprint on the
+   [@KISS_signer](https://x.com/KISS_signer) profile on X, which is not on GitHub.
 
 3. Unzip it, double click `serve.command` (macOS) or `serve.bat` (Windows),
    or run `./serve.sh` (Linux). Open the `http://localhost` address it shows

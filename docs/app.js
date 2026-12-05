@@ -85,7 +85,7 @@ function renderAuthenticity(release) {
   if (keyId) {
     setReceipt(keyCheck, shortHex(keyId), hasSig ? "ok" : "warn");
     if (keyCheck) {
-      keyCheck.title = keyId + " (tap to copy, then match it on X at @KISS_signer)";
+      keyCheck.title = keyId + " (tap to copy, then match it on the @KISS_signer profile on X)";
       keyCheck.style.cursor = "copy";
       keyCheck.onclick = () => navigator.clipboard?.writeText(keyId);
     }

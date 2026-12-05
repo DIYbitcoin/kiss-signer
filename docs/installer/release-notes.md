@@ -26,7 +26,7 @@ Also here: `SHA256SUMS` with its signature `SHA256SUMS.asc`, the release key `ki
 
 ## Verify
 
-In [Sparrow](https://sparrowwallet.com): Tools → Verify Download, then Browse… beside Public Key for `kiss_signer_pgp.asc` and beside Signature for `SHA256SUMS.asc` (or `kiss-signer-0.1.0-beta11-offline.zip.asc`). It must say Ready to install, and holding the pointer over Signed By must show the fingerprint `166A CBF3 7786 FCEA A694  96DE 886F 1BFE B84E F1C0`, which must also match the one on X at [@KISS_signer](https://x.com/KISS_signer), off GitHub.
+In [Sparrow](https://sparrowwallet.com): Tools → Verify Download, then Browse… beside Public Key for `kiss_signer_pgp.asc` and beside Signature for `SHA256SUMS.asc` (or `kiss-signer-0.1.0-beta11-offline.zip.asc`). It must say Ready to install, and holding the pointer over Signed By must show the fingerprint `166A CBF3 7786 FCEA A694  96DE 886F 1BFE B84E F1C0`, which must also match the one on the [@KISS_signer](https://x.com/KISS_signer) profile on X, off GitHub.
 
 SHA256 of each Flash over USB file:
 
