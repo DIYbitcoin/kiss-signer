@@ -49,4 +49,4 @@ docker run --rm -v "$COPY:/src" -w /src "$IMAGE" bash tools/build_wasm.sh \
 cp "$COPY/docs/sim/kiss-sim.js" "$COPY/docs/sim/kiss-sim.wasm" docs/sim/
 python3 tools/check_sim_fresh.py
 echo "docs/sim/kiss-sim.js and kiss-sim.wasm are rebuilt and not committed."
-echo "Check the demos: open guide.html?selftest#tour from a local server."
+echo "Check the demos: open guide.html?selftest#tour from a local server; each says PASS or shows what changed."

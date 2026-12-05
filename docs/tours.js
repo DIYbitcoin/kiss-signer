@@ -142,7 +142,9 @@ window.KISS_TOURS = [
               ["type", "Tq8#mV2!xR5k"], ["wait", 600], ["tap", 734, 437], ["wait", 2400]] },
       { h: "Your encrypted QR", p: "Keep the password somewhere else.",
         run: [["wait", 4000]] }
-    ]
+    ],
+    // The self test leaves the QR itself out: its bytes differ every run.
+    mask: [48, 96, 300, 300]
   },
   {
     id: "word",

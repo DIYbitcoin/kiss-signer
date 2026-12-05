@@ -290,7 +290,10 @@
   // screen, the tab in front. Anything waiting on its clock waits with it.
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!mod || !topicOpen || !inView) { last = 0; return; }
+    // The self test drives the firmware with its own fixed ticks; a frame
+    // ticking it too, at whatever the screen's rate is, would make two runs
+    // differ.
+    if (!mod || !topicOpen || !inView || real) { last = 0; return; }
     if (exacts.length) {
       // A stroke owns the clock: one 16 ms sample a frame, whatever the
       // screen's own rate, which is how the desktop walk draws it.
@@ -689,12 +692,70 @@
     return Math.abs(px[0] - want[0]) < 60 && Math.abs(px[1] - want[1]) < 60 && Math.abs(px[2] - want[2]) < 60;
   }
 
+  // The seed words demos make new seed words, from the browser's random
+  // numbers, its clocks (the firmware folds timing jitter in) and the demo's
+  // own taps, which land at random spots on random beats, so
+  // their end screens differed on every run and could only be judged by eye.
+  // The self test hands every demo the same made-up stream of both, restarted
+  // at each boot, so every end screen is the same from run to run and can be
+  // compared exactly with the last good build. Only the self test does this;
+  // the demos a reader plays keep the browser's own randomness.
+  var real = null;
+  function pin() {
+    if (!real) real = { fill: crypto.getRandomValues, pnow: performance.now,
+                        dnow: Date.now, rand: Math.random };
+    var s = 1;
+    function next() {                         // mulberry32
+      s = (s + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return (t ^ (t >>> 14)) >>> 0;
+    }
+    var now = 1000;
+    function tick() { now += 0.01 + (next() & 1023) / 20000; return now; }
+    crypto.getRandomValues = function (view) {
+      var b = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+      for (var i = 0; i < b.length; i++) b[i] = next() & 255;
+      return view;
+    };
+    performance.now = tick;
+    Date.now = function () { return 1767225600000 + Math.floor(tick()); };
+    Math.random = function () { return next() / 4294967296; };
+  }
+  function unpin() {
+    if (!real) return;
+    crypto.getRandomValues = real.fill;
+    performance.now = real.pnow;
+    Date.now = real.dnow;
+    Math.random = real.rand;
+    real = null;
+  }
+
+  // A short name for an end screen: the first 16 hex digits of its SHA-256.
+  function screenId(px) {
+    return crypto.subtle.digest("SHA-256", new Uint8Array(px)).then(function (b) {
+      return Array.from(new Uint8Array(b).slice(0, 8), function (x) {
+        return ("0" + x.toString(16)).slice(-2);
+      }).join("");
+    });
+  }
+
   function selfTest() {
     var out = el("div", "th-selftest");
     theatre.appendChild(out);
-    return seq(TOURS.filter(function (t) { return !t.plain; }), function (tour) {
+    // The end screens of the last build someone looked at and called good.
+    // A demo that ends on the same screen passes on its own; one that ends
+    // anywhere else is shown for a look, and the list to save if it is right
+    // is printed at the bottom.
+    var good = {}, seen = {}, failed = false;
+    var known = fetch(SIM + "selftest-ends.json", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (j) { good = j.ends || {}; }, function () {});
+    return known.then(function () {
+     return seq(TOURS.filter(function (t) { return !t.plain; }), function (tour) {
       stop();
       var id = run;
+      pin();
       return boot().then(function () {
         return seq(tour.prep || [], function (a) { return act(a, fastClock, id, tour); });
       }).then(function () {
@@ -703,26 +764,50 @@
         });
       }).then(function () { return ""; }, function (err) { return err.message; })
         .then(function (failure) {
-          var px = new Uint8ClampedArray(mod.HEAPU8.buffer, ptr, PX);
-          var verdict = "LOOK";
-          if (failure) verdict = "FAIL: " + failure;
-          else if (tour.probe) {
-            var o = (tour.probe.y * W + tour.probe.x) * 4;
-            var got = [px[o], px[o + 1], px[o + 2]];
-            var ok = tour.probe.is ? near(got, tour.probe.is) : !near(got, tour.probe.not);
-            verdict = ok ? "PASS" : "FAIL: the last screen is not the expected one";
+          var px = new Uint8ClampedArray(new Uint8ClampedArray(mod.HEAPU8.buffer, ptr, PX));
+          var cmp = px;
+          if (tour.mask) {
+            cmp = new Uint8ClampedArray(px);
+            for (var my = tour.mask[1]; my < tour.mask[1] + tour.mask[3]; my++)
+              cmp.fill(0, (my * W + tour.mask[0]) * 4, (my * W + tour.mask[0] + tour.mask[2]) * 4);
           }
-          var fig = el("figure");
-          var c = el("canvas");
-          c.width = W; c.height = H;
-          c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(px), W, H), 0, 0);
-          fig.append(c, el("figcaption", null, tour.id + ": " + verdict));
-          out.appendChild(fig);
+          return screenId(cmp).then(function (end) {
+            seen[tour.id] = end;
+            var verdict;
+            if (failure) verdict = "FAIL: " + failure;
+            else if (tour.probe && !(function () {
+              var o = (tour.probe.y * W + tour.probe.x) * 4;
+              var got = [px[o], px[o + 1], px[o + 2]];
+              return tour.probe.is ? near(got, tour.probe.is) : !near(got, tour.probe.not);
+            })()) verdict = "FAIL: the last screen is not the expected one";
+            else if (good[tour.id] === end) verdict = "PASS";
+            else verdict = "LOOK: a different end screen from the last good build";
+            if (verdict.indexOf("FAIL") === 0) failed = true;
+            var fig = el("figure");
+            var c = el("canvas");
+            c.width = W; c.height = H;
+            c.getContext("2d").putImageData(new ImageData(px, W, H), 0, 0);
+            fig.append(c, el("figcaption", null, tour.id + ": " + verdict));
+            out.appendChild(fig);
+          });
         });
+     });
     }).then(function () {
       stop();
-      note.textContent = "Self test done. PASS and FAIL are checked by the page; LOOK means compare the picture by eye.";
-    });
+      unpin();
+      var changed = Object.keys(seen).some(function (k) { return good[k] !== seen[k]; });
+      note.textContent = failed
+        ? "Self test done, with a FAIL: a demo did not reach its last screen. Fix that before saving any list."
+        : changed
+        ? "Self test done. LOOK means an end screen changed: if every LOOK picture is right, save the list below as docs/sim/selftest-ends.json."
+        : "Self test done. Every demo ends on the same screen as the last good build.";
+      if (changed && !failed) {
+        var pre = el("pre", "th-selftest-ends");
+        pre.style.gridColumn = "1 / -1";   // the whole row, not one picture's cell
+        pre.textContent = JSON.stringify({ ends: seen }, null, 2) + "\n";
+        out.appendChild(pre);
+      }
+    }, function (err) { unpin(); throw err; });
   }
 
   // ---------- start --------------------------------------------------------------------
