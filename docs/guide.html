@@ -2425,10 +2425,9 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc kiss-signer-&lt;version
             missing, it tells you which one. Neither changes anything.
           </li>
           <li>
-            Switch to <strong>TESTNET</strong> while you learn
-            (SETTINGS &rarr; SIGNER &rarr; NETWORK): free coins, the same
-            screens, nothing at stake. Then walk
-            <a href="#roundtrip">the round trip</a>.
+            The signer starts on <strong>TESTNET</strong>: free coins, the
+            same screens, nothing at stake. Walk
+            <a href="#roundtrip">the round trip</a> on it first.
           </li>
         </ol>
       </section>
@@ -2477,6 +2476,13 @@ gpg --verify kiss-signer-&lt;version&gt;-offline.zip.asc kiss-signer-&lt;version
               Sparrow and <strong>broadcast it there</strong>.</figcaption>
           </figure>
         </div>
+        <p>
+          <strong>Then switch to real bitcoin.</strong> On the signer, tap
+          SETTINGS &rarr; SIGNER &rarr; NETWORK until it says
+          <strong>MAINNET</strong>. In Sparrow choose Tools &rarr; Restart In
+          &rarr; Mainnet and pair again as in step 02, because the mainnet
+          keys are not the TESTNET ones.
+        </p>
         <div class="shots">
           <figure>
             <img src="media/passphrase-warning.png" alt="Passphrase warning screen">
