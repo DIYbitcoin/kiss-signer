@@ -763,7 +763,7 @@
   "W_FIND_CODE_FMT": "their fingerprint is %s",
   "W_FIND_USE": "USE THESE",
   "W_FIND_NONE_T": "NOT FOUND",
-  "W_FIND_NONE_B": "no fix of one or two seed words gives this fingerprint. check it, then your paper.",
+  "W_FIND_NONE_B": "no fix the search tried gives this fingerprint. check it, then your paper.",
   "W_FIND_ERR_T": "SEARCH STOPPED",
   "W_FIND_ERR_B": "the signer could not finish this search. try it again.",
   "W_FIND_NOT_TAKEN_B": "this fix was not used. go back and check your seed words.",
