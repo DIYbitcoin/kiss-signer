@@ -51,7 +51,7 @@ against your own device and your own coins.
 I will confirm I received it, keep you updated, and ask whether you want to be
 credited in the changelog.
 
-There is no bug bounty.
+There is no bug bounty. This is a hobby project with no funding behind it.
 
 ## Scope
 
