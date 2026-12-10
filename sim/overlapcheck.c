@@ -987,7 +987,6 @@ static const char *OC_SLACK_BACKLOG[] = {
     "ENCRYPTION",
     "FINGERPRINT",
     "PASSPHRASE",
-    "RANDOMNESS",
     "SEED WORDS",
     "THIS DEVICE",
     "compare lit characters",
@@ -1034,7 +1033,7 @@ static const char *OC_PORT_BACKLOG[] = {
     "HIGH FEE: a big slice of what you send.",
     "WHAT YOU POINT AT: the scene in front of the lens.",
     "THE LIST: the same 2048 words everywhere.",
-    "YOURS, NOT ITS: the randomness is your own hand",
+    "YOURS, NOT ITS: the entropy is your own hand",
     // The five pinned labels, which are the cheap half: each is a row subline
     // between 28 and 154 pixels over the lane, so each is two or three words
     // from fitting. They are listed rather than cut today because cutting them
