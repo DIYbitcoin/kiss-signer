@@ -8877,6 +8877,13 @@ int main(void) {
   tap_str(STR_C_OK, 3, 6);     // OK dismisses the explainer
   tap_str(STR_W_WROTE, 3, 4);     // I WROTE THEM DOWN
   save("/tmp/sim_setup_quiz.ppm");
+  // SKIP, as an excursion: the gate that says a skipped check is for a test
+  // seed only, then CHECK MY WORDS back to the same round of the quiz.
+  tap_str(STR_W_QUIZ_SKIP, 3, 8);
+  save("/tmp/sim_setup_quiz_skip.ppm");             // SKIP THE CHECK?, test seed yes, real bitcoin no
+  must_show("setup/quiz-skip says it is not for real bitcoin",
+            tr(STR_W_SKIP_GOES));
+  tap_str(STR_W_SKIP_BACK, 3, 6);                   // CHECK MY WORDS -> the quiz again
   // The choices are bare words now, left aligned at 48/428 on the same two
   // row grid, so the taps aim at the words' heads rather than box centres.
   touch(60, 234); pump(3); release(); pump(4);      // round 1: choice 0 correct

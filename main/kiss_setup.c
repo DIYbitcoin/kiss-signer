@@ -684,6 +684,49 @@ static void words_go_again_cb(lv_event_t *e)
     words_screen();
 }
 
+// SKIP, for a seed that will never hold real bitcoin: a test seed, a demo, a
+// bench board. It costs nothing the device tracks, because passing the quiz
+// never marked the paper as checked either -- only the full check after the
+// passphrase does, and until then SETTINGS says NEVER CHECKED either way. The
+// gate says what the skip is for and what it is not, and the safe way out is
+// the accented one.
+static void quiz_skip_back_cb(lv_event_t *e)
+{
+    (void)e;
+    quiz_screen();
+}
+
+static void quiz_skip_go_cb(lv_event_t *e)
+{
+    (void)e;
+    s_quiz_round = 0;
+    store_and_finish();
+}
+
+static void quiz_skip_screen(void)
+{
+    mk_screen(tr(STR_W_SKIP_T), NULL);
+    wt_gate_t g = {
+        .mark     = LV_SYMBOL_WARNING,
+        .sentence = tr(STR_W_SKIP_SENT),
+        .para     = tr(STR_W_SKIP_B),
+        .surv     = tr(STR_W_SKIP_SURV),
+        .goes     = tr(STR_W_SKIP_GOES),
+        .stop     = false,
+    };
+    wt_gate(s_scr, &g);
+    wt_arrow_action(s_scr, tr(STR_W_SKIP_BACK), true, true, WT_ACT_X,
+                    WT_ACTION_Y, SX(380), false, quiz_skip_back_cb, NULL);
+    wt_arrow_action(s_scr, tr(STR_W_SKIP_GO), false, false, SX(452),
+                    WT_ACTION_Y, SX(300), true, quiz_skip_go_cb, NULL);
+}
+
+static void quiz_skip_cb(lv_event_t *e)
+{
+    (void)e;
+    quiz_skip_screen();
+}
+
 static void quiz_pick_cb(lv_event_t *e)
 {
     int slot = (int)(intptr_t)lv_event_get_user_data(e);
@@ -811,6 +854,8 @@ static void quiz_screen(void)
     // screen, same as the wrong-answer path but reached deliberately.
     wt_arrow_action(s_scr, tr(STR_W_QUIZ_SHOW_AGAIN), true, false, SX(48),
                     WT_ACTION_Y, SX(300), false, words_go_again_cb, NULL);
+    wt_arrow_action(s_scr, tr(STR_W_QUIZ_SKIP), false, false, SX(592),
+                    WT_ACTION_Y, SX(160), true, quiz_skip_cb, NULL);
 }
 
 // ---- words on screen (the backup moment) ----
