@@ -166,7 +166,7 @@ destroys nothing, since the seed does not exist until the mix runs.
 **Copy** follows the house rules: lower case body, no hyphens, no string that
 restates the title or a value beside it. Draft English:
 
-    STR_W_ENT_TAP_T     "TAP TO ADD RANDOMNESS"
+    STR_W_ENT_TAP_T     "TAP TO ADD ENTROPY"
     STR_W_ENT_TAP_S     "your timing is the part no manufacturer can guess."
     STR_W_ENT_SRC3_CAP  "SOURCE 3   YOUR OWN HANDS"
     STR_W_ENT_TAP_NOTE  "tap anywhere on the card. any rhythm."

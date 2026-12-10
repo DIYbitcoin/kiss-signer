@@ -156,7 +156,7 @@ HOW YOUR KEYS WERE MADE reads back the source this signer recorded when the seed
 
 ![KISS screen: audit randomness](shots/18-audit-randomness.png)
 
-RANDOMNESS AUDIT takes 5000 numbers from the chip and counts them into 100 groups. An even spread inside the fair range is what a working chip looks like; it cannot prove the chip is honest, because good software passes the same test, and the screen says so. A fair chip fails this about 1 run in 500, so run it again before worrying.
+ENTROPY AUDIT takes 5000 numbers from the chip and counts them into 100 groups. An even spread inside the fair range is what a working chip looks like; it cannot prove the chip is honest, because good software passes the same test, and the screen says so. A fair chip fails this about 1 run in 500, so run it again before worrying.
 
 ---
 

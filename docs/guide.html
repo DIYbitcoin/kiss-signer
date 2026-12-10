@@ -1674,7 +1674,7 @@
             <h3>It checks its own randomness</h3>
             <p>Keys are only as good as the randomness behind them, so the signer tests its own: it draws 5000 random numbers from the chip, charts them live and scores how even they are. A lopsided chart means bad randomness.</p>
             <figure class="shot-wide">
-              <img src="media/audit-randomness.png" alt="The RANDOMNESS AUDIT screen: a histogram of 5000 samples counted into 100 groups, a spread score of 105.920 inside a fair range of 61.137 to 148.230, marked EVEN and ON CHIP">
+              <img src="media/audit-randomness.png" alt="The ENTROPY AUDIT screen: a histogram of 5000 samples counted into 100 groups, a spread score of 105.920 inside a fair range of 61.137 to 148.230, marked EVEN and ON CHIP">
               <figcaption>Even a good chip fails this about once in 500 runs, so if you see one lopsided chart, just run it again.</figcaption>
             </figure>
           </article>
@@ -2130,7 +2130,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             All four are mixed together, so one bad source cannot decide your
             seed words. To check it yourself later, open
             <strong>SETTINGS &rarr; SECURITY &rarr; AUDIT</strong>:
-            <strong>RANDOMNESS AUDIT</strong> tests the chip's random numbers,
+            <strong>ENTROPY AUDIT</strong> tests the chip's random numbers,
             and <strong>HOW YOUR KEYS WERE MADE</strong> shows which sources
             made yours.</p>
             <p>Optional: <strong>DICE OR COIN</strong> makes them from your own
