@@ -70,10 +70,24 @@ static void hex32(const uint8_t h[32], char out[65])
 //   PY
 static const char *LIVE_CHAIN =
     "4699c81a0b2cb7211219628f5cc43dc975a8cd1b2e24a7ec9f060781d7770193";
+// The same, one frame further: range(12) in the Python above.
+static const char *LIVE_CHAIN_12 =
+    "ffa8bfe95cc71eca726188be37faa092d8f60bdc0d4846793f8ba115bde0f66d";
 
+// One frame the way the camera task hands it over while a session is open:
+// the reading, then the gates and the fold.
 static int frame(const uint16_t *px, size_t n)
 {
-    return kiss_cament_frame(px, n, s_hist, 1);
+    kiss_cament_read(px, n, s_hist);
+    return kiss_cament_fold(px, n);
+}
+
+// `values` colours in equal shares, as stripes one pixel wide, moved along by
+// `shift` pixels. Green runs 0, 4, 8... so two neighbours are four steps apart.
+static void stripes(uint16_t *px, size_t n, int values, int shift)
+{
+    for (size_t i = 0; i < n; i++)
+        px[i] = (uint16_t)((((i + (size_t)shift) % (size_t)values) * 4u) << 5);
 }
 
 // A covered lens, and a wall with nothing on it: one value, zero bits.
@@ -146,6 +160,32 @@ static void test_live_view(void)
     noise(s_a, SMALL_N);
     ok("live view: a full bar is not credited again", frame(s_a, SMALL_N) == 0);
     ok("live view: and does not grow", kiss_cament_accum() == KISS_CAMENT_TARGET_X10);
+    // The holder has not tapped yet, so the session is still open: a frame
+    // that earns something keeps going into the chain, bar full or not.
+    ok("live view: the full bar still hands out a chain", kiss_cament_take(out) == 0);
+    hex32(out, hex);
+    ok("live view: a full bar keeps folding", strcmp(hex, LIVE_CHAIN_12) == 0);
+}
+
+// The frame that fills the bar is credited whole, so the bar can end past the
+// target: 57 from a frame an eighth of which moved, then ten at the cap.
+static void test_overshoot(void)
+{
+    uint8_t out[32];
+    s_lcg = 31337;
+    noise(s_a, BIG_N);
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    memcpy(s_b, s_a, sizeof s_b);
+    for (int j = 0; j < 100; j++) s_b[(size_t)j * STRIDE] ^= 0x0400;   // green by 32
+    ok("overshoot: the opening frame earns 57", frame(s_b, BIG_N) == 57);
+    for (int i = 0; i < 9; i++) { noise(s_a, BIG_N); frame(s_a, BIG_N); }
+    ok("overshoot: nine more leave it short", kiss_cament_accum() == 1137);
+    ok("overshoot: and no chain is handed out", kiss_cament_take(out) != 0);
+    noise(s_a, BIG_N);
+    ok("overshoot: the filling frame is credited whole", frame(s_a, BIG_N) == 120);
+    ok("overshoot: the bar ends past the target", kiss_cament_accum() == 1257);
+    ok("overshoot: the chain is handed out", kiss_cament_take(out) == 0);
 }
 
 // The same eleven frames with a covered lens and a frozen repeat in between.
@@ -165,6 +205,11 @@ static void test_unearned_frames_stay_out(void)
         }
         if (i == 6)
             ok("in a live session a repeated frame earns nothing", frame(s_a, SMALL_N) == 0);
+        if (i == 8) {
+            // A reading with no fold after it, as in a frozen session.
+            stripes(s_b, SMALL_N, 16, 3);
+            kiss_cament_read(s_b, SMALL_N, s_hist);
+        }
     }
     ok("the bar filled all the same", kiss_cament_take(out) == 0);
     hex32(out, hex);
@@ -175,12 +220,6 @@ static void test_unearned_frames_stay_out(void)
 // ten tenths over the floor, doubled. Eight read 3.0 bits, which is the floor
 // itself and earns nothing. Each frame is the last one shifted by a pixel, so
 // every sample moves and novelty takes nothing off.
-static void stripes(uint16_t *px, size_t n, int values, int shift)
-{
-    for (size_t i = 0; i < n; i++)
-        px[i] = (uint16_t)((((i + (size_t)shift) % (size_t)values) * 4u) << 5);
-}
-
 static void test_floor(void)
 {
     kiss_cament_reset();
@@ -233,11 +272,22 @@ static void test_novelty(void)
     ok("every sample one green step off: noise, not movement", moved_frame(BIG_K, 1) == 0);
     ok("one green step: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
     ok("every sample two green steps off: movement", moved_frame(BIG_K, 2) == 120);
+
+    // A little detail and a little movement: ten colours read 3.3 bits, three
+    // tenths over the floor, doubled to 6. With 3 percent moved that is 6 * 3
+    // / 25, which is nothing, and nothing is STILL, not a credit of zero.
+    stripes(s_a, BIG_N, 10, 0);
+    ok("3.3 bits, a quarter moved: earns 6", moved_frame(200, 32) == 6);
+    ok("3.3 bits, a quarter moved: the reason is OK", kiss_cament_reason() == KISS_CAMENT_OK);
+    ok("3.3 bits, 3 percent moved: rounds to nothing", moved_frame(24, 32) == 0);
+    ok("rounded to nothing: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+    ok("rounded to nothing: the bar stays empty", kiss_cament_accum() == 0);
 }
 
-// fold == 0 is a session that has already been frozen: the reading is still
-// taken, and nothing else moves. If the covered frame below became the
-// baseline, the frame after it would look new and be credited.
+// A reading with no fold after it is a session that has already been frozen:
+// the figure on the screen follows the frame, and nothing else moves. If the
+// covered frame below became the baseline, the frame after it would look new
+// and be credited.
 static void test_reading_only(void)
 {
     s_lcg = 99;
@@ -247,16 +297,21 @@ static void test_reading_only(void)
     noise(s_b, BIG_N);
     ok("a second live frame is credited", frame(s_b, BIG_N) == 120);
     memset(s_a, 0, sizeof s_a);
-    ok("reading only: earns nothing", kiss_cament_frame(s_a, BIG_N, s_hist, 0) == 0);
+    kiss_cament_read(s_a, BIG_N, s_hist);
     ok("reading only: the reading follows the frame", kiss_cament_meter() == 0);
     ok("reading only: the bar is untouched", kiss_cament_accum() == 120);
     ok("reading only: the reason is untouched", kiss_cament_reason() == KISS_CAMENT_OK);
     ok("reading only: the baseline is untouched", frame(s_b, BIG_N) == 0);
     ok("so the repeat reads as STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
 
-    ok("no frame earns nothing", kiss_cament_frame(NULL, BIG_N, s_hist, 1) == 0);
-    ok("no histogram earns nothing", kiss_cament_frame(s_b, BIG_N, NULL, 1) == 0);
-    ok("no pixels earn nothing", kiss_cament_frame(s_b, 0, s_hist, 1) == 0);
+    ok("no frame earns nothing", kiss_cament_fold(NULL, BIG_N) == 0);
+    ok("no pixels earn nothing", kiss_cament_fold(s_b, 0) == 0);
+    kiss_cament_read(s_b, BIG_N, s_hist);
+    int was = kiss_cament_meter();
+    kiss_cament_read(NULL, BIG_N, s_hist);
+    kiss_cament_read(s_a, BIG_N, NULL);
+    kiss_cament_read(s_a, 0, s_hist);
+    ok("a reading with nothing to read leaves the last one", kiss_cament_meter() == was && was > 0);
     ok("take refuses a NULL buffer", kiss_cament_take(NULL) != 0);
 }
 
@@ -302,27 +357,29 @@ static void test_sessions(void)
     for (int i = 0; i < 11; i++) { noise(s_a, SMALL_N); frame(s_a, SMALL_N); }
     ok("a first session fills", kiss_cament_take(out) == 0);
 
+    // Wipe alone, no reset after it: the known frames have to give the known
+    // chain, which they only do from a chain and a baseline that are gone.
     kiss_cament_wipe();
     ok("wipe empties the bar", kiss_cament_accum() == 0);
     ok("wipe: no chain is handed out", kiss_cament_take(out) != 0);
+    s_lcg = 12345;
+    noise(s_a, SMALL_N);
+    ok("wipe: the first frame is a baseline again", frame(s_a, SMALL_N) == 0);
+    for (int i = 0; i < 10; i++) { noise(s_a, SMALL_N); frame(s_a, SMALL_N); }
+    ok("a session after a wipe fills", kiss_cament_take(out) == 0);
+    hex32(out, hex);
+    ok("wipe clears the chain", strcmp(hex, LIVE_CHAIN) == 0);
 
+    // Reset alone, no wipe before it: the same has to hold.
     kiss_cament_reset();
     ok("reset opens on DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
     ok("reset clears the reading", kiss_cament_meter() == 0);
+    ok("reset empties the bar", kiss_cament_accum() == 0);
     s_lcg = 12345;
     noise(s_a, SMALL_N);
-    ok("reset: the first frame is a baseline again", frame(s_a, SMALL_N) == 0);
+    ok("reset alone: the first frame is a baseline again", frame(s_a, SMALL_N) == 0);
     for (int i = 0; i < 10; i++) { noise(s_a, SMALL_N); frame(s_a, SMALL_N); }
-    ok("a second session fills", kiss_cament_take(out) == 0);
-    hex32(out, hex);
-    ok("the second session's chain owes nothing to the first",
-       strcmp(hex, LIVE_CHAIN) == 0);
-
-    // Without a wipe in between: reset alone has to drop the old chain.
-    kiss_cament_reset();
-    s_lcg = 12345;
-    for (int i = 0; i < 11; i++) { noise(s_a, SMALL_N); frame(s_a, SMALL_N); }
-    kiss_cament_take(out);
+    ok("a session after a reset fills", kiss_cament_take(out) == 0);
     hex32(out, hex);
     ok("reset alone starts a fresh chain", strcmp(hex, LIVE_CHAIN) == 0);
     kiss_cament_wipe();
@@ -335,6 +392,7 @@ int test_cament(void)
     test_covered_lens();
     test_frozen_view();
     test_live_view();
+    test_overshoot();
     test_unearned_frames_stay_out();
     test_floor();
     test_novelty();

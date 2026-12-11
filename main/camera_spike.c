@@ -491,9 +491,11 @@ void camera_spike_set_bus(void *i2c_bus) { s_bus_saved = i2c_bus; }
 static void ent_frame(const uint8_t *frame, uint32_t w, uint32_t h) {
   esp_cache_msync((void *)frame, s_cam.buf_len, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
   // Once a session is frozen the reading is still taken, for the figure on
-  // the screen, but nothing more is folded.
-  kiss_cament_frame((const uint16_t *)frame, (size_t)w * h, s_ent_hist,
-                    !s_ent_done);
+  // the screen, but nothing more is folded. The flag is read AFTER the
+  // reading, as it always was: the histogram pass is the long part of a
+  // frame, and the screen can collect a frozen session while it runs.
+  kiss_cament_read((const uint16_t *)frame, (size_t)w * h, s_ent_hist);
+  if (!s_ent_done) kiss_cament_fold((const uint16_t *)frame, (size_t)w * h);
 
   if (s_ent_req) {
     s_ent_req = false;

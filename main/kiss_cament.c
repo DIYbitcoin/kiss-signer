@@ -41,10 +41,10 @@ void kiss_cament_wipe(void)
     s_accum = 0;
 }
 
-int kiss_cament_frame(const uint16_t *px, size_t n, uint32_t *hist, int fold)
+void kiss_cament_read(const uint16_t *px, size_t n, uint32_t *hist)
 {
     if (!px || !hist || !n)
-        return 0;
+        return;
     memset(hist, 0, KISS_CAMENT_HIST_BINS * sizeof(uint32_t));
     for (size_t i = 0; i < n; i++) hist[px[i]]++;
     double ent = 0;
@@ -55,7 +55,11 @@ int kiss_cament_frame(const uint16_t *px, size_t n, uint32_t *hist, int fold)
         }
     }
     s_meter = (int)(ent * 10.0);
-    if (!fold)
+}
+
+int kiss_cament_fold(const uint16_t *px, size_t n)
+{
+    if (!px || !n)
         return 0;
 
     // Fold this frame into the chain. A subsample rather than the whole frame

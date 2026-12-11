@@ -137,14 +137,21 @@ void kiss_cament_reset(void);
 // End a session: wipe the chain, the subsample and the baseline, empty the bar.
 void kiss_cament_wipe(void);
 
-// Score one frame of `n` RGB565 pixels. `hist` is KISS_CAMENT_HIST_BINS
-// counters of scratch, overwritten. The Shannon reading is always taken. With
-// `fold` nonzero the frame is also put through both gates and, if it earns
-// anything, folded into the chain and added to the bar; with `fold` zero the
-// chain, the bar, the baseline and the reason are left exactly as they were,
-// which is what a session that has already been frozen wants. Returns the
-// credit this frame added, x10, and 0 for a frame that earned nothing.
-int kiss_cament_frame(const uint16_t *px, size_t n, uint32_t *hist, int fold);
+// A frame is handled in two steps, and the caller decides between them
+// whether the second one runs: a session that has already been frozen still
+// wants the reading for the figure on the screen, and nothing else.
+//
+// Step one, the Shannon reading of one frame of `n` RGB565 pixels. `hist` is
+// KISS_CAMENT_HIST_BINS counters of scratch, overwritten. Touches the reading
+// and nothing else: not the chain, the bar, the baseline or the reason.
+void kiss_cament_read(const uint16_t *px, size_t n, uint32_t *hist);
+
+// Step two, for the SAME frame kiss_cament_read was just given: put it through
+// both gates and, if it earns anything, fold it into the chain and add it to
+// the bar. Returns the credit this frame added to the bar, x10, and 0 for a
+// frame that earned nothing or a bar that was already full. A full bar goes on
+// folding every frame that earns something, until the session ends.
+int kiss_cament_fold(const uint16_t *px, size_t n);
 
 // One frame's Shannon reading, x10. A rate, not a verdict.
 int kiss_cament_meter(void);

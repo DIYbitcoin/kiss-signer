@@ -1107,6 +1107,17 @@ static void test_sign_refused_when_selftest_fails(const uint8_t *psbt, size_t le
 }
 
 int main(int argc, char **argv) {
+    // KISS_TEST_ONLY=cament: the camera entropy scoring alone. Before the
+    // lock and the storage suites: it reads no seed and no card, so it runs
+    // nothing else and counts nothing else.
+    {
+        const char *only = getenv("KISS_TEST_ONLY");
+        if (only && strcmp(only, "cament") == 0) {
+            int f = test_cament();
+            printf("cament only: %d failure(s)\n", f);
+            return f ? 1 : 0;
+        }
+    }
     // The tests own the fake card too -- test_seed_layer writes it, and a walk
     // running beside them rewrites it underneath. Same lock, same reason.
     kiss_sim_lock("kisstest");
@@ -1128,12 +1139,6 @@ int main(int argc, char **argv) {
         if (only && strcmp(only, "msgsign") == 0) {
             fails += test_msgsign();
             printf("msgsign only: %d failure(s)\n", fails);
-            return fails ? 1 : 0;
-        }
-        // KISS_TEST_ONLY=cament: the camera entropy scoring alone.
-        if (only && strcmp(only, "cament") == 0) {
-            fails += test_cament();
-            printf("cament only: %d failure(s)\n", fails);
             return fails ? 1 : 0;
         }
     }
