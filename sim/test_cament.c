@@ -179,8 +179,12 @@ static void test_live_view(void)
     // Still open, bar full: the last frame again is a frozen view and a zeroed
     // one is a covered lens. Neither earns, so neither is folded, full or not.
     ok("live view: after the bar fills a repeat earns nothing", frame(s_a, SMALL_N) == 0);
+    ok("live view: after the bar fills a repeat reads STILL",
+       kiss_cament_reason() == KISS_CAMENT_STILL);
     memset(s_b, 0, SMALL_N * sizeof s_b[0]);
     ok("live view: after the bar fills a covered frame earns nothing", frame(s_b, SMALL_N) == 0);
+    ok("live view: after the bar fills a covered frame reads DARK",
+       kiss_cament_reason() == KISS_CAMENT_DARK);
     ok("live view: after the bar fills, unearned frames still stay out",
        kiss_cament_take(again) == 0 && memcmp(out, again, 32) == 0);
 }
@@ -223,6 +227,15 @@ static void test_overshoot(void)
     ok("overshoot: the chain is handed out", kiss_cament_take(out) == 0);
     // A frame that earned part of the cap is in the chain like any other.
     ok("overshoot: a part credited frame is in the chain", memcmp(out, want, 32) == 0);
+
+    // Past the target the bar is done growing, wherever it ended. The frame
+    // still goes into the chain.
+    noise(s_a, BIG_N);
+    ok("overshoot: past the target a frame earns nothing more", frame(s_a, BIG_N) == 0);
+    ok("overshoot: and the bar stays where it ended", kiss_cament_accum() == 1257);
+    fold_want(want, s_a, BIG_K);
+    ok("overshoot: but that frame is still folded",
+       kiss_cament_take(out) == 0 && memcmp(out, want, 32) == 0);
 }
 
 // A frame that earns nothing still becomes what the next frame is compared
@@ -316,7 +329,7 @@ static void test_one_point_short(void)
 static void test_last_sample(void)
 {
     static uint16_t px[SMALL_N + 1];
-    uint8_t want[32] = {0}, got[32];
+    uint8_t want[32] = {0}, got[32] = {0};
     kiss_cament_reset();
     s_lcg = 227;
     for (int f = 0; f < 11; f++) {
@@ -383,6 +396,21 @@ static void test_floor(void)
     stripes(s_a, 12000, 12, 0);
     kiss_cament_read(s_a, 12000, s_hist);
     ok("3.58 bits: the reading is cut to 35, not rounded to 36", kiss_cament_meter() == 35);
+
+    // Every one of the 65536 colours is its own bin. Eight greens, each in two
+    // blues one step apart, are sixteen colours and read 4.0 bits, not 3.0.
+    for (size_t i = 0; i < 16000; i++)
+        s_a[i] = (uint16_t)((((i % 8) * 4u) << 5) | ((i / 8) % 2));
+    kiss_cament_read(s_a, 16000, s_hist);
+    ok("two blues one step apart are two colours", kiss_cament_meter() == 40);
+
+    // And each bin weighs what it holds. A half, a quarter and two eighths
+    // read 1.75 bits, where four equal shares would read 2.0.
+    static const uint16_t four[8] = { 0x0000, 0x0000, 0x0000, 0x0000,
+                                      0x07E0, 0x07E0, 0xF800, 0x001F };
+    for (size_t i = 0; i < 8000; i++) s_a[i] = four[i % 8];
+    kiss_cament_read(s_a, 8000, s_hist);
+    ok("unequal shares read 1.75 bits", kiss_cament_meter() == 17);
 }
 
 // Novelty. s_a is a detailed frame; s_b is the same frame with the green of
@@ -428,6 +456,12 @@ static void test_novelty(void)
     ok("3.3 bits, 3 percent moved: rounds to nothing", moved_frame(24, 32) == 0);
     ok("rounded to nothing: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
     ok("rounded to nothing: the bar stays empty", kiss_cament_accum() == 0);
+
+    // Part credit off a base under the cap: sixteen colours earn 20, and with
+    // 12 percent moved that is 20 * 12 / 25, cut to 9.
+    stripes(s_a, BIG_N, 16, 0);
+    ok("4.0 bits, 12 percent moved: earns 9", moved_frame(100, 2) == 9);
+    ok("4.0 bits, 12 percent moved: the reason is OK", kiss_cament_reason() == KISS_CAMENT_OK);
 }
 
 // A reading with no fold after it is a session that has already been frozen:
@@ -452,6 +486,7 @@ static void test_reading_only(void)
 
     ok("no frame earns nothing", kiss_cament_fold(NULL, BIG_N) == 0);
     ok("no pixels earn nothing", kiss_cament_fold(s_b, 0) == 0);
+    ok("and neither touches the bar", kiss_cament_accum() == 120);
     kiss_cament_read(s_b, BIG_N, s_hist);
     int was = kiss_cament_meter();
     kiss_cament_read(NULL, BIG_N, s_hist);
@@ -469,7 +504,7 @@ static void test_oversized_frame(void)
     const size_t n = k_all * STRIDE;
     uint16_t *px = malloc(n * sizeof *px);
     uint16_t *sub = malloc(KISS_CAMENT_SUB_MAX * sizeof *sub);
-    uint8_t want[32] = {0}, got[32], d[32];
+    uint8_t want[32] = {0}, got[32] = {0}, d[32];
     if (!px || !sub) { ok("oversized frame: buffers", 0); free(px); free(sub); return; }
 
     kiss_cament_reset();
