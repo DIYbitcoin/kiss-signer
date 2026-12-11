@@ -59,6 +59,8 @@ int test_rehearse(void);
 int test_passedit(void);
 // sim/test_tapent.c — the tap-entropy fold, debounce and three-way mix
 int test_tapent(void);
+// sim/test_cament.c: what a camera frame earns, and the fold into the chain
+int test_cament(void);
 // sim/test_art.c — the baked-art RLE decoder, cross-checked against the baker
 int test_art(void);
 // sim/test_dice.c — the dice-entropy digit buffer + SHA256 recipe
@@ -1128,6 +1130,12 @@ int main(int argc, char **argv) {
             printf("msgsign only: %d failure(s)\n", fails);
             return fails ? 1 : 0;
         }
+        // KISS_TEST_ONLY=cament: the camera entropy scoring alone.
+        if (only && strcmp(only, "cament") == 0) {
+            fails += test_cament();
+            printf("cament only: %d failure(s)\n", fails);
+            return fails ? 1 : 0;
+        }
     }
     fails += test_kef();
     fails += test_satocard();
@@ -1142,6 +1150,7 @@ int main(int argc, char **argv) {
     fails += test_rehearse();
     fails += test_passedit();
     fails += test_tapent();
+    fails += test_cament();
     fails += test_art();
     fails += test_dice();
     fails += test_rngq();

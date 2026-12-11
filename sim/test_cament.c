@@ -1,0 +1,345 @@
+// Host tests for the camera entropy scoring: the two gates a frame has to
+// clear, the credit it earns, and the fold into the chain (main/kiss_cament.c).
+// Build: sim/build_test.sh -> /tmp/kisstest
+//
+// A frame here is plain memory, so every case a holder can put in front of the
+// lens has a picture that stands for it: a covered lens is one value, a frozen
+// view is the same frame again, a live view is a new frame each time.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "wally_core.h"
+#include "wally_crypto.h"
+#include "kiss_crypto.h"
+#include "kiss_cament.h"
+
+static int fails;
+
+static void ok(const char *name, int cond)
+{
+    if (cond) { printf("PASS: %s\n", name); }
+    else      { printf("FAIL: %s\n", name); fails++; }
+}
+
+static uint32_t s_hist[KISS_CAMENT_HIST_BINS];
+
+// The frames are a plain LCG so the Python below can draw the same ones.
+static uint32_t s_lcg;
+static void noise(uint16_t *px, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        s_lcg = s_lcg * 1664525u + 1013904223u;
+        px[i] = (uint16_t)(s_lcg >> 16);
+    }
+}
+
+#define STRIDE  KISS_CAMENT_SUB_STRIDE
+#define SMALL_K 64                      // samples in a small frame
+#define SMALL_N ((size_t)STRIDE * SMALL_K)
+#define BIG_K   800                     // 1 sample is 0.125 percent
+#define BIG_N   ((size_t)STRIDE * BIG_K)
+
+static uint16_t s_a[BIG_N], s_b[BIG_N];
+
+static void hex32(const uint8_t h[32], char out[65])
+{
+    for (int i = 0; i < 32; i++) snprintf(out + i * 2, 3, "%02x", h[i]);
+}
+
+// The chain after one baseline frame and ten credited ones, 64 samples each,
+// LCG seeded 12345. Independently computed, gates and all left out: just
+// sha256 of each frame's every 227th pixel, folded as sha256(chain || digest),
+// skipping the first frame.
+//   python3 - <<'PY'
+//   import hashlib, struct
+//   x = 12345
+//   def frame(n):
+//       global x
+//       out = []
+//       for _ in range(n):
+//           x = (x * 1664525 + 1013904223) & 0xffffffff
+//           out.append(x >> 16)
+//       return out
+//   chain = bytes(32)
+//   for f in range(11):
+//       sub = frame(227 * 64)[0::227]
+//       if f:
+//           d = hashlib.sha256(struct.pack('<64H', *sub)).digest()
+//           chain = hashlib.sha256(chain + d).digest()
+//   print(chain.hex())
+//   PY
+static const char *LIVE_CHAIN =
+    "4699c81a0b2cb7211219628f5cc43dc975a8cd1b2e24a7ec9f060781d7770193";
+
+static int frame(const uint16_t *px, size_t n)
+{
+    return kiss_cament_frame(px, n, s_hist, 1);
+}
+
+// A covered lens, and a wall with nothing on it: one value, zero bits.
+static void test_covered_lens(void)
+{
+    uint8_t out[32];
+    int earned = 0;
+    kiss_cament_reset();
+    ok("a new session opens on DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+    memset(s_a, 0, sizeof s_a);
+    for (int i = 0; i < 300; i++) earned += frame(s_a, BIG_N);
+    ok("covered lens: 300 frames earn nothing", earned == 0);
+    ok("covered lens: the bar stays empty", kiss_cament_accum() == 0);
+    ok("covered lens: the reading is zero bits", kiss_cament_meter() == 0);
+    ok("covered lens: the reason is DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+    ok("covered lens: no chain is handed out", kiss_cament_take(out) != 0);
+
+    kiss_cament_reset();
+    for (size_t i = 0; i < BIG_N; i++) s_a[i] = 0x8410;
+    earned = 0;
+    for (int i = 0; i < 300; i++) earned += frame(s_a, BIG_N);
+    ok("flat lit wall: 300 frames earn nothing", earned == 0);
+    ok("flat lit wall: the reason is DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+}
+
+// A printed photo under a propped device: all the detail there is, and the
+// same frame every time.
+static void test_frozen_view(void)
+{
+    uint8_t out[32];
+    int earned = 0;
+    kiss_cament_reset();
+    s_lcg = 777;
+    noise(s_a, BIG_N);
+    for (int i = 0; i < 300; i++) earned += frame(s_a, BIG_N);
+    ok("frozen view: the reading is high", kiss_cament_meter() >= 120);
+    ok("frozen view: 300 frames earn nothing", earned == 0);
+    ok("frozen view: the bar stays empty", kiss_cament_accum() == 0);
+    ok("frozen view: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+    ok("frozen view: no chain is handed out", kiss_cament_take(out) != 0);
+}
+
+// A live view: the first frame is only a baseline, each one after it earns
+// the cap, and the tenth of those fills the bar.
+static void test_live_view(void)
+{
+    uint8_t out[32];
+    char hex[65];
+    kiss_cament_reset();
+    s_lcg = 12345;
+    noise(s_a, SMALL_N);
+    ok("live view: the first frame earns nothing", frame(s_a, SMALL_N) == 0);
+    ok("live view: and leaves the opening reason", kiss_cament_reason() == KISS_CAMENT_DARK);
+    int each = 1;
+    for (int i = 0; i < 9; i++) {
+        noise(s_a, SMALL_N);
+        if (frame(s_a, SMALL_N) != KISS_CAMENT_FRAME_CAP) each = 0;
+    }
+    ok("live view: a frame earns the cap and no more", each);
+    ok("live view: the reason is OK", kiss_cament_reason() == KISS_CAMENT_OK);
+    ok("live view: nine credited frames are not full", kiss_cament_accum() == 1080);
+    ok("live view: one frame short hands out nothing", kiss_cament_take(out) != 0);
+    noise(s_a, SMALL_N);
+    ok("live view: the tenth frame is credited", frame(s_a, SMALL_N) == KISS_CAMENT_FRAME_CAP);
+    ok("live view: the bar is full", kiss_cament_accum() == KISS_CAMENT_TARGET_X10);
+    ok("live view: a full bar hands out the chain", kiss_cament_take(out) == 0);
+    hex32(out, hex);
+    ok("live view: the chain is the folded frames", strcmp(hex, LIVE_CHAIN) == 0);
+
+    noise(s_a, SMALL_N);
+    ok("live view: a full bar is not credited again", frame(s_a, SMALL_N) == 0);
+    ok("live view: and does not grow", kiss_cament_accum() == KISS_CAMENT_TARGET_X10);
+}
+
+// The same eleven frames with a covered lens and a frozen repeat in between.
+// Neither earns anything, so neither may reach the chain.
+static void test_unearned_frames_stay_out(void)
+{
+    uint8_t out[32];
+    char hex[65];
+    kiss_cament_reset();
+    s_lcg = 12345;
+    for (int i = 0; i < 11; i++) {
+        noise(s_a, SMALL_N);
+        frame(s_a, SMALL_N);
+        if (i == 3) {
+            memset(s_b, 0, SMALL_N * sizeof s_b[0]);
+            ok("in a live session a covered frame earns nothing", frame(s_b, SMALL_N) == 0);
+        }
+        if (i == 6)
+            ok("in a live session a repeated frame earns nothing", frame(s_a, SMALL_N) == 0);
+    }
+    ok("the bar filled all the same", kiss_cament_take(out) == 0);
+    hex32(out, hex);
+    ok("unearned frames are not folded into the chain", strcmp(hex, LIVE_CHAIN) == 0);
+}
+
+// The floor, exactly. Sixteen values in equal shares read 4.0 bits, which is
+// ten tenths over the floor, doubled. Eight read 3.0 bits, which is the floor
+// itself and earns nothing. Each frame is the last one shifted by a pixel, so
+// every sample moves and novelty takes nothing off.
+static void stripes(uint16_t *px, size_t n, int values, int shift)
+{
+    for (size_t i = 0; i < n; i++)
+        px[i] = (uint16_t)((((i + (size_t)shift) % (size_t)values) * 4u) << 5);
+}
+
+static void test_floor(void)
+{
+    kiss_cament_reset();
+    stripes(s_a, SMALL_N, 16, 0);
+    frame(s_a, SMALL_N);
+    stripes(s_a, SMALL_N, 16, 1);
+    ok("4.0 bits: one tenth over the floor earns two", frame(s_a, SMALL_N) == 20);
+    ok("4.0 bits: the reading is 40", kiss_cament_meter() == 40);
+    ok("4.0 bits: the reason is OK", kiss_cament_reason() == KISS_CAMENT_OK);
+
+    kiss_cament_reset();
+    stripes(s_a, SMALL_N, 8, 0);
+    frame(s_a, SMALL_N);
+    stripes(s_a, SMALL_N, 8, 1);
+    ok("3.0 bits: exactly at the floor earns nothing", frame(s_a, SMALL_N) == 0);
+    ok("3.0 bits: the reading is 30", kiss_cament_meter() == 30);
+    ok("3.0 bits: the reason is DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+}
+
+// Novelty. s_a is a detailed frame; s_b is the same frame with the green of
+// `count` of its 800 samples pushed by `step`. Only sampled pixels are
+// touched, so the count that moved is known exactly.
+static int moved_frame(int count, int step)
+{
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    memcpy(s_b, s_a, sizeof s_b);
+    for (int j = 0; j < count; j++) {
+        size_t i = (size_t)j * STRIDE;
+        unsigned g = (s_b[i] >> 5) & 0x3F;
+        g = g + (unsigned)step <= 63 ? g + (unsigned)step : g - (unsigned)step;
+        s_b[i] = (uint16_t)((s_b[i] & ~(0x3Fu << 5)) | (g << 5));
+    }
+    return frame(s_b, BIG_N);
+}
+
+static void test_novelty(void)
+{
+    s_lcg = 4242;
+    noise(s_a, BIG_N);
+
+    ok("2 percent moved: treated as frozen", moved_frame(16, 32) == 0);
+    ok("2 percent moved: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+    ok("3 percent moved: earns 3/25 of the cap", moved_frame(24, 32) == 14);
+    ok("3 percent moved: the reason is OK", kiss_cament_reason() == KISS_CAMENT_OK);
+    ok("12 percent moved: earns 12/25 of the cap", moved_frame(100, 32) == 57);
+    ok("24 percent moved: earns 24/25 of the cap", moved_frame(199, 32) == 115);
+    ok("25 percent moved: earns the whole cap", moved_frame(200, 32) == 120);
+
+    ok("every sample one green step off: noise, not movement", moved_frame(BIG_K, 1) == 0);
+    ok("one green step: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+    ok("every sample two green steps off: movement", moved_frame(BIG_K, 2) == 120);
+}
+
+// fold == 0 is a session that has already been frozen: the reading is still
+// taken, and nothing else moves. If the covered frame below became the
+// baseline, the frame after it would look new and be credited.
+static void test_reading_only(void)
+{
+    s_lcg = 99;
+    noise(s_a, BIG_N);
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    noise(s_b, BIG_N);
+    ok("a second live frame is credited", frame(s_b, BIG_N) == 120);
+    memset(s_a, 0, sizeof s_a);
+    ok("reading only: earns nothing", kiss_cament_frame(s_a, BIG_N, s_hist, 0) == 0);
+    ok("reading only: the reading follows the frame", kiss_cament_meter() == 0);
+    ok("reading only: the bar is untouched", kiss_cament_accum() == 120);
+    ok("reading only: the reason is untouched", kiss_cament_reason() == KISS_CAMENT_OK);
+    ok("reading only: the baseline is untouched", frame(s_b, BIG_N) == 0);
+    ok("so the repeat reads as STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+
+    ok("no frame earns nothing", kiss_cament_frame(NULL, BIG_N, s_hist, 1) == 0);
+    ok("no histogram earns nothing", kiss_cament_frame(s_b, BIG_N, NULL, 1) == 0);
+    ok("no pixels earn nothing", kiss_cament_frame(s_b, 0, s_hist, 1) == 0);
+    ok("take refuses a NULL buffer", kiss_cament_take(NULL) != 0);
+}
+
+// A frame with more pixels than the subsample holds: the walk stops at
+// KISS_CAMENT_SUB_MAX samples and hashes exactly those.
+static void test_oversized_frame(void)
+{
+    const size_t k_all = (size_t)KISS_CAMENT_SUB_MAX + 500;
+    const size_t n = k_all * STRIDE;
+    uint16_t *px = malloc(n * sizeof *px);
+    uint16_t *sub = malloc(KISS_CAMENT_SUB_MAX * sizeof *sub);
+    uint8_t want[32] = {0}, got[32], d[32];
+    if (!px || !sub) { ok("oversized frame: buffers", 0); free(px); free(sub); return; }
+
+    kiss_cament_reset();
+    s_lcg = 2026;
+    int each = 1;
+    for (int f = 0; f < 11; f++) {
+        noise(px, n);
+        int earned = frame(px, n);
+        if (f == 0) continue;
+        if (earned != KISS_CAMENT_FRAME_CAP) each = 0;
+        for (size_t j = 0; j < KISS_CAMENT_SUB_MAX; j++) sub[j] = px[j * STRIDE];
+        wally_sha256((const unsigned char *)sub, KISS_CAMENT_SUB_MAX * sizeof *sub,
+                     d, sizeof d);
+        kiss_entropy_mix(want, d, want);
+    }
+    ok("oversized frame: every frame earns the cap", each);
+    ok("oversized frame: the bar fills", kiss_cament_take(got) == 0);
+    ok("oversized frame: only the first SUB_MAX samples are hashed",
+       memcmp(want, got, 32) == 0);
+    free(px);
+    free(sub);
+}
+
+// Nothing carries from one session into the next.
+static void test_sessions(void)
+{
+    uint8_t out[32];
+    char hex[65];
+    s_lcg = 5;
+    kiss_cament_reset();
+    for (int i = 0; i < 11; i++) { noise(s_a, SMALL_N); frame(s_a, SMALL_N); }
+    ok("a first session fills", kiss_cament_take(out) == 0);
+
+    kiss_cament_wipe();
+    ok("wipe empties the bar", kiss_cament_accum() == 0);
+    ok("wipe: no chain is handed out", kiss_cament_take(out) != 0);
+
+    kiss_cament_reset();
+    ok("reset opens on DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+    ok("reset clears the reading", kiss_cament_meter() == 0);
+    s_lcg = 12345;
+    noise(s_a, SMALL_N);
+    ok("reset: the first frame is a baseline again", frame(s_a, SMALL_N) == 0);
+    for (int i = 0; i < 10; i++) { noise(s_a, SMALL_N); frame(s_a, SMALL_N); }
+    ok("a second session fills", kiss_cament_take(out) == 0);
+    hex32(out, hex);
+    ok("the second session's chain owes nothing to the first",
+       strcmp(hex, LIVE_CHAIN) == 0);
+
+    // Without a wipe in between: reset alone has to drop the old chain.
+    kiss_cament_reset();
+    s_lcg = 12345;
+    for (int i = 0; i < 11; i++) { noise(s_a, SMALL_N); frame(s_a, SMALL_N); }
+    kiss_cament_take(out);
+    hex32(out, hex);
+    ok("reset alone starts a fresh chain", strcmp(hex, LIVE_CHAIN) == 0);
+    kiss_cament_wipe();
+}
+
+int test_cament(void)
+{
+    fails = 0;
+    printf("\n-- camera entropy --\n");
+    test_covered_lens();
+    test_frozen_view();
+    test_live_view();
+    test_unearned_frames_stay_out();
+    test_floor();
+    test_novelty();
+    test_reading_only();
+    test_oversized_frame();
+    test_sessions();
+    return fails;
+}

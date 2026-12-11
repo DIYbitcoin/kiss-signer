@@ -47,7 +47,7 @@
 #include <wally_crypto.h>
 
 #include "esp_random.h"
-#include "kiss_crypto.h"   // kiss_entropy_mix: camera hash + TRNG -> seed
+#include "kiss_cament.h"   // what a frame is worth, and the fold into the chain
 
 #include "k_quirc.h"
 #include "i18n.h"
@@ -468,206 +468,47 @@ void camera_scan_progress(int seen, int total) {
 
 // ---- step 7 entropy mode: gather across frames, do not gate on one.
 //
-// The seed is SHA256(chain || hardware TRNG), where the chain is folded from
-// EVERY sampled frame the holder shows the camera. The live Shannon estimate
-// over one frame's 65536-bin histogram is still computed and still shown, but
-// it is now a rate, not a verdict: it says how fast the bar is filling.
-//
-// This used to gate a single frame at 6.0 bits and refuse anything under it.
-// Three things were wrong with that.
-//
-// It threw away every frame but one. A sampled frame arrives ten times a
-// second, and sensor read noise is independent between them while a vignette
-// or a hot pixel is not. Chaining twenty frames therefore gathers real
-// unpredictability that one frame cannot, and dilutes the fixed pattern
-// described below rather than counting it once per attempt.
-//
-// The refusal bought nothing. kiss_setup folds this chain together with
-// esp_fill_random AND the user's tap timing, so a wholly predictable scene
-// still leaves the seed no worse than the other two.
-//
-// And 6.0 was picked against an image with the sensor's black pedestal intact
-// and no auto exposure, both of which inflated it. There is no honest way to
-// re-derive that number off the device. Accumulating dissolves the question:
-// a messy scene fills the bar in about two seconds and a dull one crawls,
-// with no constant having to be calibrated against a lens.
-//
-// What the Shannon number still is not. A histogram is order blind: shuffle
-// every pixel in the frame and the estimate does not move. So any FIXED
-// pattern the optics and sensor impose on every frame of every device widens
-// the histogram and raises the reading without adding one bit anybody could
-// not predict. The sensor's black pedestal is now zeroed at source. Lens
-// vignetting is not corrected at all: ov02c10_default.json carries no lsc
-// section, so the ISP's shading block is never programmed, and correcting it
-// needs per lens coefficients measured on a flat field that we do not have.
-//
-// Which is exactly why a frame is credited with its EXCESS over a floor and
-// not with its raw reading. The floor is the part of the histogram width that
-// a featureless view produces anyway — vignetting, fixed pattern, the sensor's
-// own noise shape. Counting it would pay the holder for pointing at a wall.
-//
-// A frame under the floor now scores ZERO, and that is the part that changed.
-// It used to score ENT_FRAME_MIN, a trickle justified as "never stalls": the
-// bar always finished, a covered lens included, in about forty seconds. An
-// owner watched it fill against a dark surface and called it a bug. It is one.
-// Whether the resulting seed was weak is beside the point — sources 2 and 3
-// still fold in — what was broken is that a meter labelled with how much
-// randomness has been gathered reported gathering where there was none, which
-// is the exact failure this project spends its time auditing other wallets
-// for. Nothing is stranded by the change: the screen now says WHY the bar is
-// not moving, a dead camera still reaches a wallet through the taps, and DICE
-// is one screen back.
-//
-// The second gate is NOVELTY, and it closes a hole of the same shape. The
-// Shannon estimate scores ONE frame in isolation, so a detailed but motionless
-// view — a printed photo under a propped device, a pipeline that has stopped
-// delivering new buffers — scores high forever while adding almost nothing
-// after the first frame. Spatial detail is not new information. So the strided
-// subsample's green channel is kept from frame to frame and compared. Green
-// because it is 6 bits where blue is 5, and the closest thing in RGB565 to a
-// luma channel: it moves first when anything in the scene does.
-//
-// This is deliberately a test for a FROZEN source and not a steadiness meter.
-// A handheld device always passes it, and should: photon shot noise across a
-// real scene is genuine unpredictability and there is no reason to make an
-// owner wave the thing about. What it refuses is a view that is not arriving.
-//
-// At 10 sampled frames a second, target 1200:
-//   covered lens                 -> 0    -> never fills, and the screen says so
-//   frozen view, any detail      -> 0    -> never fills, and the screen says so
-//   dark wall      3.5 bits      -> 6    -> ~20s
-//   lit wall       4.5 bits      -> 30   -> ~4s
-//   a lit desk     6.5 bits      -> 70   -> ~1.8s
-//   gravel         8.0 bits      -> 100  -> ~1.2s
-#define ENT_TARGET_X10  1200            // 20 frames at the knee, ~2s when good
-#define ENT_FLOOR_X10   30              // what an empty view reads on its own
-#define ENT_FRAME_GAIN  2               // excess over the floor, doubled
-#define ENT_FRAME_CAP   120             // so no one frame carries a session
-// Novelty, in green steps and in percent of the subsample. Two 6-bit steps is
-// about 8/255, above the shot noise a still scene shows in good light and far
-// below anything a hand or a scene does. Full credit once a quarter of the
-// samples have moved; under ENT_NOV_MIN the frame is treated as not arriving
-// and scores nothing, and between the two the credit scales, so a view that is
-// only just alive fills slowly rather than lying either way.
-#define ENT_NOV_DELTA   2
-#define ENT_NOV_MIN     3               // percent of samples, below this = frozen
-#define ENT_NOV_FULL    25              // percent of samples for undiluted credit
-// About 4130 of the 937,664 pixels, and 20 frames of those against a 256 bit
-// output. Prime, and coprime with the 1288 pixel row pitch, so the lattice
-// walks instead of landing on the same columns every frame.
-#define ENT_SUB_STRIDE  227
-#if defined(CONFIG_CAMERA_OV5647)
-// The OV5647's 1280x960 is 1,228,800 pixels, about 5414 at this stride, and
-// 227 is coprime with 1280 as well. Held at 4200 the walk would stop three
-// quarters of the way down and never sample the bottom of the view.
-#define ENT_SUB_MAX     5500
-#elif defined(CONFIG_CAMERA_OV02C10)
-#define ENT_SUB_MAX     4200
-#else
-#error "no camera sensor is enabled in this board's sdkconfig"
-#endif
+// What a frame is worth, the two gates it has to clear and the fold into the
+// chain are kiss_cament.c, which the host tests run (sim/test_cament.c); the
+// reasoning is in kiss_cament.h. What stays here is what only a board has: the
+// frame itself, the chip read, and the tap that freezes a session.
+_Static_assert((int)ENT_R_OK == (int)KISS_CAMENT_OK &&
+               (int)ENT_R_DARK == (int)KISS_CAMENT_DARK &&
+               (int)ENT_R_STILL == (int)KISS_CAMENT_STILL,
+               "the screens read camera_spike.h's codes, kiss_cament.c writes its own");
 
 static void *s_bus_saved;
 static volatile bool s_ent_mode;
-static volatile int s_ent_meter;        // Shannon estimate of ONE frame, x10
-static volatile int s_ent_accum;        // summed across frames, x10
 static volatile bool s_ent_req;         // UI tapped: finish if the bar is full
 static volatile bool s_ent_done;        // s_ent_hash + s_ent_trng are ready
-static volatile int s_ent_reason;       // ENT_R_*: why the last frame scored what it did
 static uint8_t s_ent_hash[32];          // source 1 alone: the frame fold, frozen
 static uint8_t s_ent_trng[32];          // source 2 alone: the chip read at capture
-static uint8_t s_ent_chain[32];         // running fold over sampled frames
-static uint16_t s_ent_sub[ENT_SUB_MAX]; // strided subsample, hashed per frame
-static uint8_t s_ent_prev[ENT_SUB_MAX]; // last frame's green channel, for novelty
-static bool s_ent_prev_ok;              // false until the first frame lands
 static uint32_t *s_ent_hist;            // 256KB histogram, PSRAM
 
 void camera_spike_set_bus(void *i2c_bus) { s_bus_saved = i2c_bus; }
 
 // stream-task context
 static void ent_frame(const uint8_t *frame, uint32_t w, uint32_t h) {
-  size_t n = (size_t)w * h;
   esp_cache_msync((void *)frame, s_cam.buf_len, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
-  const uint16_t *px = (const uint16_t *)frame;
-  memset(s_ent_hist, 0, 65536u * sizeof(uint32_t));
-  for (size_t i = 0; i < n; i++) s_ent_hist[px[i]]++;
-  double ent = 0;
-  for (int i = 0; i < 65536; i++) {
-    if (s_ent_hist[i]) {
-      double p = (double)s_ent_hist[i] / (double)n;
-      ent -= p * log2(p);
-    }
-  }
-  s_ent_meter = (int)(ent * 10.0);
-
-  // Fold this frame into the chain. A subsample rather than the whole frame
-  // because wally_sha256 over 1.9MB is software SHA at tens of milliseconds,
-  // ten times a second, on the same task that drives the preview. 8KB is free,
-  // and 4130 pixels a frame across twenty frames is not a close margin against
-  // 256 bits of output.
-  if (!s_ent_done) {
-    size_t k = 0;
-    for (size_t i = 0; i < n && k < ENT_SUB_MAX; i += ENT_SUB_STRIDE)
-      s_ent_sub[k++] = px[i];
-
-    // Gate one: is there detail at all. Gate two: is any of it new. Both are
-    // scored before anything is folded, because a frame that earns nothing has
-    // nothing to contribute to the chain either — folding it would only dilute
-    // the frames that did earn something with predictable material.
-    int add = (s_ent_meter - ENT_FLOOR_X10) * ENT_FRAME_GAIN;
-    if (add > ENT_FRAME_CAP) add = ENT_FRAME_CAP;
-    if (add <= 0) { add = 0; s_ent_reason = ENT_R_DARK; }
-
-    size_t moved = 0;
-    for (size_t i = 0; i < k; i++) {
-      uint8_t g = (uint8_t)((s_ent_sub[i] >> 5) & 0x3F);
-      int dg = (int)g - (int)s_ent_prev[i];
-      if (dg < 0) dg = -dg;
-      if (dg >= ENT_NOV_DELTA) moved++;
-      s_ent_prev[i] = g;
-    }
-    bool have_base = s_ent_prev_ok && k;
-    s_ent_prev_ok = true;
-    int nov = have_base ? (int)(moved * 100 / k) : 0;
-    if (!have_base) {
-      // The first frame has no baseline: every sample would read as moved
-      // against a zeroed buffer. Score it nothing and say nothing about it —
-      // the opening reason set by camera_entropy_start still stands.
-      add = 0;
-    } else if (add > 0) {
-      if (nov < ENT_NOV_MIN) { add = 0; s_ent_reason = ENT_R_STILL; }
-      else {
-        if (nov < ENT_NOV_FULL) add = add * nov / ENT_NOV_FULL;
-        if (add <= 0) { add = 0; s_ent_reason = ENT_R_STILL; }
-        else s_ent_reason = ENT_R_OK;
-      }
-    }
-
-    if (add > 0) {
-      uint8_t d[32];
-      if (wally_sha256((const unsigned char *)s_ent_sub, k * sizeof s_ent_sub[0],
-                       d, sizeof d) == WALLY_OK &&
-          kiss_entropy_mix(s_ent_chain, d, s_ent_chain) == 0) {
-        if (s_ent_accum < ENT_TARGET_X10) s_ent_accum += add;
-      }
-      wally_bzero(d, sizeof d);
-    }
-  }
+  // Once a session is frozen the reading is still taken, for the figure on
+  // the screen, but nothing more is folded.
+  kiss_cament_frame((const uint16_t *)frame, (size_t)w * h, s_ent_hist,
+                    !s_ent_done);
 
   if (s_ent_req) {
     s_ent_req = false;
-    if (s_ent_accum >= ENT_TARGET_X10 && !s_ent_done) {
-      // Freeze source 1 and read source 2, and keep them SEPARATE. This used
-      // to fold them together and call the result a seed; it no longer does,
-      // because the tap screen adds source 3 and the one call that builds a
-      // wallet has to be able to name all three. Folding here would leave that
-      // call site passing the same chain twice, which is a fine seed and an
-      // unreadable audit.
-      memcpy(s_ent_hash, s_ent_chain, sizeof s_ent_hash);
+    // Freeze source 1 and read source 2, and keep them SEPARATE. This used
+    // to fold them together and call the result a seed; it no longer does,
+    // because the tap screen adds source 3 and the one call that builds a
+    // wallet has to be able to name all three. Folding here would leave that
+    // call site passing the same chain twice, which is a fine seed and an
+    // unreadable audit. kiss_cament_take refuses a bar that is not full, so
+    // an early tap just does nothing: the part-filled bar already says why.
+    if (!s_ent_done && kiss_cament_take(s_ent_hash) == 0) {
       esp_fill_random(s_ent_trng, sizeof s_ent_trng);
       s_ent_done = true;
-    }                                   // an early tap just does nothing —
-  }                                     // the part-filled bar already says why
+    }
+  }
 }
 
 // in-video chrome geometry (bands + bar), shared by scan and entropy modes;
@@ -787,11 +628,11 @@ static inline uint16_t *fb_px(uint16_t *fb, int px, int py)
 // The displayed fill still EASES toward the real figure, so the bar glides.
 static void draw_ent_bar(uint16_t *fb) {
   static int disp;
-  int target = BAR_LEN * s_ent_accum / ENT_TARGET_X10;
+  int target = BAR_LEN * kiss_cament_accum() / KISS_CAMENT_TARGET_X10;
   if (target > BAR_LEN) target = BAR_LEN;
   disp += (target - disp) / 4;
   if (disp < 0) disp = 0;
-  draw_hbar(fb, disp, s_ent_accum >= ENT_TARGET_X10 ? 0x368F : 0xF5C9);
+  draw_hbar(fb, disp, kiss_cament_accum() >= KISS_CAMENT_TARGET_X10 ? 0x368F : 0xF5C9);
 }
 
 // No ISP pipeline controller is configured, so the sensor just runs its
@@ -1334,7 +1175,7 @@ static void draw_osd_strip(uint16_t *fb, int idx) {
 // standing at a blank wall watches the number climb as they turn toward
 // something with detail, and the bar speed up with it, which teaches what the
 // screen is asking for far faster than any wording would. Anyone tuning
-// ENT_FLOOR_X10 gets a figure they can write down without a special build.
+// KISS_CAMENT_FLOOR_X10 gets a figure they can write down without a special build.
 //
 // The decimal point is a real '.' now. It used to be a 7px square drawn as a
 // rectangle, because the baked atlas held digits and no period and adding one
@@ -1347,7 +1188,7 @@ static void draw_osd_strip(uint16_t *fb, int idx) {
 static void draw_ent_digits(uint16_t *fb)
 {
     static int disp;                    // eased like the bar, or it is a blur
-    disp += (s_ent_meter - disp) / 4;
+    disp += (kiss_cament_meter() - disp) / 4;
     int v = disp < 0 ? 0 : disp > 999 ? 999 : disp;
     int hi = v / 100, mid = (v / 10) % 10, lo = v % 10;
 
@@ -1854,7 +1695,7 @@ static void show_frame(const uint8_t *frame, uint32_t w, uint32_t h) {
     if (s_ent_mode) {
       draw_ent_bar(fb);
       draw_ent_digits(fb);                // the same estimate as a figure
-      draw_osd_strip(fb, s_ent_accum >= ENT_TARGET_X10 ? OSD_ENT_OK : OSD_ENT_LOW);
+      draw_osd_strip(fb, kiss_cament_accum() >= KISS_CAMENT_TARGET_X10 ? OSD_ENT_OK : OSD_ENT_LOW);
     }
     if (!s_scan_mode && !s_ent_mode)                  // dev preview only:
       draw_zoom_bar(fb);                // purposeful screens don't need the
@@ -2233,24 +2074,14 @@ bool camera_entropy_start(void) {
   if (!s_cam.inited && !cam_init((i2c_master_bus_handle_t)s_bus_saved))
     return false;
   if (!s_ent_hist) {
-    s_ent_hist = heap_caps_malloc(65536u * sizeof(uint32_t),
+    s_ent_hist = heap_caps_malloc(KISS_CAMENT_HIST_BINS * sizeof(uint32_t),
                                   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_ent_hist) { set_status("CAM: entropy histogram alloc failed"); return false; }
   }
-  s_ent_meter = 0;
-  s_ent_accum = 0;
   s_ent_req = false;
   s_ent_done = false;
-  // DARK until a frame says otherwise: the screen opens on the honest state
-  // rather than on "good, keep going" for the fraction of a second before the
-  // first frame lands.
-  s_ent_reason = ENT_R_DARK;
-  s_ent_prev_ok = false;
-  memset(s_ent_prev, 0, sizeof s_ent_prev);
-  // A fresh chain per session. Carrying one over would mean a holder who
-  // backed out and came in again started part filled, on frames they saw
-  // during a visit they abandoned.
-  wally_bzero(s_ent_chain, sizeof s_ent_chain);
+  // A fresh chain, an empty bar and DARK until a frame says otherwise.
+  kiss_cament_reset();
   wally_bzero(s_ent_trng, sizeof s_ent_trng);
   s_zoom = 0;
   s_ent_mode = true;
@@ -2262,11 +2093,11 @@ bool camera_entropy_start(void) {
 void camera_entropy_tap(void) { s_ent_req = true; }
 
 int camera_entropy_progress(void) {
-  int p = s_ent_accum * 100 / ENT_TARGET_X10;
+  int p = kiss_cament_accum() * 100 / KISS_CAMENT_TARGET_X10;
   return p < 0 ? 0 : p > 100 ? 100 : p;
 }
 
-int camera_entropy_reason(void) { return s_ent_reason; }
+int camera_entropy_reason(void) { return kiss_cament_reason(); }
 
 // Both sources in ONE call, deliberately. Each is wiped as it is handed over,
 // so two separate one-shot accessors would leave the second caller reading a
@@ -2285,13 +2116,9 @@ void camera_entropy_stop(void) {
   if (!s_ent_mode && !s_cam.streaming) return;
   s_ent_mode = false;
   cam_stop();                                 // waits for the stream task, so
-  wally_bzero(s_ent_chain, sizeof s_ent_chain);   // nothing is folding into
-  wally_bzero(s_ent_sub, sizeof s_ent_sub);       // these while they are wiped
-  wally_bzero(s_ent_prev, sizeof s_ent_prev);
-  wally_bzero(s_ent_hash, sizeof s_ent_hash);
-  wally_bzero(s_ent_trng, sizeof s_ent_trng);
-  s_ent_prev_ok = false;
-  s_ent_accum = 0;
+  kiss_cament_wipe();                         // nothing is folding into the
+  wally_bzero(s_ent_hash, sizeof s_ent_hash); // chain, the subsample or the
+  wally_bzero(s_ent_trng, sizeof s_ent_trng); // baseline while they are wiped
   if (s_ent_hist) { free(s_ent_hist); s_ent_hist = NULL; }
   lv_obj_invalidate(lv_screen_active());
   set_status("CAM: entropy stopped");

@@ -56,7 +56,7 @@ Each record is folded immediately:
 
 Taps are never buffered. There is no array of timestamps in RAM for a later
 attacker to find, and the fold is the same shape the camera path already uses
-at `camera_spike.c:334`.
+in `kiss_cament.c`.
 
 ## Budget: 64 taps, a count and not a measured bit total
 
