@@ -173,16 +173,26 @@ static void test_live_view(void)
     ok("live view: taking does not use the chain up",
        kiss_cament_take(again) == 0 && memcmp(out, again, 32) == 0);
     ok("live view: a full bar still refuses a NULL buffer", kiss_cament_take(NULL) != 0);
+    ok("live view: a refused NULL leaves the chain alone",
+       kiss_cament_take(again) == 0 && memcmp(out, again, 32) == 0);
+
+    // Still open, bar full: the last frame again is a frozen view and a zeroed
+    // one is a covered lens. Neither earns, so neither is folded, full or not.
+    ok("live view: after the bar fills a repeat earns nothing", frame(s_a, SMALL_N) == 0);
+    memset(s_b, 0, SMALL_N * sizeof s_b[0]);
+    ok("live view: after the bar fills a covered frame earns nothing", frame(s_b, SMALL_N) == 0);
+    ok("live view: after the bar fills, unearned frames still stay out",
+       kiss_cament_take(again) == 0 && memcmp(out, again, 32) == 0);
 }
 
 // What the chain should be after one more frame, worked out here from the
 // frame alone: every STRIDE'th pixel, hashed, folded as sha256(chain || digest).
-static void fold_want(uint8_t want[32], const uint16_t *px)
+static void fold_want(uint8_t want[32], const uint16_t *px, size_t k)
 {
     static uint16_t sub[BIG_K];
     uint8_t d[32];
-    for (size_t j = 0; j < BIG_K; j++) sub[j] = px[j * STRIDE];
-    wally_sha256((const unsigned char *)sub, sizeof sub, d, sizeof d);
+    for (size_t j = 0; j < k; j++) sub[j] = px[j * STRIDE];
+    wally_sha256((const unsigned char *)sub, k * sizeof sub[0], d, sizeof d);
     kiss_entropy_mix(want, d, want);
 }
 
@@ -198,17 +208,17 @@ static void test_overshoot(void)
     memcpy(s_b, s_a, sizeof s_b);
     for (int j = 0; j < 100; j++) s_b[(size_t)j * STRIDE] ^= 0x0400;   // green by 32
     ok("overshoot: the opening frame earns 57", frame(s_b, BIG_N) == 57);
-    fold_want(want, s_b);
+    fold_want(want, s_b, BIG_K);
     for (int i = 0; i < 9; i++) {
         noise(s_a, BIG_N);
         frame(s_a, BIG_N);
-        fold_want(want, s_a);
+        fold_want(want, s_a, BIG_K);
     }
     ok("overshoot: nine more leave it short", kiss_cament_accum() == 1137);
     ok("overshoot: and no chain is handed out", kiss_cament_take(out) != 0);
     noise(s_a, BIG_N);
     ok("overshoot: the filling frame is credited whole", frame(s_a, BIG_N) == 120);
-    fold_want(want, s_a);
+    fold_want(want, s_a, BIG_K);
     ok("overshoot: the bar ends past the target", kiss_cament_accum() == 1257);
     ok("overshoot: the chain is handed out", kiss_cament_take(out) == 0);
     // A frame that earned part of the cap is in the chain like any other.
@@ -234,6 +244,88 @@ static void test_rejected_frame_is_the_baseline(void)
     ok("DARK gives way to OK", kiss_cament_reason() == KISS_CAMENT_OK);
     ok("covering it again earns nothing", frame(s_b, BIG_N) == 0);
     ok("OK gives way to DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+    frame(s_a, BIG_N);
+    ok("held still once more: the reason is STILL",
+       frame(s_a, BIG_N) == 0 && kiss_cament_reason() == KISS_CAMENT_STILL);
+    noise(s_b, BIG_N);
+    ok("a new view after a still one earns the cap", frame(s_b, BIG_N) == 120);
+    ok("STILL gives way to OK", kiss_cament_reason() == KISS_CAMENT_OK);
+}
+
+// The same for a frame turned down as STILL that is not an exact repeat. Two
+// frames in a row each move a different 2 percent of the samples. Each is
+// measured from the frame before it, so each is 2 percent and earns nothing.
+// Measured from the first frame the second would be 4 percent and earn 19.
+static void test_still_frame_is_the_baseline(void)
+{
+    s_lcg = 808;
+    noise(s_a, BIG_N);
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    memcpy(s_b, s_a, sizeof s_b);
+    for (int j = 0; j < 16; j++) s_b[(size_t)j * STRIDE] ^= 0x0400;
+    ok("a first small change earns nothing", frame(s_b, BIG_N) == 0);
+    for (int j = 16; j < 32; j++) s_b[(size_t)j * STRIDE] ^= 0x0400;
+    ok("a second small change is measured from the first", frame(s_b, BIG_N) == 0);
+    ok("two small changes: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    ok("both changes at once are 4 percent and earn 19", frame(s_b, BIG_N) == 19);
+}
+
+// Only green is compared. Every sample's red and blue turned over, green left
+// as it was, is a view that has not moved.
+static void test_green_only(void)
+{
+    s_lcg = 565;
+    noise(s_a, BIG_N);
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    memcpy(s_b, s_a, sizeof s_b);
+    for (size_t j = 0; j < BIG_K; j++) s_b[j * STRIDE] ^= 0xF81F;
+    ok("red and blue alone are not movement", frame(s_b, BIG_N) == 0);
+    ok("red and blue alone: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+}
+
+// 1199 is not 1200. One frame worth 57, one worth 62 and nine at the cap leave
+// the bar a single point short: nothing is handed out, and the next frame is
+// still credited.
+static void test_one_point_short(void)
+{
+    uint8_t out[32];
+    s_lcg = 1199;
+    noise(s_a, BIG_N);
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    memcpy(s_b, s_a, sizeof s_b);
+    for (int j = 0; j < 100; j++) s_b[(size_t)j * STRIDE] ^= 0x0400;
+    ok("one point short: 12 percent moved earns 57", frame(s_b, BIG_N) == 57);
+    for (int j = 100; j < 204; j++) s_b[(size_t)j * STRIDE] ^= 0x0400;
+    ok("one point short: 13 percent moved earns 62", frame(s_b, BIG_N) == 62);
+    for (int i = 0; i < 9; i++) { noise(s_a, BIG_N); frame(s_a, BIG_N); }
+    ok("one point short: the bar stands at 1199", kiss_cament_accum() == 1199);
+    ok("one point short: 1199 hands out nothing", kiss_cament_take(out) != 0);
+    noise(s_a, BIG_N);
+    ok("one point short: at 1199 a frame is still credited", frame(s_a, BIG_N) == 120);
+    ok("one point short: and then the chain is handed out", kiss_cament_take(out) == 0);
+}
+
+// A frame one pixel longer than a whole number of strides: that last pixel
+// sits exactly on the walk and is sampled, 65 samples and not 64.
+static void test_last_sample(void)
+{
+    static uint16_t px[SMALL_N + 1];
+    uint8_t want[32] = {0}, got[32];
+    kiss_cament_reset();
+    s_lcg = 227;
+    for (int f = 0; f < 11; f++) {
+        noise(px, SMALL_N + 1);
+        frame(px, SMALL_N + 1);
+        if (f) fold_want(want, px, SMALL_K + 1);
+    }
+    ok("one pixel past a stride: the bar fills", kiss_cament_take(got) == 0);
+    ok("the pixel at the last full stride is sampled", memcmp(want, got, 32) == 0);
 }
 
 // The same eleven frames with a covered lens and a frozen repeat in between.
@@ -285,6 +377,12 @@ static void test_floor(void)
     ok("3.0 bits: exactly at the floor earns nothing", frame(s_a, SMALL_N) == 0);
     ok("3.0 bits: the reading is 30", kiss_cament_meter() == 30);
     ok("3.0 bits: the reason is DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+
+    // Twelve colours in equal shares read 3.585 bits. The reading is cut to
+    // tenths, never rounded up to the next one.
+    stripes(s_a, 12000, 12, 0);
+    kiss_cament_read(s_a, 12000, s_hist);
+    ok("3.58 bits: the reading is cut to 35, not rounded to 36", kiss_cament_meter() == 35);
 }
 
 // Novelty. s_a is a detailed frame; s_b is the same frame with the green of
@@ -442,6 +540,10 @@ int test_cament(void)
     test_live_view();
     test_overshoot();
     test_rejected_frame_is_the_baseline();
+    test_still_frame_is_the_baseline();
+    test_green_only();
+    test_one_point_short();
+    test_last_sample();
     test_unearned_frames_stay_out();
     test_floor();
     test_novelty();
