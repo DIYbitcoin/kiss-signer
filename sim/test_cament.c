@@ -149,7 +149,11 @@ static void test_live_view(void)
     ok("live view: a frame earns the cap and no more", each);
     ok("live view: the reason is OK", kiss_cament_reason() == KISS_CAMENT_OK);
     ok("live view: nine credited frames are not full", kiss_cament_accum() == 1080);
+    memset(out, 0xA5, sizeof out);
     ok("live view: one frame short hands out nothing", kiss_cament_take(out) != 0);
+    int untouched = 1;
+    for (size_t i = 0; i < sizeof out; i++) if (out[i] != 0xA5) untouched = 0;
+    ok("live view: and leaves the caller's buffer alone", untouched);
     noise(s_a, SMALL_N);
     ok("live view: the tenth frame is credited", frame(s_a, SMALL_N) == KISS_CAMENT_FRAME_CAP);
     ok("live view: the bar is full", kiss_cament_accum() == KISS_CAMENT_TARGET_X10);
@@ -165,13 +169,28 @@ static void test_live_view(void)
     ok("live view: the full bar still hands out a chain", kiss_cament_take(out) == 0);
     hex32(out, hex);
     ok("live view: a full bar keeps folding", strcmp(hex, LIVE_CHAIN_12) == 0);
+    uint8_t again[32];
+    ok("live view: taking does not use the chain up",
+       kiss_cament_take(again) == 0 && memcmp(out, again, 32) == 0);
+    ok("live view: a full bar still refuses a NULL buffer", kiss_cament_take(NULL) != 0);
+}
+
+// What the chain should be after one more frame, worked out here from the
+// frame alone: every STRIDE'th pixel, hashed, folded as sha256(chain || digest).
+static void fold_want(uint8_t want[32], const uint16_t *px)
+{
+    static uint16_t sub[BIG_K];
+    uint8_t d[32];
+    for (size_t j = 0; j < BIG_K; j++) sub[j] = px[j * STRIDE];
+    wally_sha256((const unsigned char *)sub, sizeof sub, d, sizeof d);
+    kiss_entropy_mix(want, d, want);
 }
 
 // The frame that fills the bar is credited whole, so the bar can end past the
 // target: 57 from a frame an eighth of which moved, then ten at the cap.
 static void test_overshoot(void)
 {
-    uint8_t out[32];
+    uint8_t out[32], want[32] = {0};
     s_lcg = 31337;
     noise(s_a, BIG_N);
     kiss_cament_reset();
@@ -179,13 +198,42 @@ static void test_overshoot(void)
     memcpy(s_b, s_a, sizeof s_b);
     for (int j = 0; j < 100; j++) s_b[(size_t)j * STRIDE] ^= 0x0400;   // green by 32
     ok("overshoot: the opening frame earns 57", frame(s_b, BIG_N) == 57);
-    for (int i = 0; i < 9; i++) { noise(s_a, BIG_N); frame(s_a, BIG_N); }
+    fold_want(want, s_b);
+    for (int i = 0; i < 9; i++) {
+        noise(s_a, BIG_N);
+        frame(s_a, BIG_N);
+        fold_want(want, s_a);
+    }
     ok("overshoot: nine more leave it short", kiss_cament_accum() == 1137);
     ok("overshoot: and no chain is handed out", kiss_cament_take(out) != 0);
     noise(s_a, BIG_N);
     ok("overshoot: the filling frame is credited whole", frame(s_a, BIG_N) == 120);
+    fold_want(want, s_a);
     ok("overshoot: the bar ends past the target", kiss_cament_accum() == 1257);
     ok("overshoot: the chain is handed out", kiss_cament_take(out) == 0);
+    // A frame that earned part of the cap is in the chain like any other.
+    ok("overshoot: a part credited frame is in the chain", memcmp(out, want, 32) == 0);
+}
+
+// A frame that earns nothing still becomes what the next frame is compared
+// with. Cover the lens over a view and uncover it: the view coming back is
+// new against the dark frame, whatever it was before. Along the way the
+// reason has to follow each frame, from every state into every other.
+static void test_rejected_frame_is_the_baseline(void)
+{
+    s_lcg = 606;
+    noise(s_a, BIG_N);
+    memset(s_b, 0, sizeof s_b);
+    kiss_cament_reset();
+    frame(s_a, BIG_N);
+    ok("a view held still earns nothing", frame(s_a, BIG_N) == 0);
+    ok("held still: the reason is STILL", kiss_cament_reason() == KISS_CAMENT_STILL);
+    ok("covering it earns nothing", frame(s_b, BIG_N) == 0);
+    ok("STILL gives way to DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
+    ok("the same view uncovered is new against the dark frame", frame(s_a, BIG_N) == 120);
+    ok("DARK gives way to OK", kiss_cament_reason() == KISS_CAMENT_OK);
+    ok("covering it again earns nothing", frame(s_b, BIG_N) == 0);
+    ok("OK gives way to DARK", kiss_cament_reason() == KISS_CAMENT_DARK);
 }
 
 // The same eleven frames with a covered lens and a frozen repeat in between.
@@ -393,6 +441,7 @@ int test_cament(void)
     test_frozen_view();
     test_live_view();
     test_overshoot();
+    test_rejected_frame_is_the_baseline();
     test_unearned_frames_stay_out();
     test_floor();
     test_novelty();
