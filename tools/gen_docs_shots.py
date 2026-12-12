@@ -241,7 +241,7 @@ SECTIONS = [
           "the one fact about a set of keys you cannot recover by looking at "
           "the seed words."),
          ("18-audit-randomness", "sim_rng_result",
-          "RANDOMNESS AUDIT takes 5000 numbers from the chip and counts them "
+          "ENTROPY AUDIT takes 5000 numbers from the chip and counts them "
           "into 100 groups. An even spread inside the fair range is what a "
           "working chip looks like; it cannot prove the chip is honest, "
           "because good software passes the same test, and the screen says "
