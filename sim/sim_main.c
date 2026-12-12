@@ -3624,6 +3624,13 @@ int main(void) {
   {
     int swept = kiss_sim_sweep_frames();
     if (swept) printf("swept %d frame(s) from the last run\n", swept);
+    // When this run began. tools/check_sim_taps.py calls a frame older than
+    // this file a leftover.
+    char started[224];
+    snprintf(started, sizeof started, "%s/sim_walk_started", kiss_sim_root());
+    FILE *f = fopen(started, "w");
+    if (!f) { perror(started); return 1; }
+    fclose(f);
   }
   const char *sl = getenv("SIM_LANG");
   if (sl && *sl && strcmp(sl, "en") != 0) {

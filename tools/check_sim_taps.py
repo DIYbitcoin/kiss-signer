@@ -114,6 +114,14 @@ def duplicate_pairs(seq):
     return dupes
 
 
+def leftovers(times, started):
+    """Frames saved before the walk began. How long a walk takes says nothing:
+    the rule used to be 5 minutes between two frames, and on 2026-12-12 a busy
+    Mac took 8 over one good walk and failed it."""
+    return sorted((n for n, t in times.items() if t < started),
+                  key=lambda n: times[n])
+
+
 # Half of these must stay QUIET, and that half is the point: this gate is
 # defined by its two exemptions -- a frame whose comment says it is meant to
 # look unchanged, and a frame saved by a harness in its own process, which the
@@ -166,7 +174,15 @@ def selftest():
         print("  %-52s %s" % (name, "ok" if want else "FAILED"))
         bad += not want
 
-    print("sim taps selftest: %d cases, %d broken" % (len(cases) + 5, bad))
+    for name, times, want in [
+            ("a walk that took an hour, quiet", {"a": 100, "b": 3700}, []),
+            ("a frame from before the walk, fires",
+             {"a": 99, "b": 101}, ["a"])]:
+        ok = leftovers(times, 100) == want
+        print("  %-52s %s" % (name, "ok" if ok else "FAILED"))
+        bad += not ok
+
+    print("sim taps selftest: %d cases, %d broken" % (len(cases) + 7, bad))
     return 1 if bad else 0
 
 
@@ -192,16 +208,17 @@ def main():
     # the 21-locale walk. Comparing a fresh frame against a leftover one
     # invents differences and hides real ones, so insist they are all from the
     # same run before believing any of it.
-    times = {n: os.path.getmtime(p) for n, _, p in paths}
-    newest = max(times.values())
-    stale = sorted((n for n, t in times.items() if newest - t > 300),
-                   key=lambda n: times[n])
+    stamp = os.path.join(SRC, "sim_walk_started")
+    if not os.path.exists(stamp):
+        sys.stderr.write("%s is missing: rebuild the simulator and run it\n"
+                         % stamp)
+        return 1
+    times = {n: os.stat(p).st_mtime_ns for n, _, p in paths}
+    stale = leftovers(times, os.stat(stamp).st_mtime_ns)
     if stale:
         sys.stderr.write(
-            "these frames are from an older run than the rest, so the walk\n"
-            "did not save them this time. Re-run /tmp/fruitsim:\n  %s\n"
-            % "\n  ".join("%s (%.0f min behind)" % (n, (newest - times[n]) / 60)
-                          for n in stale[:10]))
+            "these frames are from before the last walk began, so it did not\n"
+            "save them. Re-run /tmp/fruitsim:\n  %s\n" % "\n  ".join(stale[:10]))
         return 1
 
     loaded = []
