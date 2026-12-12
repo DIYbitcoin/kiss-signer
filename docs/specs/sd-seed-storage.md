@@ -145,8 +145,9 @@ old mode, and destructive moves require deliberate confirmation. Moving an
 unlocked amnesic session to persistent storage is possible while its words are
 still in RAM. After lock or power-off, the wallet must be loaded again first.
 
-All storage strings ship in all 22 locale files. `gen_i18n.py` hard-errors on a
-missing key and the fit checker covers the three-choice screens.
+The storage screens cover all 16 locales. A line with no current translation
+shows in English until a release, when `gen_i18n.py --strict` refuses it. The
+fit checker covers the three-choice screens.
 
 ## Automated contract
 

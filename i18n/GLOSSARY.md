@@ -1,6 +1,6 @@
 # KISS Signer translation glossary
 
-The 23 locale files cover 21 languages. Spanish (`es-MX`, `es-ES`) and
+The 16 locale files cover 14 languages. Spanish (`es-MX`, `es-ES`) and
 Portuguese (`pt-BR`, `pt-PT`) have regional variants. The table below records
 shared Bitcoin terminology; regional copy still follows the vocabulary of its
 locale, such as `billetera` versus `cartera` and `arquivo` versus `ficheiro`.

@@ -111,7 +111,7 @@ that opens a modest set of keys. See `main/kiss_duress.h`.
 
 | Feature | Status | Notes |
 |---|---|---|
-| 22 locales, 20 languages | done | Latin, Cyrillic, ja, ko, zh. Spanish and Portuguese have regional variants |
+| 16 locales, 14 languages | done | Latin, Cyrillic, ja, ko, zh. Spanish and Portuguese have regional variants |
 | Screenshots generated from firmware | done | `tools/gen_docs_shots.sh`, CI fails on drift |
 | Text fit report gates the build | done | `sim/fitcheck.c` covers body, title, row and sub-line budgets; overlapcheck's FIT question reports when `wt_note_fit` gives up and sets font14 |
 | Text overlap gate | done | `sim/overlapcheck.c`, nine questions per stop, three shrink-only backlogs, run by `sim/run_overlapcheck.sh` |
@@ -140,7 +140,7 @@ of a build alone does not establish hardware validation for other combinations.
 - **The normal beta does not encrypt flash.** Keys in FLASH are extractable by
   someone with the device and the right equipment. Use AMNESIC, or SD, or wait
   for the encrypted build, for anything that matters.
-- **21 of the 22 locales have not been read by a native speaker.** The English
+- **15 of the 16 locales have not been read by a native speaker.** The English
   copy is reviewed; the rest is machine-written against a term glossary. One
   screen carries a security caveat that a translation can quietly turn into a
   reassurance. See [`i18n/GLOSSARY.md`](../i18n/GLOSSARY.md).
