@@ -228,7 +228,7 @@ link your addresses, tiny change, and change your coordinator cannot see.
   post quantum SLH-DSA, and roll back by themselves if the new firmware fails
   to start.
 
-**🌍 22 languages**, and a **?** on any Bitcoin term opens a plain words card.
+**🌍 14 languages**, and a **?** on any Bitcoin term opens a plain words card.
 
 ## Docs
 
