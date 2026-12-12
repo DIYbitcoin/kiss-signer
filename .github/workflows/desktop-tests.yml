@@ -42,8 +42,8 @@ jobs:
     env:
       KISS_WERROR: 1
     steps:
-      # Full history: the docs freshness check counts commits between the
-      # pictures and the screens, and a shallow clone has neither to count.
+      # Full history: tools/make_changelog.py reads the tags and the commits
+      # between them, and a shallow clone has neither.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
@@ -313,6 +313,18 @@ jobs:
           python3 tools/check_sim_taps.py --selftest
           python3 tools/check_sim_taps.py
 
+      # A picture in the docs that is not the screen the walk just drew. It
+      # sits here because later steps run the walk again over these frames.
+      # tools/preflight.sh fails on this after every commit. Here it only
+      # prints, until a run on this machine has shown that Linux draws every
+      # pixel the Mac that made the pictures does.
+      - name: docs pictures match the screens
+        if: always()
+        continue-on-error: true
+        run: |
+          python3 tools/gen_docs_shots.py --fresh
+          python3 tools/gen_docs_shots.py --fresh testnet
+
       # Every other QR check reads codes with k_quirc, the reader the signer
       # ships, or passes the text across without drawing it, so a fault our
       # encoder and our reader share would pass them all and still leave a
@@ -399,25 +411,12 @@ jobs:
 
       # The walkthrough's screenshots are simulator frames, so a renamed or
       # deleted save() in sim_main.c silently orphans a picture in the docs.
-      # This checks the manifest still resolves; it deliberately does not
-      # compare pixels, because zlib versions differ and a flaky docs job
-      # teaches people to ignore the docs job.
+      # This checks the manifest still resolves and that the generated pages
+      # hold the words the generator writes. Whether a picture still matches
+      # its screen is asked right after the walk above, which draws it.
       - name: docs screenshots manifest
         if: always()
         run: python3 tools/gen_docs_shots.py --check
-
-      # The manifest above proves every picture still resolves to a frame. It
-      # says nothing about whether the frame is current, and that is the half
-      # that rotted: the shots sat at Aug 30 while develop changed a screen 21
-      # more times. This counts that gap and prints it. It does NOT fail here
-      # -- a regeneration is a simulator build and forty two binaries, so it
-      # belongs at the end of a batch, not in every UI commit. It fails on the
-      # way to main, where a stale picture is what ships.
-      - name: docs freshness
-        if: always()
-        run: |
-          python3 tools/check_docs_fresh.py --selftest
-          python3 tools/check_docs_fresh.py
 
       # Same discipline as the screenshot manifest above, applied to the thing
       # that writes firmware to people's devices. docs/installer/ is generated

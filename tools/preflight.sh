@@ -96,14 +96,11 @@ STATIC_DONE=0
 
 # A THIRD STATE, because two were not enough to describe what these scripts do.
 #
-# This table maps exit code to ok/FAILED, and check_docs_fresh exits 0 while
-# printing "11 commits have changed a screen since". That is not a bug in the
-# gate: it is ADVISORY on develop by design and exits nonzero only under
-# --strict, which CI uses on the way to main, where the stale picture is what
-# ships. But the table printed "ok" over it, so the run said nothing was wrong
-# in the same breath as the gate saying something was -- and it did so in the
-# same run that correctly caught check_sim_fresh beside it, which does exit
-# nonzero.
+# This table maps exit code to ok/FAILED, and a board's text fit or screen walk
+# exits 0 while printing how many lines it cut. That is not a bug in the gate:
+# those two are ADVISORY until their count is zero. But the table printed "ok"
+# over them, so the run said nothing was wrong in the same breath as the gate
+# saying something was.
 #
 # Reading the totals line does not catch this one. Only reading the gate's own
 # output does, which is the thing a summary table exists to save somebody from.
@@ -225,9 +222,6 @@ run "baked art against the script that baked it" \
     "python3 tools/check_art_provenance.py --selftest && python3 tools/check_art_provenance.py"
 run "the PQ vectors match their generator" "python3 tools/gen_pq_kat.py --check"
 run "the offline installer packs what the page loads" "python3 tools/make_offline_zip.py --check"
-run --note-if "commits have changed a screen since" \
-    "how far the pictures trail the screens" \
-    "python3 tools/check_docs_fresh.py --selftest && python3 tools/check_docs_fresh.py"
 STATIC_DONE=1
 
 # --- the other boards -------------------------------------------------------
@@ -393,6 +387,19 @@ run "a walk tap that hits nothing" \
     "SIM_LANG=en \"\$KISS_SIM_TMP/fruitsim\" > \"\$KISS_SIM_TMP/sim_en.log\" \
      && python3 tools/check_sim_taps.py --selftest \
      && python3 tools/check_sim_taps.py"
+# Straight after that walk, because it reads the frames it left. A FAILURE, not
+# a note: this used to count commits and print the number, nobody acted on it,
+# and by 2026-12-12 the published guide showed RANDOMNESS AUDIT on a screen the
+# signer calls ENTROPY AUDIT. GREEN is drawn by a walk of its own, in its own
+# scratch, because it saves under the same frame names.
+run "the docs pictures match the screens" \
+    "python3 tools/gen_docs_shots.py --fresh \
+     && python3 tools/gen_docs_shots.py --fresh testnet"
+run "the green review pictures match the screens" \
+    "mkdir -p \"\$KISS_SIM_TMP/green\" \
+     && KISS_SIM_TMP=\"\$KISS_SIM_TMP/green\" SIM_LANG=en SIM_ACCENT=GREEN \
+        \"\$KISS_SIM_TMP/fruitsim\" > \"\$KISS_SIM_TMP/sim_green.log\" \
+     && KISS_SIM_TMP=\"\$KISS_SIM_TMP/green\" python3 tools/gen_docs_shots.py --fresh green"
 
 # --- the other boards, collected ------------------------------------------
 for pid in $LANE_PIDS; do wait "$pid"; done

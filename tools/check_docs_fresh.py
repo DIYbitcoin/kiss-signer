@@ -8,21 +8,17 @@ noticed when they stopped matching: they sat at Aug 30 while develop changed
 main/ twenty one times, and the KEYS page in the walkthrough was a page the
 device no longer draws.
 
-This does NOT compare pixels, for the reason gen_docs_shots.py gives about its
-own --check: two zlib versions encode the same image differently and a flaky
-docs job teaches people to ignore the docs job. It compares COMMITS. The last
-commit that touched a rendered screen, against the last commit that touched
-the pictures. The gap between them is the number that matters, and it is
-exact.
-
-Deliberately two speeds, because a regeneration is a simulator build plus
-forty two binaries and does not belong in every UI commit:
+This does NOT look at the pictures. It compares COMMITS: the last one that
+touched a rendered screen, against the one the pictures were rendered from.
+It is for the release line, whose job has no simulator to draw a screen with.
+Most commits it counts change nothing anybody can see, so on develop the
+question is put to the pictures themselves: gen_docs_shots.py --fresh, run by
+tools/preflight.sh after its walk, fails and names each one that is out of date.
 
     python3 tools/check_docs_fresh.py            # report the gap, exit 0
     python3 tools/check_docs_fresh.py --strict   # a gap is a failure
 
-Plain on the way into develop, where a gap is normal and the count is just
-something to read. --strict on the way to main, where the gap is what ships.
+--strict is what runs on the way to main, where the gap is what ships.
 
     python3 tools/check_docs_fresh.py --selftest # prove the counter counts
 """
