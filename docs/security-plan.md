@@ -22,7 +22,8 @@ KISS is an airgapped single sig signer. It defends against:
   question and answers yes or no.
 - **Network attackers.** There is no network. The release build fails to link
   if any radio or networking symbol appears, and the ESP32-C6 radio
-  coprocessor is held in reset from the first instruction of every boot.
+  coprocessor is held in reset from the moment KISS starts, on every boot.
+  Before that, at power on, it may briefly run its factory firmware.
 - **Casual physical inspection.** The device boots into a playable arcade game,
   and the signer is behind a gesture. See the deniability section below, which
   is worth reading carefully because the design is the opposite of what most

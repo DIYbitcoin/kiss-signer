@@ -48,7 +48,7 @@ drawing of your own opens your real keys.
   through kiss-bdk and Sparrow, and on Mutinynet through kiss-bdk. Not tested
   on mainnet yet. See the [validation details](docs/ROADMAP.md).
 - **Offline.** PSBTs move by QR (BC-UR) or SD card. The radio chip is held in
-  reset from the first instruction of every boot.
+  reset from the moment KISS starts, on every boot.
 - **Works with Sparrow and BlueWallet.** Other coordinators work if they import
   a watch-only output descriptor (or a zpub) and exchange PSBTs by QR (BC-UR) or
   SD card for signing. BBQr is not supported.
