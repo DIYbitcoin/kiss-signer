@@ -28,6 +28,8 @@ static usb_device_handle_t s_dev;
 static uint8_t s_new_addr;             // set by the client callback
 static bool s_gone;
 static bool s_claimed;
+static uint16_t s_no_vid, s_no_pid;   // the last device refused as no reader
+static uint8_t s_no_cls;
 static kiss_ccid_reader s_rd;
 static kiss_ccid s_ccid;
 static usb_transfer_t *s_out, *s_in;
@@ -186,6 +188,22 @@ static int ccid_io(void *ctx, const uint8_t *out, size_t out_len,
     return 0;
 }
 
+static uint8_t first_class(const usb_config_desc_t *cd)
+{
+    const uint8_t *d = (const uint8_t *)cd;
+    for (size_t off = 0; off + 9 <= cd->wTotalLength && d[off] >= 2; off += d[off])
+        if (d[off + 1] == USB_B_DESCRIPTOR_TYPE_INTERFACE)
+            return d[off + 5];
+    return 0;
+}
+
+void kiss_usbcard_refused(uint16_t *vid, uint16_t *pid, uint8_t *cls)
+{
+    *vid = s_no_vid;
+    *pid = s_no_pid;
+    *cls = s_no_cls;
+}
+
 static int open_device(uint8_t addr)
 {
     if (usb_host_device_open(s_client, addr, &s_dev) != ESP_OK) {
@@ -207,6 +225,9 @@ static int open_device(uint8_t addr)
     }
     if (kiss_ccid_parse_config((const uint8_t *)cd, cd->wTotalLength, &s_rd) != 0) {
         ESP_LOGW(TAG, "%04x:%04x is not a CCID reader", dd->idVendor, dd->idProduct);
+        s_no_vid = dd->idVendor;
+        s_no_pid = dd->idProduct;
+        s_no_cls = first_class(cd);
         close_device();
         return USBCARD_NOT_CCID;
     }

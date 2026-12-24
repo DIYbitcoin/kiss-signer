@@ -96,6 +96,10 @@ size_t kiss_cardtask_signed_len(void);
 // State, detail and signed length read together, as the worker wrote them.
 void kiss_cardtask_result(kiss_ct_state *st, int *detail, size_t *len);
 
+// Behind CT_E_NOT_CCID: which USB device was found. Shown on the refusal, so a
+// photo of the screen says what was plugged in.
+void kiss_cardtask_usb_id(unsigned *vid, unsigned *pid, unsigned *cls);
+
 // True while the worker is in the middle of something the UI must not
 // interrupt (the autolock waits for it).
 bool kiss_cardtask_busy(void);

@@ -25,6 +25,10 @@ int kiss_usbcard_start(void);
 // Wait up to timeout_ms for a CCID reader to be plugged in and opened.
 int kiss_usbcard_wait_reader(uint32_t timeout_ms);
 
+// What the last USBCARD_NOT_CCID was: its USB vendor and product id, and the
+// class of its first interface (08 storage, ff the maker's own).
+void kiss_usbcard_refused(uint16_t *vid, uint16_t *pid, uint8_t *cls);
+
 // Power the card in the reader and read its ATR.
 int kiss_usbcard_card_on(void);
 

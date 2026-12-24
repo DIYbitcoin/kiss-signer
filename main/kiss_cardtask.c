@@ -20,10 +20,19 @@ kiss_ct_state kiss_cardtask_state(void) { return s_state; }
 int kiss_cardtask_detail(void) { return s_detail; }
 size_t kiss_cardtask_signed_len(void) { return s_signed_len; }
 
+static volatile unsigned s_usb_vid, s_usb_pid, s_usb_cls;
+void kiss_cardtask_usb_id(unsigned *vid, unsigned *pid, unsigned *cls)
+{
+    *vid = s_usb_vid;
+    *pid = s_usb_pid;
+    *cls = s_usb_cls;
+}
+
 #ifdef SIMULATOR
 // ---- the simulator: states on demand, nothing behind them ----
 void kiss_cardtask_sim_set(kiss_ct_state st, int detail)
 {
+    s_usb_vid = 0x05e3; s_usb_pid = 0x0610; s_usb_cls = 0x09;
     s_detail = detail;
     s_state = st;
 }
@@ -249,6 +258,10 @@ static void find_and_connect(void)
             return;                          // cancelled or restarted
         int rc = kiss_usbcard_wait_reader(500);
         if (rc == USBCARD_NOT_CCID) {
+            uint16_t vid, pid;
+            uint8_t cls;
+            kiss_usbcard_refused(&vid, &pid, &cls);
+            s_usb_vid = vid; s_usb_pid = pid; s_usb_cls = cls;   // before the state
             set(CT_FAILED, CT_E_NOT_CCID);
             return;
         }

@@ -4856,7 +4856,17 @@ static const char *card_text(kiss_ct_state st, int detail, char *buf, size_t n)
         return buf;
     case CT_LOADING:     return tr(STR_CD_READING_B);
     case CT_LOADED:      return tr(STR_CD_SK_LOAD_E_B);
-    case CT_FAILED:      return card_fail_body(detail);
+    case CT_FAILED:
+        if (detail == CT_E_NOT_CCID) {
+            // What it is instead, for whoever helps the owner from a photo.
+            unsigned vid, pid, cls;
+            char id[64];
+            kiss_cardtask_usb_id(&vid, &pid, &cls);
+            snprintf(id, sizeof id, tr(STR_CD_E_USB_ID_FMT), vid, pid, cls);
+            snprintf(buf, n, "%s\n%s", card_fail_body(detail), id);
+            return buf;
+        }
+        return card_fail_body(detail);
     case CT_REMOVED:     return tr(STR_CD_E_GONE_B);
     default:             return tr(STR_CD_READER_B);
     }

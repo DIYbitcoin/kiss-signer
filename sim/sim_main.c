@@ -7889,6 +7889,8 @@ int main(void) {
       save(F[i].name);
     }
   }
+  kiss_cardtask_sim_set(CT_FAILED, CT_E_NOT_CCID); pump(12);
+  must_show("card/not a reader says which USB device", "05e3:0610");
   must_show("card/failure offers another go", tr(STR_C_TRY_AGAIN));
   kiss_cardtask_sim_set(CT_FAILED, CT_E_STORE_CARD); pump(12);
   must_show("card/a store-bought card says why", tr(STR_CD_E_STORE_B));

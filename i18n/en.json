@@ -972,6 +972,7 @@
   "CD_PIN_BAD_FMT": "wrong PIN. %d tries left before the card blocks it.",
   "CD_ENTER_PIN": "ENTER PIN",
   "CD_E_READER_B": "this USB device is not a smartcard reader.",
+  "CD_E_USB_ID_FMT": "USB ID %04x:%04x, type %02x",
   "CD_E_CARD_B": "the card did not answer. take it out, put it back in and try again.",
   "CD_E_APPLET_B": "this is not a Satochip-DIY card.",
   "CD_E_BLANK_B": "this Satochip-DIY card holds no keys yet. set it up with Satochip's own app first.",
