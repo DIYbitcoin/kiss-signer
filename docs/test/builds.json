@@ -4,30 +4,32 @@
     {
       "id": "guition",
       "name": "Guition 4.3in",
-      "commit": "7647b863",
-      "built": "2026-12-03",
+      "number": 1,
+      "commit": "43f4de73",
+      "built": "2026-12-25",
       "images": [
         {
-          "path": "firmware/kiss-test-7647b863-guition-v1.bin",
+          "path": "firmware/kiss-test-43f4de73-guition-v1.bin",
           "minChipRevision": 100,
           "maxChipRevision": 199,
-          "size": 5080400,
-          "sha256": "9e0694e6cc235192e9e6c890e21c1c5ee10a0f5dabb6e19155f5c319b7f92cbd"
+          "size": 5141584,
+          "sha256": "fb78a13af07327813b834b2da2228440f83573fdcd348d4e2682db83695f2b6a"
         }
       ]
     },
     {
       "id": "jc1060",
       "name": "Guition 7in, V2 screen",
-      "commit": "7647b863",
-      "built": "2026-12-03",
+      "number": 1,
+      "commit": "43f4de73",
+      "built": "2026-12-25",
       "images": [
         {
-          "path": "firmware/kiss-test-7647b863-jc1060-v1.bin",
+          "path": "firmware/kiss-test-43f4de73-jc1060-v1.bin",
           "minChipRevision": 100,
           "maxChipRevision": 199,
-          "size": 6080240,
-          "sha256": "4de1c6edca92d034a5edae3e808c6684f5490722656e47f5b9e61666ebc9fdfb"
+          "size": 6141664,
+          "sha256": "294bbe21a7195d5bedf1fff6582f9c9566fe0dbd85968f0f405e2adfd5bc8315"
         }
       ],
       "note": "Only for the 7in whose case label says V2. Issue 27."
@@ -58,22 +60,23 @@
     {
       "id": "ws43",
       "name": "Waveshare 4.3in",
-      "commit": "7647b863",
-      "built": "2026-12-03",
+      "number": 1,
+      "commit": "43f4de73",
+      "built": "2026-12-25",
       "images": [
         {
-          "path": "firmware/kiss-test-7647b863-ws43-v1.bin",
+          "path": "firmware/kiss-test-43f4de73-ws43-v1.bin",
           "minChipRevision": 100,
           "maxChipRevision": 199,
-          "size": 5095088,
-          "sha256": "35181e60456ee54a0a0f5d0875a02ca200287ba048bf8d214e158d2a98939035"
+          "size": 5156320,
+          "sha256": "4891c446e3a0f1df9e8ae44dc36cf50756bb409bb70b766502de91128fae02ef"
         },
         {
-          "path": "firmware/kiss-test-7647b863-ws43-v3.bin",
+          "path": "firmware/kiss-test-43f4de73-ws43-v3.bin",
           "minChipRevision": 301,
           "maxChipRevision": 399,
-          "size": 5111200,
-          "sha256": "ae70f36cbb8e5947d36eb83ac8b93df9e498ebc0f8a3fbf6176ae34e8610bf7b"
+          "size": 5172800,
+          "sha256": "c288c0d036a316ab6838b5993e2dfde35ddd7cbee54d384145dc3b7585c1a3b4"
         }
       ],
       "note": "Shows the battery on the home screen when a cell is fitted."
@@ -81,22 +84,23 @@
     {
       "id": "ws5",
       "name": "Waveshare 5in",
-      "commit": "7647b863",
-      "built": "2026-12-03",
+      "number": 1,
+      "commit": "43f4de73",
+      "built": "2026-12-25",
       "images": [
         {
-          "path": "firmware/kiss-test-7647b863-ws5-v1.bin",
+          "path": "firmware/kiss-test-43f4de73-ws5-v1.bin",
           "minChipRevision": 100,
           "maxChipRevision": 199,
-          "size": 6447520,
-          "sha256": "ec4f0d5499c2b16e4cbeedf021f7347a0bf7551c704818b0cdad2ff0a1d3b9f7"
+          "size": 6508912,
+          "sha256": "f022f5ee954bed221acf53e3b1e84cda5819116be059a77f2a31066f134367c7"
         },
         {
-          "path": "firmware/kiss-test-7647b863-ws5-v3.bin",
+          "path": "firmware/kiss-test-43f4de73-ws5-v3.bin",
           "minChipRevision": 301,
           "maxChipRevision": 399,
-          "size": 6463184,
-          "sha256": "6fabc9448f2009917241beab7c91f8488ea3d4c28531569edb6620eb568b03ea"
+          "size": 6524560,
+          "sha256": "7bf8b78d7f743b9daf2059f11ab3eb63fd678728aab28b60e5988bf48c6bda71"
         }
       ],
       "note": "Shows the battery on the home screen when a cell is fitted."
