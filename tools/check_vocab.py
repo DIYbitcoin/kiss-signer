@@ -136,6 +136,8 @@ LONG_WORDS_OK = {
     # The fee row when an input amount could not be checked: the label has to
     # say that, and "unverifiable" beside it is already on screen.
     "unverified",
+    # The card's own name, as its project writes it.
+    "satochip-diy",
 }
 
 

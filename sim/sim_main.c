@@ -7804,7 +7804,7 @@ int main(void) {
   save("/tmp/sim_setup_whatseed.ppm");               // YOUR SEED PHRASE
   tap_str(STR_C_BACK, 3, 6);     // BACK -> the chooser
 
-  // SATOCHIP CARD, the third way in, on a signer with no seed words. The
+  // A SMARTCARD, the third way in, on a signer with no seed words. The
   // card screen polls the worker every 150 ms, so each state gets 12 frames
   // of 16 ms: 8 can land between two polls and photograph the state before.
   // The
@@ -7820,9 +7820,13 @@ int main(void) {
   save("/tmp/sim_card_kind.ppm");
   tap_str(STR_CD_SATO_ROW, 3, 8);
   must_show("card/looking for the reader", tr(STR_CD_READER_B));
+  // No card has answered yet, so the title must not name one.
+  must_show("card/no reader: plain title", tr(STR_W_CARD_BTN));
+  must_not_show("card/no reader: no card named", tr(STR_CD_SATO_T));
   save("/tmp/sim_card_reader.ppm");
   kiss_cardtask_sim_set(CT_FIND_CARD, 0); pump(12);
   must_show("card/reader found", tr(STR_CD_CARD_B));
+  must_not_show("card/no card in: no card named", tr(STR_CD_SATO_T));
   save("/tmp/sim_card_insert.ppm");
   kiss_cardtask_sim_set(CT_NEED_PIN, 3); pump(14);  // the PIN keyboard opens itself
   must_show("card/pin keyboard", tr(STR_L_CARD_PIN));
@@ -7845,6 +7849,7 @@ int main(void) {
   save("/tmp/sim_card_checking.ppm");
   kiss_cardtask_sim_set(CT_NEED_PIN, 2); pump(12);   // that PIN was wrong
   must_show("card/wrong pin says tries", tr(STR_CD_ENTER_PIN));
+  must_show("card/the card answered: named", tr(STR_CD_SATO_T));
   save("/tmp/sim_card_pin_wrong.ppm");
   // A card this signer has not remembered: the keys are read, but the
   // screen holds until USE THIS CARD; it must not land on its own.
@@ -7875,6 +7880,12 @@ int main(void) {
     };
     for (size_t i = 0; i < sizeof F / sizeof F[0]; i++) {
       kiss_cardtask_sim_set(CT_FAILED, F[i].code); pump(12);
+      // Named only when the card itself answered as the kind picked.
+      if (F[i].code == CT_E_BLOCKED || F[i].code == CT_E_BLANK ||
+          F[i].code == CT_E_TWO_FA)
+        must_show(F[i].name, tr(STR_CD_SATO_T));
+      else
+        must_not_show(F[i].name, tr(STR_CD_SATO_T));
       save(F[i].name);
     }
   }
@@ -7970,6 +7981,7 @@ int main(void) {
     tap_str(STR_CD_SK_ROW, 3, 8);
     kiss_cardtask_sim_set(CT_FIND_CARD, 0); pump(20);
     must_show("seedcard/reader found", tr(STR_CD_SK_CARD_B));
+    must_not_show("seedcard/no card in: no card named", tr(STR_CD_SK_T));
     save("/tmp/sim_card_sk_insert.ppm");
     kiss_cardtask_sim_set(CT_FAILED, CT_E_NOT_SATOCHIP); pump(12);
     must_show("seedcard/not a seedkeeper", tr(STR_CD_E_SK_APPLET_B));

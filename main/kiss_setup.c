@@ -4960,6 +4960,25 @@ static void card_seed_rows(int n)
                     WT_ACTION_Y, SX(140), true, card_back_cb, NULL);
 }
 
+// Has the card in the reader answered as the kind the owner picked? Only then
+// does the title name it: before that there is no card, or not a known one.
+static bool card_known(kiss_ct_state st, int detail)
+{
+    switch (st) {
+    case CT_NEED_PIN:
+    case CT_UNLOCKING:
+    case CT_READY:
+    case CT_LOADING:
+    case CT_LOADED:
+        return true;
+    case CT_FAILED:
+        return detail == CT_E_BLANK || detail == CT_E_BLOCKED ||
+               detail == CT_E_TWO_FA;
+    default:
+        return false;
+    }
+}
+
 static void card_screen(void)
 {
     kiss_ct_state st = kiss_cardtask_state();
@@ -4968,9 +4987,11 @@ static void card_screen(void)
     bool other = st == CT_FAILED && detail == CT_E_OTHER_CARD;
     bool fresh = st == CT_READY && (detail & CT_R_NEW) && !s_card_new_ok;
     bool sk = card_sk();
+    bool known = card_known(st, detail);
     mk_screen(tr(fake ? STR_CD_E_FAKE_T : other ? STR_CD_E_OTHER_T
-                 : fresh ? STR_CD_NEW_T : sk ? STR_CD_SK_T : STR_CD_SATO_T),
-              tr(sk ? STR_CD_SK_S : STR_CD_S));
+                 : fresh ? STR_CD_NEW_T : !known ? STR_W_CARD_BTN
+                 : sk ? STR_CD_SK_T : STR_CD_SATO_T),
+              fake || other || known ? tr(sk ? STR_CD_SK_S : STR_CD_S) : NULL);
     // SeedKeeper, the card confirmed, more than one set of seed words on it:
     // the owner picks one, three to a page.
     int nseeds = sk && st == CT_READY && !fresh && !s_sk_failed
