@@ -35,22 +35,23 @@
     {
       "id": "ws35",
       "name": "Waveshare 3.5in",
-      "commit": "a2f3ae83",
+      "number": 1,
+      "commit": "43f4de73",
       "built": "2026-12-25",
       "images": [
         {
-          "path": "firmware/kiss-test-a2f3ae83-ws35-v1.bin",
+          "path": "firmware/kiss-test-43f4de73-ws35-v1.bin",
           "minChipRevision": 100,
           "maxChipRevision": 199,
-          "size": 5060784,
-          "sha256": "39947115381deb36dc7b1ebde1e8003384713bb4cab157b4e86f4fb76bbf9a7d"
+          "size": 5061184,
+          "sha256": "b66d88e6a9177008eb5bde95dd7849313725b4908c9f0d702da07112d6e3f90b"
         },
         {
-          "path": "firmware/kiss-test-a2f3ae83-ws35-v3.bin",
+          "path": "firmware/kiss-test-43f4de73-ws35-v3.bin",
           "minChipRevision": 301,
           "maxChipRevision": 399,
-          "size": 5076240,
-          "sha256": "ba5eaf738527241fa566fd6cdd421488d250c607aaa477fbd0ca5bcc89c4f8ab"
+          "size": 5076656,
+          "sha256": "f42a216b4de1a703adf8be65cb47e08df0d7ca7deaeb1a4ad55980d81eb885bb"
         }
       ]
     },
