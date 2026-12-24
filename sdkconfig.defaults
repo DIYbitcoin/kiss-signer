@@ -85,3 +85,9 @@ CONFIG_FATFS_LFN_HEAP=y
 # value that comes back. Defaults is the only file that holds.
 CONFIG_LV_BUILD_EXAMPLES=n
 CONFIG_LV_BUILD_DEMOS=n
+
+# A smartcard reader may sit behind a USB hub, a powered one or one built into
+# a cable. Off, the hub itself is taken for the plugged in device and refused
+# as "not a smartcard reader". kiss_usbcard.c holds the port at full speed,
+# which is what lets the library reach a reader through a hub.
+CONFIG_USB_HOST_HUBS_SUPPORTED=y

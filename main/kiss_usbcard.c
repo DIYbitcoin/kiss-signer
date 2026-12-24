@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hal/usb_dwc_hal.h"
 #include "usb/usb_host.h"
 
 #include "kiss_ccid.h"
@@ -18,6 +19,9 @@ static const char *TAG = "usbcard";
 // and is a multiple of every bulk max packet size (64 full speed, 512 high).
 #define XFER_SIZE 512
 
+// Looked at per round: a hub, and what is plugged into it.
+#define MAX_DEVS 8
+
 static bool s_started;
 static usb_host_client_handle_t s_client;
 static usb_device_handle_t s_dev;
@@ -28,6 +32,39 @@ static kiss_ccid_reader s_rd;
 static kiss_ccid s_ccid;
 static usb_transfer_t *s_out, *s_in;
 static volatile bool s_xfer_done;
+
+// Hold the port at full speed. Card readers are full speed devices, and the
+// host library cannot reach one through a hub that runs at high speed (it has
+// no transaction translator), so the hub must come up at full speed too. The
+// switch only counts before the bus reset, and the controller loses it each
+// time the library resets the core, which is after every unplug: so it is set
+// right behind the two functions that do that (main/CMakeLists.txt wraps
+// them), and looked at again while waiting for a reader.
+void __real_usb_dwc_hal_init(usb_dwc_hal_context_t *hal, int port_id);
+void __wrap_usb_dwc_hal_init(usb_dwc_hal_context_t *hal, int port_id);
+void __real_usb_dwc_hal_core_soft_reset(usb_dwc_hal_context_t *hal);
+void __wrap_usb_dwc_hal_core_soft_reset(usb_dwc_hal_context_t *hal);
+
+static usb_dwc_dev_t *s_dwc;
+
+static void hold_full_speed(void)
+{
+    if (s_dwc && !s_dwc->hcfg_reg.fslssupp)
+        usb_dwc_ll_hcfg_set_fsls_supp_only(s_dwc);
+}
+
+void __wrap_usb_dwc_hal_init(usb_dwc_hal_context_t *hal, int port_id)
+{
+    __real_usb_dwc_hal_init(hal, port_id);
+    s_dwc = hal->dev;
+    hold_full_speed();
+}
+
+void __wrap_usb_dwc_hal_core_soft_reset(usb_dwc_hal_context_t *hal)
+{
+    __real_usb_dwc_hal_core_soft_reset(hal);
+    hold_full_speed();
+}
 
 static void host_lib_task(void *arg)
 {
@@ -162,6 +199,12 @@ static int open_device(uint8_t addr)
         close_device();
         return USBCARD_NO_READER;
     }
+    // The library runs the hub itself. It is not the reader, only on the way
+    // to one, so keep waiting for what is plugged into it.
+    if (dd->bDeviceClass == USB_CLASS_HUB) {
+        close_device();
+        return USBCARD_NO_READER;
+    }
     if (kiss_ccid_parse_config((const uint8_t *)cd, cd->wTotalLength, &s_rd) != 0) {
         ESP_LOGW(TAG, "%04x:%04x is not a CCID reader", dd->idVendor, dd->idProduct);
         close_device();
@@ -191,13 +234,14 @@ int kiss_usbcard_wait_reader(uint32_t timeout_ms)
         close_device();
     if (s_dev)
         return USBCARD_OK;
+    hold_full_speed();
     // A reader plugged in before the host started was enumerated before this
     // client could hear about it: look at what is already there first.
-    uint8_t addrs[4];
+    uint8_t addrs[MAX_DEVS];
     int n = 0;
     int last = USBCARD_NO_READER;
-    if (usb_host_device_addr_list_fill(4, addrs, &n) == ESP_OK)
-        for (int i = 0; i < n && i < 4; i++)
+    if (usb_host_device_addr_list_fill(MAX_DEVS, addrs, &n) == ESP_OK)
+        for (int i = 0; i < n && i < MAX_DEVS; i++)
             if ((last = open_device(addrs[i])) == USBCARD_OK)
                 return USBCARD_OK;
     TickType_t until = xTaskGetTickCount() + pdMS_TO_TICKS(timeout_ms);

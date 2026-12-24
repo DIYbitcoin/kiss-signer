@@ -159,6 +159,11 @@ target_compile_options(${COMPONENT_LIB} PRIVATE
     -Wcast-align
 )
 
+# The USB port is held at full speed, so a card reader works behind a hub too:
+# kiss_usbcard.c runs behind the two functions that set the controller up.
+target_link_options(${COMPONENT_LIB} INTERFACE
+    "-Wl,--wrap=usb_dwc_hal_init" "-Wl,--wrap=usb_dwc_hal_core_soft_reset")
+
 # generated font_kiss_*.c include lvgl via the plain "lvgl.h" form
 target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_LVGL_H_INCLUDE_SIMPLE=1)
 
