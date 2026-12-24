@@ -90,6 +90,11 @@ typedef struct {
 // device; the compiled in string in the sim.
 const char *kiss_fw_running_version(void);
 
+// The version as the owner reads it. The same, except on a test build, which
+// says TEST BUILD and its number: it is made between releases, so the version
+// inside it is the last release's. Never compared, only shown.
+const char *kiss_fw_shown_version(void);
+
 // Which board this firmware was built for, in the words the app descriptor
 // uses: "guition_kiss_bringup", "ws35_kiss_bringup", "jc1060_kiss_bringup",
 // "ws5_kiss_bringup" or "ws43_kiss_bringup".

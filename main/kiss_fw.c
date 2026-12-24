@@ -167,6 +167,15 @@ const char *kiss_fw_running_version(void)
 #endif
 }
 
+const char *kiss_fw_shown_version(void)
+{
+#ifdef KISS_TEST_BUILD
+    return "TEST BUILD " KISS_TEST_BUILD;
+#else
+    return kiss_fw_running_version();
+#endif
+}
+
 const char *kiss_fw_running_project(void)
 {
 #ifdef ESP_PLATFORM

@@ -133,7 +133,7 @@ function showNote() {
   $("releasehint").hidden = !board || board.id !== "ws35" ||
     board.images.some((image) => image.minChipRevision <= 100 && image.maxChipRevision >= 199);
   $("buildnote").textContent = board
-    ? `Test build ${board.commit}, made ${board.built}. ${board.note || ""}`.trim()
+    ? `${board.number ? `TEST BUILD ${board.number} (${board.commit})` : `Test build ${board.commit}`}, made ${board.built}. ${board.note || ""}`.trim()
     : "";
 }
 

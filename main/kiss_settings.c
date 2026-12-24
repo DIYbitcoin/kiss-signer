@@ -33,12 +33,6 @@
 #include "nvs_flash.h"
 #endif
 
-// Handed in by the build; "dev" is what a bare compile of this file gets, the
-// same fallback kiss_ui.c takes for the identity line behind this row.
-#ifndef KISS_VERSION_STR
-#define KISS_VERSION_STR "dev"
-#endif
-
 #include "main.h"   // kiss_begin_setup, kiss_home_refresh, kiss_wiped_lock
 
 #define BG_COL   WT_BG
@@ -1928,7 +1922,7 @@ static void device_screen(void)
     kiss_build_id_facts(NULL, &lock, &radio, &noise);
 
     wt_def_t defs[5] = {
-        { .cap = tr(STR_I_DEV_BUILD), .val = KISS_VERSION_STR,
+        { .cap = tr(STR_I_DEV_BUILD), .val = kiss_fw_shown_version(),
           .sub = kiss_build_commit() },
         { .cap = tr(STR_I_DEV_ENC),
           .val = tr(lock ? STR_G_HIST_ON_BTN : STR_G_HIST_OFF_BTN),
@@ -2373,7 +2367,7 @@ static void tab_device(void)
         // The version is a FACT, in the page's own ink. It was amber once,
         // with no predicate behind it -- amber on this page means a dot and
         // a count, both of which this row has never had.
-        { .cap = tr(STR_I_ROW_FW), .val = KISS_VERSION_STR,
+        { .cap = tr(STR_I_ROW_FW), .val = kiss_fw_shown_version(),
           .sub = tr(STR_I_FW_SUB), .go = fw_open_cb },
         // What the row OPENS rides the sub lane -- a phrase in the value
         // lane wraps into the chevron. The diagnostics it once carried are

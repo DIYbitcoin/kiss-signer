@@ -8,7 +8,11 @@ image flashed at 0, and its entry in docs/test/builds.json with the size,
 the SHA256 and the chip range read out of the image itself.
 
     python3 tools/make_test_build.py --board ws43 --name "Waveshare 4.3in" \\
-        --commit 795d7061 build_ws43/flash_args build_ws43_v3/flash_args
+        --number 1 --commit 795d7061 build_ws43/flash_args build_ws43_v3/flash_args
+
+The number is the one the images were built with (-DKISS_TEST_BUILD), which
+the signer shows as TEST BUILD and the number. One count for every board, one
+up each time the page gets new images.
 
 One flash_args per chip family: the one a build directory writes, or the
 one in a tester kit's chip folder. The board's previous images are removed,
@@ -73,6 +77,7 @@ def main():
     ap.add_argument("--board", required=True, help="board id, as in kiss_board.h")
     ap.add_argument("--name", required=True, help="what the page's list shows")
     ap.add_argument("--commit", required=True, help="the commit the images were built from")
+    ap.add_argument("--number", required=True, type=int, help="the test build number, as built in")
     ap.add_argument("--note", default="", help="one line shown under the list")
     ap.add_argument("flash_args", nargs="+", type=pathlib.Path)
     a = ap.parse_args()
@@ -94,6 +99,10 @@ def main():
         if name != f"{a.board}_kiss_bringup":
             tmp.unlink()
             sys.exit(f"{fa} is a build for {name}, not {a.board}")
+        # The whole string, its end included: TEST BUILD 1 is inside 12 too.
+        if f"TEST BUILD {a.number}\0".encode() not in data:
+            tmp.unlink()
+            sys.exit(f"{fa} was not built with -DKISS_TEST_BUILD={a.number}")
         out = TEST / "firmware" / f"kiss-test-{a.commit}-{a.board}-v{lo // 100}.bin"
         tmp.replace(out)
         images.append({
@@ -117,7 +126,7 @@ def main():
                 f.unlink()
                 print(f"removed {f.relative_to(ROOT)}")
 
-    entry = {"id": a.board, "name": a.name, "commit": a.commit,
+    entry = {"id": a.board, "name": a.name, "number": a.number, "commit": a.commit,
              "built": datetime.date.today().isoformat(), "images": images}
     if a.note:
         entry["note"] = a.note

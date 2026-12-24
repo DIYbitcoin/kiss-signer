@@ -219,6 +219,15 @@ if(KISS_COMMIT)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE KISS_COMMIT_STR="${KISS_COMMIT}")
 endif()
 
+# a test build for the test builds page (idf.py -DKISS_TEST_BUILD=<number>):
+# the signer shows TEST BUILD and the number where a release shows its version
+if(KISS_TEST_BUILD)
+    if(KISS_RELEASE)
+        message(FATAL_ERROR "KISS_TEST_BUILD is set on a release build")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE KISS_TEST_BUILD="${KISS_TEST_BUILD}")
+endif()
+
 # release profile (tools/build_release.sh passes -DKISS_RELEASE=1): compiles
 # out the dev seed + selftest fingerprint display and marks the build
 if(KISS_RELEASE)

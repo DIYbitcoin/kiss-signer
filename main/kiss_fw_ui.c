@@ -225,7 +225,7 @@ static void fw_head_running(const char *title)
     // is the truncation the device compiler caught after a push.
     char band[224];
     snprintf(band, sizeof band, tr(STR_G_FW_RUNNING_FMT),
-             kiss_fw_running_version());
+             kiss_fw_shown_version());
     fw_head(title, band, false);
 }
 
@@ -509,7 +509,7 @@ static void result_screen(int rc)
     // not land greys out, so an owner who reads nothing still knows where they
     // stand.
     fw_trade_t t = {
-        .from   = kiss_fw_running_version(),
+        .from   = kiss_fw_shown_version(),
         .ff     = wt_font_mono23(),
         .fc     = ok ? WT_DIM : WT_INK,
         .strike = ok,
@@ -811,7 +811,7 @@ static void confirm_screen(void)
     // done on the offer, and repeating a state the owner has already read and
     // acted on is noise on the screen where they are about to commit.
     fw_trade_t t = {
-        .from   = kiss_fw_running_version(),
+        .from   = kiss_fw_shown_version(),
         .ff     = wt_font_mono23(),
         .fc     = WT_DIM,
         .joiner = LV_SYMBOL_RIGHT,
@@ -972,7 +972,7 @@ static void fw_screen(void)
     fw_enter(cap, 280, 40);
 
     fw_trade_t t = {
-        .from   = kiss_fw_running_version(),
+        .from   = kiss_fw_shown_version(),
         .ff     = wt_font_mono28(),
         .fc     = WT_DIM,
         .joiner = LV_SYMBOL_RIGHT,

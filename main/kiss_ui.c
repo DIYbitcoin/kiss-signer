@@ -26,11 +26,9 @@
 #include "kiss_theme.h"
 #include "kiss_wipe.h"  // secret wipes survive dead-store elimination
 
+#include "kiss_fw.h"   // the version as shown
 #include "main.h"   // radio_is_held
 #ifndef SIMULATOR
-#endif
-#ifndef KISS_VERSION_STR
-#define KISS_VERSION_STR "dev"
 #endif
 #ifndef KISS_COMMIT_STR
 #define KISS_COMMIT_STR "local"
@@ -3666,9 +3664,9 @@ lv_obj_t *kiss_build_id_make_at(lv_obj_t *parent, int x, int y,
     lv_obj_set_style_text_font(v, f, 0);
     lv_obj_set_pos(v, x, y);
 #ifdef KISS_RELEASE
-    lv_label_set_text_fmt(v, "KISS %s (%s)", KISS_VERSION_STR, KISS_COMMIT_STR);
+    lv_label_set_text_fmt(v, "KISS %s (%s)", kiss_fw_shown_version(), KISS_COMMIT_STR);
 #else
-    lv_label_set_text_fmt(v, "KISS %s dev (%s)", KISS_VERSION_STR, KISS_COMMIT_STR);
+    lv_label_set_text_fmt(v, "KISS %s dev (%s)", kiss_fw_shown_version(), KISS_COMMIT_STR);
 #endif
     kiss_build_id_restyle(v);
   }
@@ -3827,9 +3825,9 @@ void kiss_build_id_facts(const char **ver, int *lock, bool *radio, bool *noise)
 {
   static char v[64];
 #ifdef KISS_RELEASE
-  snprintf(v, sizeof v, "%s (%s)", KISS_VERSION_STR, KISS_COMMIT_STR);
+  snprintf(v, sizeof v, "%s (%s)", kiss_fw_shown_version(), KISS_COMMIT_STR);
 #else
-  snprintf(v, sizeof v, "%s dev (%s)", KISS_VERSION_STR, KISS_COMMIT_STR);
+  snprintf(v, sizeof v, "%s dev (%s)", kiss_fw_shown_version(), KISS_COMMIT_STR);
 #endif
   if (ver) *ver = v;
   if (lock)  *lock = kiss_seed_flash_lock_state();
