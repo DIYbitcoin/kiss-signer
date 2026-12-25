@@ -303,7 +303,8 @@ static int t1_block(kiss_ccid *c, const uint8_t *blk, size_t blen, uint8_t bwi,
         return rc;
     size_t bl = n - 10;
     const uint8_t *b = in + 10;
-    if (bl < 4 || bl != 4u + b[2] || b[0] != 0x00 || lrc(b, bl) != 0) {
+    // LEN 255 is reserved (ISO 7816-3), and rb holds T1_INF_MAX of data.
+    if (bl < 4 || b[2] > T1_INF_MAX || bl != 4u + b[2] || b[0] != 0x00 || lrc(b, bl) != 0) {
         kiss_wipe(in, sizeof in);
         return CCID_ERR_CARD;
     }

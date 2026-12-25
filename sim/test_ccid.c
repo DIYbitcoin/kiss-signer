@@ -43,6 +43,7 @@ typedef struct {
     int time_ext;          // the reader says "still working" this many times
     bool bad_seq;          // the reader answers with the wrong bSeq
     bool lrc_bad;          // the card's next block has a bad LRC
+    int inf_len;           // the card's next block says it is this long
 
     uint8_t card_ns, card_nr;
     uint8_t cmd[300];
@@ -197,6 +198,14 @@ static int reader_io(void *ctx, const uint8_t *out, size_t out_len,
         if (r->tpdu) {
             rl = card_t1(r, out + 10, dl, data);
             if (r->lrc_bad) { data[rl - 1] ^= 0xFF; r->lrc_bad = false; }
+            if (r->inf_len) {                    // a valid LRC, 90 00 at the end
+                uint8_t inf[255];
+                memset(inf, 0xA5, sizeof inf);
+                inf[r->inf_len - 2] = 0x90;
+                inf[r->inf_len - 1] = 0x00;
+                rl = t1(data, (uint8_t)((r->card_ns ^ 1) << 6), inf, (size_t)r->inf_len);
+                r->inf_len = 0;
+            }
         } else {
             uint16_t sw = 0;
             test_satocard_apdu(out + 10, dl, data, sizeof data - 2, &rl, &sw);
@@ -368,6 +377,17 @@ static void test_reader(void)
     open_reader(&r, 0x00010000);
     r.lrc_bad = true;
     cchk("t1: a block with a bad LRC stops the exchange",
+         kiss_ccid_apdu(&T_C, status, sizeof status, resp, sizeof resp, &rl, &sw) == CCID_ERR_CARD);
+    // ISO 7816-3 11.3.2.3: LEN runs to 254 and 255 is reserved. The block
+    // buffer holds 254, so a card saying 255 wrote one byte past it.
+    reader_new(&r, true, 0x20, 0x20);
+    open_reader(&r, 0x00010000);
+    r.inf_len = 254;
+    cchk("t1: the longest block there is comes through whole",
+         kiss_ccid_apdu(&T_C, status, sizeof status, resp, sizeof resp, &rl, &sw) == CCID_OK &&
+         sw == 0x9000 && rl == 252 && resp[0] == 0xA5 && resp[251] == 0xA5);
+    r.inf_len = 255;
+    cchk("t1: a block of the reserved length 255 is refused",
          kiss_ccid_apdu(&T_C, status, sizeof status, resp, sizeof resp, &rl, &sw) == CCID_ERR_CARD);
     reader_new(&r, true, 0x20, 0x20);
     open_reader(&r, 0x00010000);
