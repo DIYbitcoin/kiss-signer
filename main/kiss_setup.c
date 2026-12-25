@@ -3295,6 +3295,7 @@ static void restore_screen(void)
     lv_obj_set_style_radius(kb, SX(8), LV_PART_ITEMS);
     lv_obj_set_style_border_width(kb, 0, LV_PART_ITEMS);
     lv_obj_add_event_cb(kb, restore_kb_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    kiss_keys_attach(kb, false);
     restore_refresh();
 }
 

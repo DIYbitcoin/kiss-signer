@@ -172,6 +172,12 @@ const char *kiss_build_commit(void);
 bool kiss_fp_card(lv_obj_t *parent, int y);
 void kiss_build_id_restyle(lv_obj_t *version_label);
 
+// Make a keyboard's typing keys act on the lift: the press shows the character
+// in a bubble, sliding corrects it, the lift sends VALUE_CHANGED. CANCEL and OK
+// act on the lift too. Call after the map is set. hold_caps: resting on a letter
+// makes it a capital (the login keyboard's own handler reads that).
+void kiss_keys_attach(lv_obj_t *kb, bool hold_caps);
+
 #ifndef ESP_PLATFORM
 // Walk only: the screen shown when a commit may have taken the old wallet with
 // it and the staged copy is the last one. Unreachable by tapping -- it needs a

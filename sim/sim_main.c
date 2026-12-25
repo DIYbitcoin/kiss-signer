@@ -3169,6 +3169,15 @@ static void restore_word(const char *prefix)
   touch(55, 182); pump(3); release(); pump(8);    // first suggestion (a bare word at 48,162 now)
 }
 
+// Press at one point, slide to another, stay there `rest` frames, lift. 12 is
+// past KEY_SETTLE_MS with a poll to spare; 3 is one poll, a lifting finger's roll.
+static void key_slide(int x, int y, int x2, int y2, int rest)
+{
+  touch(x, y); pump(6);
+  touch(x2, y2); pump(rest);
+  release(); pump(6);
+}
+
 // The wallet's passphrase, nine of one letter. pass_bits() wants 40 to get past
 // the weak refusal and a lowercase pool is 4.7 bits a character, so nine is the
 // shortest thing that opens the wizard at all. One repeated key keeps the tap
@@ -8097,6 +8106,26 @@ int main(void) {
   save("/tmp/sim_setup_restore.ppm");
   type_restore_prefix(SIM_12_PREFIXES[0]);
   save("/tmp/sim_setup_sug.ppm");                   // suggestions visible
+  {
+    // The same keys here: the lift types, a slide corrects. "gr" and back.
+    unsigned long since = g_pumped;
+    char want[96];
+    pump(6);
+    touch(281, 254); pump(6);                       // 'r' down
+    snprintf(want, sizeof want, tr(STR_W_WORD_N_FMT), 1, 12, "g");
+    must_show_exact("words/down types nothing", want);
+    must_show_exact("words/down shows the letter", "r");
+    release(); pump(6);
+    snprintf(want, sizeof want, tr(STR_W_WORD_N_FMT), 1, 12, "gr");
+    must_show_exact("words/lift types it", want);
+    key_slide(202, 254, 281, 254, 12);              // e, corrected to r
+    snprintf(want, sizeof want, tr(STR_W_WORD_N_FMT), 1, 12, "grr");
+    must_show_exact("words/slide corrects", want);
+    for (int i = 0; i < 2; i++) { touch(752, 374); pump(6); release(); pump(6); }
+    snprintf(want, sizeof want, tr(STR_W_WORD_N_FMT), 1, 12, "g");
+    must_show_exact("words/back to g", want);
+    pump_phase(since);
+  }
   touch(55, 182); pump(3); release(); pump(3);     // accept "gravity" -> word 2
   for (size_t i = 1; i < sizeof SIM_12_PREFIXES / sizeof SIM_12_PREFIXES[0]; i++)
     restore_word(SIM_12_PREFIXES[i]);
@@ -8954,8 +8983,38 @@ int main(void) {
   // relock
   touch(46, 355); pump(40); release(); pump(4);
   save("/tmp/sim_kb_caps_slow_off.ppm");            // back to the unlit chevron
-  touch(135, 355); pump(40); release(); pump(4);    // HOLD z -> Z, still lowercase
+  touch(135, 355); pump(61); release(); pump(4);    // HOLD z -> Z, still lowercase
   save("/tmp/sim_kb_hold.ppm");
+
+  // Typing keys act on the lift: nothing is typed while the finger is down,
+  // sliding corrects the key, a roll on the lift does not, and leaving the
+  // keyboard types nothing. SHOW is on so the entry can be read whole.
+  {
+    unsigned long since = g_pumped;
+    touch(696, 38); pump(6); release(); pump(6);
+    must_show_exact("keys/before", "ZZZZ");
+    touch(135, 277); pump(6);                       // 's' down
+    must_show_exact("keys/down shows the letter", "s");
+    must_show_exact("keys/down types nothing", "ZZZZ");
+    release(); pump(20);
+    must_show_exact("keys/lift types it", "ZZZZs");
+    key_slide(135, 277, 222, 277, 12);              // s, corrected to d
+    must_show_exact("keys/slide corrects", "ZZZZsd");
+    key_slide(135, 277, 222, 277, 3);               // s, the lift rolls onto d
+    must_show_exact("keys/a roll keeps the letter", "ZZZZsds");
+    key_slide(135, 277, 135, 60, 12);               // s, called off above
+    must_show_exact("keys/leaving types nothing", "ZZZZsds");
+    key_slide(135, 277, 725, 430, 12);              // s, onto OK: s, never OK
+    must_show_exact("keys/a slide never presses OK", "ZZZZsdss");
+    key_slide(200, 430, 135, 277, 12);              // CANCEL, slid off
+    must_show_exact("keys/CANCEL slid off", "ZZZZsdss");
+    must_not_show("keys/CANCEL slid off asks nothing", tr(STR_L_KEEP_GOING));
+    touch(135, 277); pump(40); touch(222, 277); pump(40); release(); pump(6);
+    must_show_exact("keys/a slide restarts the hold", "ZZZZsdssd");
+    for (int i = 0; i < 5; i++) { touch(752, 355); pump(6); release(); pump(6); }
+    touch(696, 38); pump(6); release(); pump(6);    // SHOW off again
+    pump_phase(since);
+  }
 
   // The two symbol planes: "123" in from the letters, "#+=" across to the
   // second plane, "123" back to the first, "abc" home. Four transitions, and

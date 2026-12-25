@@ -3,6 +3,7 @@
 // the fingerprint shown HUGE after entry (there is no "wrong passphrase" error
 // by design; the fingerprint is how you recognize your wallet).
 #include "kiss_ui.h"
+#include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   // button_areas, for the key bubble
 #ifndef SIMULATOR
 #include "esp_log.h"   // the STOP screens say why on the serial log
 #endif
@@ -64,10 +65,17 @@ static lv_timer_t *s_mask_tmr;
 static lv_obj_t *s_pop;                    // key-press bubble ("visual haptics")
 static lv_obj_t *s_pop_lbl;
 static lv_timer_t *s_pop_tmr;
+static lv_obj_t *s_key_kb;                 // the keyboard the bubble serves, or NULL
+static bool     s_key_live;                // a finger is down on a typing key
+static bool     s_key_caps, s_key_upper;   // holding makes capitals / has made one
+static uint32_t s_key_held, s_key_next;    // the key showing / the one under the finger
+static uint32_t s_key_t0;                  // since when it has been under it
 static char s_pass[PASS_MAX + 1];
 static int s_plen;
 static int s_caret;                        // insertion point, 0..s_plen (s_plen = at the end)
 static void pop_wipe_text(void);           // defined with the key callout, below
+static void keys_drop(void);               // the same
+static void keys_mark(lv_obj_t *kb);
 static void login_teardown(void);          // defined with wipe_and_close, below
 static lv_obj_t *s_caret_obj;              // the visible bar, child of s_entry
 static bool s_show;                        // show-all toggle
@@ -294,7 +302,6 @@ static const char *MAP_SYM2[] = {
 // beside it: a hidden, disabled key each side (KEY_GAP), about 30 px from the
 // edge of 123 or space to the edge of CANCEL where a press does nothing. The
 // ids after 123 move up by the first gap, so CANCEL is 30 and OK 33 here.
-// key_rect reads the same table.
 #define KB_THUMB_N 6
 #define KB_ID_OK   33
 static int key_units(uint32_t id) {
@@ -309,7 +316,7 @@ static bool key_is_gap(uint32_t id) { return id == 29 || id == 31; }
 #define KB_ID_OK   31
 #endif
 
-// every plane keeps the same 10/9/9/4 button layout, so key_rect() and the
+// every plane keeps the same 10/9/9/4 button layout, so the
 // id-based ctrls (space #30 width, OK #31 accent; on the 3.5in the thumb row's
 // widths and gaps, OK #33) hold on all of them; ctrls are re-asserted anyway
 // since LVGL may reset them on map change
@@ -338,6 +345,7 @@ static void kb_plane(lv_obj_t *kb, const char **map) {
     lv_buttonmatrix_set_button_ctrl(kb, 19, LV_BUTTONMATRIX_CTRL_CHECKED);
   else
     lv_buttonmatrix_clear_button_ctrl(kb, 19, LV_BUTTONMATRIX_CTRL_CHECKED);
+  keys_mark(kb);
 }
 
 // ---- LVGL pointer indev over the same touch seam the game uses ----
@@ -393,9 +401,8 @@ void kiss_ui_drop_indev_for_test(void) {
 }
 #endif
 
-// Keyboard geometry, shared by the matrix itself, the key callout and the
+// Keyboard geometry, shared by the matrix itself and the
 // 3.5in header fit below.
-#define KB_X 0
 #if KISS_NARROW
 // 104..320 on the 3.5in: down to the glass's own edge, and 6 px higher than
 // the 110 it started at, which the header can spare -- the counter row ends
@@ -412,12 +419,6 @@ void kiss_ui_drop_indev_for_test(void) {
 #else
 #define KB_Y SY(158)
 #define KB_H SY(316)
-#endif
-#define KB_W SCREEN_W
-#if !KISS_NARROW
-#define KB_PAD SX(6)
-#define KB_GAP_X KB_PAD
-#define KB_GAP_Y KB_PAD
 #endif
 
 #if KISS_NARROW
@@ -799,8 +800,8 @@ static void login_scrub_rendered(void) {
 static void login_teardown(void) {
   login_scrub_rendered();
   if (s_mask_tmr) { lv_timer_delete(s_mask_tmr); s_mask_tmr = NULL; }
-  if (s_pop_tmr) { lv_timer_delete(s_pop_tmr); s_pop_tmr = NULL; }
-  s_pop = NULL; s_pop_lbl = NULL; s_kflash = NULL; s_kb = NULL;
+  keys_drop();
+  s_kb = NULL;
   s_entry = NULL; s_count = NULL; s_showbtn_lbl = NULL; s_cap = NULL;
   s_caret_obj = NULL; s_meter = NULL; s_pp_hint = NULL;
   // async: this runs from event callbacks of children of these screens — deleting
@@ -2510,36 +2511,14 @@ static void fp_slips_draw(void) {
 // ---- key-press bubble: the tapped character pops up and rises above the key ----
 // (the board has no vibration motor, so feedback is visual)
 
-// geometry of button `id` in the shared 10/9/9/4 layout (space = 3 units wide)
-static void key_rect(uint32_t id, int *x, int *y, int *w, int *h) {
-#if KISS_NARROW
-  static const uint8_t row_first[] = {0, 10, 19, 28, 28 + KB_THUMB_N};
-  static const uint8_t row_units[] = {10, 9, 20, 26};   // sums of key_units
-#else
-  static const uint8_t row_first[] = {0, 10, 19, 28, 32};
-  static const uint8_t row_units[] = {10, 9, 9, 6};
-#endif
-  int r = 3;
-  for (int i = 0; i < 4; i++)
-    if (id < row_first[i + 1]) { r = i; break; }
-  int rh = (KB_H - 2 * KB_PAD - 3 * KB_GAP_Y) / 4;
-  *y = KB_Y + KB_PAD + r * (rh + KB_GAP_Y);
-  *h = rh;
-  int units_before = 0, my_units = 1;
-#if KISS_NARROW
-  for (uint32_t i = row_first[r]; i < id; i++)
-    units_before += key_units(i);
-  my_units = key_units(id);
-#else
-  for (uint32_t i = row_first[r]; i < id; i++)
-    units_before += (i == 30) ? 3 : 1;
-  if (id == 30) my_units = 3;
-#endif
-  int n_keys = row_first[r + 1] - row_first[r];
-  float unit = (float)(KB_W - 2 * KB_PAD - (n_keys - 1) * KB_GAP_X) / row_units[r];
-  int idx = id - row_first[r];
-  *x = KB_X + KB_PAD + (int)(units_before * unit) + idx * KB_GAP_X;
-  *w = (int)(my_units * unit);
+// Where LVGL put key `id`, in screen pixels. Its own areas, so one bubble serves
+// every keyboard whatever its rows are.
+static void key_area(uint32_t id, lv_area_t *out) {
+  const lv_buttonmatrix_t *m = (const lv_buttonmatrix_t *)s_key_kb;
+  lv_area_t at;
+  lv_obj_get_coords(s_key_kb, &at);
+  *out = m->button_areas[id];
+  lv_area_move(out, at.x1, at.y1);
 }
 
 static lv_anim_t s_pop_a;
@@ -2576,11 +2555,10 @@ static void kflash_opa(void *o, int32_t v) {
 }
 
 static void key_flash(uint32_t id) {
-  if (!s_login) return;
-  int kx, ky, kw, kh;
-  key_rect(id, &kx, &ky, &kw, &kh);
+  lv_area_t k;
+  key_area(id, &k);
   if (!s_kflash) {
-    s_kflash = lv_obj_create(s_login);
+    s_kflash = lv_obj_create(lv_obj_get_parent(s_key_kb));
     lv_obj_remove_style_all(s_kflash);
     lv_obj_set_style_radius(s_kflash, SX(10), 0);
     lv_obj_set_style_bg_color(s_kflash, wt_accent(), 0);
@@ -2589,8 +2567,8 @@ static void key_flash(uint32_t id) {
     lv_obj_remove_flag(s_kflash, LV_OBJ_FLAG_CLICKABLE);
   }
   lv_anim_delete(s_kflash, kflash_opa);      // retrigger cleanly on a fast repeat
-  lv_obj_set_pos(s_kflash, kx, ky);
-  lv_obj_set_size(s_kflash, kw, kh);
+  lv_obj_set_pos(s_kflash, k.x1, k.y1);
+  lv_obj_set_size(s_kflash, lv_area_get_width(&k), lv_area_get_height(&k));
   lv_obj_move_foreground(s_kflash);
   if (s_pop) lv_obj_move_foreground(s_pop);  // the callout stays on top of it
   lv_anim_init(&s_kflash_a);
@@ -2604,7 +2582,7 @@ static void key_flash(uint32_t id) {
 
 static void pop_show(const char *ch, uint32_t id) {
   if (!s_pop) {                             // iPhone-style key callout: larger than the
-    s_pop = lv_obj_create(s_login);         // key, big glyph, bottom overlapping the
+    s_pop = lv_obj_create(lv_obj_get_parent(s_key_kb));   // key, big glyph, bottom overlapping the
     lv_obj_remove_style_all(s_pop);         // pressed key so it visibly grows out of it
     // A callout, not a control. lv_obj_create makes every object clickable,
     // and this one sits over the key ABOVE the one just pressed for 300 ms:
@@ -2627,16 +2605,16 @@ static void pop_show(const char *ch, uint32_t id) {
     lv_obj_set_style_text_font(s_pop_lbl, wt_font_mono34(), 0);
     lv_obj_center(s_pop_lbl);
   }
-  int kx, ky, kw, kh;
-  key_rect(id, &kx, &ky, &kw, &kh);
+  lv_area_t k;
+  key_area(id, &k);
   pop_wipe_text();
   lv_label_set_text(s_pop_lbl, ch);
   // Half the bubble, which is SX(96): a bare 48 is only half of it on the
   // wide panel, and on the 3.5in it put every callout 20 px left of its key.
-  int px = kx + kw / 2 - SX(96) / 2;
+  int px = k.x1 + lv_area_get_width(&k) / 2 - SX(96) / 2;
   if (px < 4) px = 4;
   if (px > SCREEN_W - SX(100)) px = SCREEN_W - SX(100);
-  lv_obj_set_pos(s_pop, px, ky - SY(68));       // bottom ~28px into the key = attached to it
+  lv_obj_set_pos(s_pop, px, k.y1 - SY(68));       // bottom ~28px into the key = attached to it
   lv_obj_clear_flag(s_pop, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(s_pop);
 
@@ -2656,10 +2634,133 @@ static void pop_show(const char *ch, uint32_t id) {
   lv_anim_set_duration(&s_pop_a, WT_MOTION_MS(190));
   lv_anim_start(&s_pop_a);
 
+  // Up for as long as the finger is: keys_touch_cb starts the hide on the lift.
   key_flash(id);
-  if (s_pop_tmr) lv_timer_delete(s_pop_tmr);
-  s_pop_tmr = lv_timer_create(pop_hide_cb, 300, NULL);
-  lv_timer_set_repeat_count(s_pop_tmr, 1);
+  if (s_pop_tmr) { lv_timer_delete(s_pop_tmr); s_pop_tmr = NULL; }
+}
+
+// ---- typing keys act on the lift ----
+// A fingertip covers the key it lands on, so a key that types on the press can
+// only show a slip after it has happened, behind the dots. The press shows the
+// character in the bubble, sliding moves to another key, and the lift types
+// what the bubble says. Sliding well above the keyboard types nothing.
+//
+// Shift, the plane keys and backspace still act on the press: they show their
+// own result, and backspace repeats while held. CANCEL and OK act on the lift,
+// and sliding off them calls them off (LVGL does that part).
+#define KEY_SETTLE_MS 60    // a lifting finger rolls, often onto the next key:
+                            // the bubble and the letter both wait this long, so
+                            // what is typed is always what was showing
+#define KEY_CAPS_MS   800   // resting on ONE letter this long makes it a capital
+
+static bool key_types(const char *t) {
+  return t && strlen(t) == 1 && t[0] >= 0x20 && t[0] < 0x7F;
+}
+
+static void keys_show(void) {
+  char c[2] = { 0, 0 };
+  if (s_key_held != LV_BUTTONMATRIX_BUTTON_NONE)
+    c[0] = lv_buttonmatrix_get_button_text(s_key_kb, s_key_held)[0];
+  if (!c[0]) { pop_hide_cb(NULL); return; }
+  if (s_key_upper) c[0] = (char)(c[0] - 'a' + 'A');
+  pop_show(c[0] == ' ' ? "_" : c, s_key_held);
+  c[0] = 0;
+}
+
+// Forget the keyboard: nothing below touches its widgets again, and the bubble
+// keeps no letter.
+static void keys_drop(void) {
+  pop_wipe_text();
+  if (s_pop_tmr) { lv_timer_delete(s_pop_tmr); s_pop_tmr = NULL; }
+  s_pop = NULL; s_pop_lbl = NULL; s_kflash = NULL; s_key_kb = NULL;
+  s_key_live = false; s_key_upper = false;
+}
+
+// The typing key under the finger, or NONE in a gap or on any other key.
+static uint32_t key_under(const lv_point_t *p) {
+  const lv_buttonmatrix_t *m = (const lv_buttonmatrix_t *)s_key_kb;
+  for (uint32_t i = 0; i < m->btn_cnt; i++) {
+    lv_area_t k;
+    key_area(i, &k);
+    if (p->x >= k.x1 && p->x <= k.x2 && p->y >= k.y1 && p->y <= k.y2)
+      return key_types(lv_buttonmatrix_get_button_text(s_key_kb, i))
+             ? i : LV_BUTTONMATRIX_BUTTON_NONE;
+  }
+  return LV_BUTTONMATRIX_BUTTON_NONE;
+}
+
+static void keys_touch_cb(lv_event_t *e) {
+  lv_obj_t *kb = lv_event_get_target(e);
+  lv_event_code_t code = lv_event_get_code(e);
+  if (kb != s_key_kb) return;                 // a screen on its way out
+  if (code == LV_EVENT_DELETE) { keys_drop(); return; }
+
+  if (code == LV_EVENT_PRESSED) {
+    uint32_t id = lv_buttonmatrix_get_selected_button(kb);
+    s_key_upper = false;
+    s_key_live = id != LV_BUTTONMATRIX_BUTTON_NONE
+              && key_types(lv_buttonmatrix_get_button_text(kb, id));
+    if (!s_key_live) return;
+    s_key_held = s_key_next = id;
+    s_key_t0 = lv_tick_get();
+    keys_show();
+  } else if (code == LV_EVENT_PRESSING && s_key_live) {
+    lv_point_t p;
+    lv_area_t at;
+    lv_indev_get_point(lv_event_get_indev(e), &p);
+    lv_obj_get_coords(kb, &at);
+    bool off = p.y < at.y1 - SY(40);
+    uint32_t id = off ? LV_BUTTONMATRIX_BUTTON_NONE : key_under(&p);
+    if (!off && id == LV_BUTTONMATRIX_BUTTON_NONE) id = s_key_held;
+    if (id != s_key_next) { s_key_next = id; s_key_t0 = lv_tick_get(); }
+    if (id != s_key_held && lv_tick_elaps(s_key_t0) >= KEY_SETTLE_MS) {
+      s_key_held = id;
+      s_key_upper = false;
+      keys_show();
+    } else if (s_key_caps && !s_key_upper && id == s_key_held
+               && id != LV_BUTTONMATRIX_BUTTON_NONE
+               && lv_tick_elaps(s_key_t0) >= KEY_CAPS_MS) {
+      char c = lv_buttonmatrix_get_button_text(kb, id)[0];
+      if (c >= 'a' && c <= 'z') { s_key_upper = true; keys_show(); }
+    }
+    // LVGL lets go of a key the finger leaves, and types on the lift whatever
+    // is selected then. Selected is what the bubble shows.
+    if (lv_buttonmatrix_get_selected_button(kb) != s_key_held)
+      lv_buttonmatrix_set_selected_button(kb, s_key_held);
+  } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+    if (s_key_live && s_pop) {
+      if (s_pop_tmr) lv_timer_delete(s_pop_tmr);
+      s_pop_tmr = lv_timer_create(pop_hide_cb, 150, NULL);
+      lv_timer_set_repeat_count(s_pop_tmr, 1);
+    }
+    s_key_live = false;
+    s_key_upper = false;
+  }
+}
+
+// Which keys wait for the lift. LVGL forgets it with every new map.
+static void keys_mark(lv_obj_t *kb) {
+  const lv_buttonmatrix_t *m = (const lv_buttonmatrix_t *)kb;
+  for (uint32_t i = 0; i < m->btn_cnt; i++) {
+    const char *t = lv_buttonmatrix_get_button_text(kb, i);
+    if (key_types(t) || strcmp(t, tr(STR_C_CANCEL)) == 0
+        || strcmp(t, tr(STR_C_OK)) == 0)
+      lv_buttonmatrix_set_button_ctrl(kb, i, LV_BUTTONMATRIX_CTRL_CLICK_TRIG);
+  }
+}
+
+void kiss_keys_attach(lv_obj_t *kb, bool hold_caps) {
+  keys_drop();
+  s_key_kb = kb;
+  s_key_caps = hold_caps;
+  // A slide is a move between keys, never a scroll of whatever is behind them.
+  lv_obj_remove_flag(kb, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN);
+  keys_mark(kb);
+  lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_PRESSED, NULL);
+  lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_PRESSING, NULL);
+  lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_RELEASED, NULL);
+  lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_PRESS_LOST, NULL);
+  lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_DELETE, NULL);
 }
 
 // ---- keyboard events ----
@@ -2857,10 +2958,10 @@ static void kb_cb(lv_event_t *e) {
     entry_refresh();
   } else if (strlen(txt) == 1 && txt[0] >= 0x20 && txt[0] < 0x7F) {
     // printable ASCII only (spec, v1)
-    if (pass_edit_insert(s_pass, PASS_MAX, &s_plen, &s_caret, txt[0])) {
+    char c = s_key_upper ? (char)(txt[0] - 'a' + 'A') : txt[0];
+    if (pass_edit_insert(s_pass, PASS_MAX, &s_plen, &s_caret, c)) {
       setup_cap_reset();
       flash_last();
-      pop_show(txt[0] == ' ' ? "_" : txt, id);
     }
     if (s_one_shot) {                        // one capital, then back to lowercase
       s_one_shot = false;
@@ -2869,45 +2970,21 @@ static void kb_cb(lv_event_t *e) {
   }
 }
 
-// Two holds, both the phone gesture:
-//   hold the SHIFT key   -> caps lock on
-//   hold a LETTER        -> that one letter capitalised, plane unchanged
-//
-// A buttonmatrix fires VALUE_CHANGED on PRESS, so by the time the hold is
-// recognised the press has already been handled: the plane has flipped, and a
-// lowercase letter has ALREADY been typed. Upcase it in place rather than
-// appending, or a hold silently enters two characters -- invisible behind the
-// dots, and a passphrase you can never reproduce.
+// Hold the SHIFT key -> caps lock on. (Holding a LETTER for its capital is
+// keys_touch_cb's.) Shift acts on the press, so by the time the hold is
+// recognised the plane has already flipped: read whichever shift label is
+// showing NOW, not the one that was tapped. KEY_ABC is not in this set: it
+// belongs to the symbol planes, and holding it should not lock capitals.
 static void kb_long_cb(lv_event_t *e) {
   lv_obj_t *kb = lv_event_get_target(e);
   uint32_t id = lv_buttonmatrix_get_selected_button(kb);
   const char *txt = lv_buttonmatrix_get_button_text(kb, id);
   if (!txt) return;
-
-  // Read whichever shift label is showing NOW, not the one that was tapped:
-  // the press already swapped the plane under the finger. KEY_ABC is no longer
-  // in this set: it belongs to the symbol planes, and holding it should not
-  // lock capitals.
-  if (strcmp(txt, KEY_SHIFT) == 0 || strcmp(txt, KEY_CAPS) == 0) {
-    if (!s_hold_lock_ok) return;            // this press was the unlock tap
-    s_hold_lock_ok = false;
-    s_caps_lock = true; s_one_shot = false; s_shift_t0 = 0;
-    kb_plane(kb, MAP_CAPS);
-    return;
-  }
-
-  if (strlen(txt) != 1) return;
-  char c = txt[0];
-  if (c < 'a' || c > 'z') return;            // only letters have another case
-  // The character the press just entered sits before the caret, wherever the
-  // caret is. Testing the end of the buffer instead would silently do nothing
-  // after a tap, leaving the plane flipped and the letter lowercase.
-  if (s_caret == 0 || s_pass[s_caret - 1] != c) return;   // not the char just typed
-  s_pass[s_caret - 1] = (char)(c - 'a' + 'A');
-  setup_cap_reset();
-  flash_last();
-  char up[2] = { s_pass[s_caret - 1], 0 };
-  pop_show(up, id);
+  if (strcmp(txt, KEY_SHIFT) != 0 && strcmp(txt, KEY_CAPS) != 0) return;
+  if (!s_hold_lock_ok) return;              // this press was the unlock tap
+  s_hold_lock_ok = false;
+  s_caps_lock = true; s_one_shot = false; s_shift_t0 = 0;
+  kb_plane(kb, MAP_CAPS);
 }
 
 // ---- passphrase from a QR ----
@@ -3447,6 +3524,7 @@ void kiss_login_open(void (*unlocked_cb)(void)) {
                             LV_PART_ITEMS | LV_STATE_CHECKED);
   lv_obj_add_event_cb(s_kb, kb_cb, LV_EVENT_VALUE_CHANGED, NULL);
   lv_obj_add_event_cb(s_kb, kb_long_cb, LV_EVENT_LONG_PRESSED, NULL);
+  kiss_keys_attach(s_kb, true);
 }
 
 // The login keyboard, borrowed for a KEF backup password. create = invent one
