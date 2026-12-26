@@ -1,0 +1,119 @@
+# Fuzz everything the signer reads from outside, every week, on develop.
+#
+# The parser fuzz step in desktop-tests.yml tries the same inputs on every
+# push: quick, repeatable, and blind to anything it did not try the first time.
+# This one is guided by which code an input reaches, runs for half an hour per
+# target, and keeps the inputs that got somewhere new, so each week starts
+# where the last one stopped. If GitHub's cache does not answer, it starts
+# over from the seeds in the repo and grows again from there. sim/fuzz/README.md has the targets.
+#
+# WHERE IT RUNS FROM. GitHub starts a schedule only from the default branch,
+# main, so this file has to be there for the weekly run to exist. The code it
+# fuzzes is develop's. A push to develop that changes the fuzz files runs it
+# briefly, so a broken target shows up the same day.
+#
+# A FIND STAYS PRIVATE. The logs and artifacts of a public repo are public, and
+# a find can be a hole nobody has fixed yet. The log says which target and how
+# many. The input and the report are encrypted to the key in
+# sim/fuzz/finds.crt before they are uploaded. The run goes red either way,
+# and GitHub mails the person who last changed the schedule.
+name: weekly fuzz
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+    # Midweek, only save the kept inputs again. GitHub drops a cache nobody
+    # touched for over seven days, and a weekly run that starts late is past it.
+    - cron: "17 3 * * 3"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes per target
+        type: choice             # what the job's 90 minutes have room for
+        options: ["3", "30", "60"]
+        default: "30"
+  push:
+    branches: [develop]
+    paths:
+      - "sim/fuzz/**"
+      - .github/workflows/weekly-fuzz.yml
+
+# One at a time, so two runs never save over each other's inputs.
+concurrency:
+  group: weekly-fuzz-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [psbt, qr, camera, reader, card, backup, files]
+    name: fuzz (${{ matrix.target }})
+    env:
+      TARGET: ${{ matrix.target }}
+      KEEP_ONLY: ${{ github.event.schedule == '17 3 * * 3' }}
+      MINUTES: ${{ github.event_name == 'push' && '3' || inputs.minutes || '30' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || github.sha }}
+          persist-credentials: false
+
+      - name: Prepare TLS trust for downloads
+        run: python3 .github/scripts/with_trusted_ca.py --github-env
+
+      # Asked first, so a missing key stops the run before there is a find.
+      - name: The key that encrypts a find is here
+        run: openssl x509 -in sim/fuzz/finds.crt -noout -subject
+
+      - name: Install the fuzzer
+        if: env.KEEP_ONLY != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-rt-18-dev
+
+      - name: Inputs kept from earlier weeks
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: corpus/${{ matrix.target }}
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-${{ matrix.target }}-
+
+      - name: Build
+        if: env.KEEP_ONLY != 'true'
+        run: bash sim/fuzz/build.sh "$TARGET"
+
+      - name: Fuzz
+        id: fuzz
+        if: env.KEEP_ONLY != 'true'
+        run: bash sim/fuzz/run.sh "$TARGET" "$((MINUTES * 60))" corpus /tmp/finds
+
+      - name: Keep the inputs for the next week
+        if: always() && (steps.fuzz.outcome != 'skipped' || env.KEEP_ONLY == 'true') && hashFiles(format('corpus/{0}/**', matrix.target)) != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: corpus/${{ matrix.target }}
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Encrypt the finds
+        id: encrypt
+        if: failure() && steps.fuzz.outcome == 'failure'
+        shell: bash          # a pipe hides a failed tar without its pipefail
+        run: |
+          [ -n "$(ls -A /tmp/finds)" ] || { echo "nothing was saved to upload"; exit 1; }
+          tar -cz -C /tmp finds | openssl cms -encrypt -binary -stream -aes256 \
+            -outform DER -out "finds-$TARGET.cms" sim/fuzz/finds.crt
+
+      - name: Upload them
+        if: failure() && steps.encrypt.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finds-${{ matrix.target }}
+          path: finds-${{ matrix.target }}.cms
+          retention-days: 30
