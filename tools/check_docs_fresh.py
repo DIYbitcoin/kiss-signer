@@ -38,8 +38,9 @@ PICTURES = ["docs/shots/", "docs/readme/", "docs/media/", "docs/review/"]
 
 
 def git(*args):
-    r = subprocess.run(["git", *args], capture_output=True, text=True)
-    return r.stdout.strip() if r.returncode == 0 else ""
+    """What git says. A git that fails ends the check, it is not an empty answer."""
+    return subprocess.run(["git", *args], capture_output=True, text=True,
+                          check=True).stdout.strip()
 
 
 def commits_since(base, paths):
@@ -57,11 +58,9 @@ def rendered_from():
     reads as a screen change with no regeneration behind it -- which is a gate
     crying wolf on the one repo where the frames are already correct.
     """
-    sha = git("show", f"HEAD:{STAMP}").strip()
-    if sha:
-        when = git("log", "-1", "--format=%h %ci", sha)
-        if when:
-            return sha, when + "  (stamped)"
+    if git("ls-tree", "--name-only", "HEAD", "--", STAMP):
+        sha = git("show", f"HEAD:{STAMP}")
+        return sha, git("log", "-1", "--format=%h %ci", sha) + "  (stamped)"
     last = git("log", "-1", "--format=%h %ci", "--", *PICTURES)
     if not last:
         return "", ""

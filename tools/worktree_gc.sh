@@ -33,7 +33,7 @@ removed=""
 wt=""; head=""; branch=""; locked=0
 
 consider() {
-  local path="$wt" h="$head" br="$branch" lk="$locked" merged=0 b
+  local path="$wt" h="$head" br="$branch" lk="$locked" merged=0 b seen
   wt=""; head=""; branch=""; locked=0
   [ -n "$path" ] || return 0
   [ "$lk" = 1 ] && return 0
@@ -41,9 +41,9 @@ consider() {
   [ "$path" = "$cur" ] && return 0
   [ -d "$path" ] || return 0
   # in use: anything touched in the last IDLE_MIN minutes stays
-  [ -n "$(find "$path" -maxdepth 1 -mmin "-$IDLE_MIN" -print -quit 2>/dev/null)" ] && return 0
+  seen=$(find "$path" -maxdepth 1 -mmin "-$IDLE_MIN" -print -quit 2>/dev/null) && [ -z "$seen" ] || return 0
   # uncommitted work stays (ignored files are not dirt)
-  [ -z "$(git -C "$path" status --porcelain 2>/dev/null)" ] || return 0
+  seen=$(git -C "$path" status --porcelain 2>/dev/null) && [ -z "$seen" ] || return 0
   for b in $bases; do
     if git -C "$main_wt" merge-base --is-ancestor "$h" "$b" 2>/dev/null; then merged=1; break; fi
   done

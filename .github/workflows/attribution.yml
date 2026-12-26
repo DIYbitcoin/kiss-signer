@@ -100,12 +100,12 @@ jobs:
         run: |
           set -u
           : "${RANGE:?unset -- this scan would read nothing and report clean}"
-          echo "scanning $(git log $RANGE --format=%H | wc -l) commit(s): $RANGE"
+          git log $RANGE --format='%H%n%B%n--%n' > "$RUNNER_TEMP/messages"
+          echo "scanning $(git rev-list --count $RANGE) commit(s): $RANGE"
 
-          BAD=$(git log $RANGE --format='%H%n%B%n--%n' \
-                | grep -iE -e 'co-authored-by:.*(anthropic|claude|openai|copilot|cursor|codex|chatgpt|gpt-|gemini|devin|aider)' \
-                           -e 'generated with \[?claude code' \
-                || :)
+          BAD=$(grep -iE -e 'co-authored-by:.*(anthropic|claude|openai|copilot|cursor|codex|chatgpt|gpt-|gemini|devin|aider)' \
+                         -e 'generated with \[?claude code' "$RUNNER_TEMP/messages") \
+            || [ $? -eq 1 ]                  # 1 is no match, more is a failure
           if [ -n "$BAD" ]; then
             echo "::error::agent attribution in a commit message. No agent or tool is named anywhere in this repository."
             echo "$BAD"
@@ -120,6 +120,8 @@ jobs:
                -- . ':(exclude).github/workflows/attribution.yml' ':(exclude)tools/hooks/*' ':(exclude)tools/install_hooks.sh'; then
             echo "::error::agent attribution in a tracked file."
             exit 1
+          else
+            [ $? -eq 1 ]                     # 1 is no match, more is a failure
           fi
           echo "clean"
 
@@ -133,13 +135,14 @@ jobs:
         run: |
           set -u
           : "${RANGE:?unset -- this scan would read nothing and report clean}"
-          echo "scanning $(git log $RANGE --format=%H | wc -l) commit(s): $RANGE"
+          git log $RANGE --format='%H%n%B%n--%n' > "$RUNNER_TEMP/messages"
+          echo "scanning $(git rev-list --count $RANGE) commit(s): $RANGE"
 
-          BAD=$(git log $RANGE --format='%H%n%B%n--%n' \
-                | grep -inE -e '(superpowers|copilot|cursor|chatgpt|aider|devin)' \
-                            -e '\bclaude\b|\banthropic\b' -e '\.claude/' \
-                            -e '\bagentic\b|\bsub-?agent\b' \
-                | grep -viE 'claude\.md' || :)
+          BAD=$(grep -inE -e '(superpowers|copilot|cursor|chatgpt|aider|devin)' \
+                          -e '\bclaude\b|\banthropic\b' -e '\.claude/' \
+                          -e '\bagentic\b|\bsub-?agent\b' "$RUNNER_TEMP/messages") \
+            || [ $? -eq 1 ]                  # 1 is no match, more is a failure
+          BAD=$(printf '%s' "$BAD" | grep -viE 'claude\.md') || [ $? -eq 1 ]
           if [ -n "$BAD" ]; then
             echo "::error::a commit message names a tool in prose. The actor is never the subject."
             echo "$BAD"
@@ -162,9 +165,12 @@ jobs:
           # There is no exception any more. The keyboard rules were the one
           # tracked path the rule had to carve out for; they are untracked now,
           # so re-adding that path is a failure like any other.
-          if git ls-files | grep -iE "(^|/)($TOOLS)"; then
+          git ls-files > "$RUNNER_TEMP/paths"
+          if grep -iE "(^|/)($TOOLS)" "$RUNNER_TEMP/paths"; then
             echo "::error::a tracked PATH names a tool. No agent or tool is named anywhere in this repository."
             exit 1
+          else
+            [ $? -eq 1 ]                     # 1 is no match, more is a failure
           fi
           # Prose. The hooks strip the trailer and have to quote what they
           # strip, so those are excluded by path.
@@ -172,6 +178,8 @@ jobs:
                -- . ':(exclude).github/workflows/attribution.yml' ':(exclude)tools/hooks/*' ':(exclude)tools/install_hooks.sh' ':(exclude).gitignore'; then
             echo "::error::a tracked file names a tool in prose."
             exit 1
+          else
+            [ $? -eq 1 ]                     # 1 is no match, more is a failure
           fi
           echo "clean"
 
@@ -185,5 +193,7 @@ jobs:
                -- . ':(exclude).github/workflows/attribution.yml'; then
             echo "::error::an absolute home path in a tracked file."
             exit 1
+          else
+            [ $? -eq 1 ]                     # 1 is no match, more is a failure
           fi
           echo "clean"

@@ -120,8 +120,11 @@ run() {
     local log
     log="$LOGS/$(printf '%02d' "$N")-$(echo "$name" | tr ' /' '__').log"
     printf '  %-46s ' "$name"
-    if bash -c "$*" >"$log" 2>&1; then
-        if [ -n "$note_re" ] && grep -qE "$note_re" "$log"; then
+    # A new bash does not inherit pipefail, and without it a test piped into
+    # tee passes when it fails.
+    if bash -o pipefail -c "$*" >"$log" 2>&1; then
+        # Only grep's 1 is a log with nothing to say.
+        if [ -n "$note_re" ] && { grep -qE "$note_re" "$log"; [ $? -ne 1 ]; }; then
             echo "NOTE"
             NAMES+=("$name"); RESULTS+=("NOTE")
             NOTED=$((NOTED + 1))
@@ -157,12 +160,13 @@ run "this script still covers the CI lane" "CHECKPREFLIGHT_SELFTEST=1 python3 to
 # The full sweep (PREFLIGHT_LANGS=all) is the release check, so it runs the
 # generator strict: no line may still be falling back to English.
 run "i18n generator is not stale" '
-    if [ -n "$(git status --porcelain -- i18n)" ]; then
+    changed=$(git status --porcelain -- i18n) || exit 1
+    if [ -n "$changed" ]; then
         echo "i18n/ is dirty -- somebody is mid edit. Skipped rather than answered wrong."
         exit 0
     fi
-    KISS_I18N_STRICT='"$PF_SWEEP"' python3 tools/gen_i18n.py
     rc=0
+    KISS_I18N_STRICT='"$PF_SWEEP"' python3 tools/gen_i18n.py || rc=1
     git diff --exit-code -- main/i18n_keys.h main/i18n_tables.c "tools/fonts/glyphs_*.txt" || rc=1
     git checkout -- main/i18n_keys.h main/i18n_tables.c "tools/fonts/glyphs_*.txt" 2>/dev/null || true
     exit $rc'

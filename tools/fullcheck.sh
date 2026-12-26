@@ -80,7 +80,8 @@ fi
 docs_only() {
     files=$(git diff --name-only "$1" "$2") || return 1
     [ -n "$files" ] || return 1
-    ! printf '%s\n' "$files" | grep -qvE '^(README\.md|docs/[^/]+\.(html|md))$'
+    printf '%s\n' "$files" | grep -qvE '^(README\.md|docs/[^/]+\.(html|md))$'
+    [ $? -eq 1 ]                 # 1 is nothing else, more is a grep that failed
 }
 BASE=""; c=$SHA; i=0
 while [ "$i" -lt 50 ]; do

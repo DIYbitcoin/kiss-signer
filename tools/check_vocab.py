@@ -428,10 +428,9 @@ def names():
     """(label, name) for every tracked path and every walk frame."""
     out = []
     ls = subprocess.run(["git", "-C", str(ROOT), "ls-files"],
-                        capture_output=True, text=True)
-    if ls.returncode == 0:
-        for p in ls.stdout.split():
-            out.append(("path", p))
+                        capture_output=True, text=True, check=True)
+    for p in ls.stdout.split():
+        out.append(("path", p))
     sim = ROOT / "sim" / "sim_main.c"
     if sim.exists():
         for frame in re.findall(r'save\("([^"]+)"\)',

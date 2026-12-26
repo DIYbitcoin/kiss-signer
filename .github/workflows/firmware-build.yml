@@ -106,5 +106,7 @@ jobs:
             echo "the other board's driver was linked into the ${{ matrix.board }} image:"
             grep -E '${{ matrix.absent }}' ${{ matrix.map }} | head
             exit 1
+          else
+            [ $? -eq 1 ]       # 1 is no match, more means the map was not read
           fi
           git diff --exit-code -- sdkconfig

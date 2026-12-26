@@ -140,17 +140,26 @@ esac
 # refuse, and the first anyone hears of it is a device that will not take an
 # update. Compared against the last release tag, which is the last number that
 # could have reached a board.
-PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo)"
-if [ -n "$PREV_TAG" ]; then
-  PREV_SV="$(git show "$PREV_TAG:SECURE_VERSION" 2>/dev/null \
-             | tr -d '[:space:]')"
-  case "$PREV_SV" in ''|*[!0-9]*) PREV_SV=0 ;; esac
-  if [ "$SECURE_VERSION" -lt "$PREV_SV" ]; then
-    echo "FAIL: SECURE_VERSION went backwards: $PREV_SV at $PREV_TAG,"
-    echo "      now $SECURE_VERSION. A board that booted $PREV_SV has burned"
-    echo "      that counter and will refuse this build."
-    exit 1
-  fi
+PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*')" || {
+  echo "FAIL: no release tag to compare SECURE_VERSION with."
+  echo "      Run git fetch --tags, then rerun."
+  exit 1
+}
+# A tag from before the file existed counts as 0. A git that fails does not.
+HAD="$(git ls-tree --name-only "$PREV_TAG" SECURE_VERSION)" || exit 1
+PREV_SV=0
+if [ -n "$HAD" ]; then
+  PREV_SV="$(git show "$PREV_TAG:SECURE_VERSION")" || exit 1
+  PREV_SV="$(printf '%s' "$PREV_SV" | tr -d '[:space:]')"
+  case "$PREV_SV" in
+    ''|*[!0-9]*) echo "FAIL: SECURE_VERSION at $PREV_TAG reads '$PREV_SV'."; exit 1 ;;
+  esac
+fi
+if [ "$SECURE_VERSION" -lt "$PREV_SV" ]; then
+  echo "FAIL: SECURE_VERSION went backwards: $PREV_SV at $PREV_TAG,"
+  echo "      now $SECURE_VERSION. A board that booted $PREV_SV has burned"
+  echo "      that counter and will refuse this build."
+  exit 1
 fi
 export SECURE_VERSION
 [ "$SECURE_VERSION" = 0 ] || \

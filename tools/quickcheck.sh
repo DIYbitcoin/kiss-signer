@@ -89,8 +89,9 @@ if [ -n "$BASE" ]; then
     BSHA=$(git rev-parse --verify "$BASE^{commit}") || exit 2
     run_on "$BSHA" || exit 2
     NEW=$(grep -vxF -f "$CACHE/$BSHA.fails" "$CACHE/$SHA.fails")
+    [ $? -le 1 ] || exit 2       # 1 is nothing new, more is a grep that failed
 else
-    NEW=$(cat "$CACHE/$SHA.fails")
+    NEW=$(cat "$CACHE/$SHA.fails") || exit 2
 fi
 SHORT=$(git rev-parse --short "$SHA")
 if [ -z "$NEW" ]; then

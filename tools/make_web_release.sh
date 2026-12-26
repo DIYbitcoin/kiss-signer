@@ -155,7 +155,8 @@ if [ -z "$SKIP_SHOTS" ]; then
     SHOT_PATHS="docs/shots docs/media docs/readme docs/walkthrough.md"
     echo "== regenerating the documentation screenshots =="
     bash tools/gen_docs_shots.sh
-    if [ -n "$(git status --porcelain -- $SHOT_PATHS)" ]; then
+    CHANGED=$(git status --porcelain -- $SHOT_PATHS)     # set -e stops here if git fails
+    if [ -n "$CHANGED" ]; then
         echo
         echo "The documentation screenshots were stale and have been regenerated."
         echo "They bake in the version string, so shipping without them would"
@@ -175,7 +176,9 @@ fi
 # reports match code that actually exists in git (no "-dirty"). If you have
 # uncommitted work, commit it first, then rerun. (ALLOW_DIRTY=1 overrides for
 # a throwaway test build.)
-if [ -z "$ALLOW_DIRTY" ] && [ -n "$(git status --porcelain)" ]; then
+CHANGED=""
+[ -n "$ALLOW_DIRTY" ] || CHANGED=$(git status --porcelain)   # set -e stops here if git fails
+if [ -n "$CHANGED" ]; then
     echo "You have uncommitted changes, so this would be a messy '-dirty' release."
     echo "To make a clean release:"
     echo "  1. git add -A && git commit -m \"...\"   (save your work)"

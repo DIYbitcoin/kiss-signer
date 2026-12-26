@@ -20,11 +20,12 @@ MSG="$1"
 [ -f "$MSG" ] || exit 0
 
 TMP="$MSG.attr.$$"
+: > "$TMP"          # stops here if it cannot be written
 grep -viE \
   -e '^[[:space:]]*co-authored-by:.*(anthropic|claude|openai|copilot|cursor|codex|chatgpt|gpt-|gemini|devin|aider)' \
   -e '^[[:space:]]*(🤖[[:space:]]*)?generated with \[?claude code' \
   -e '^[[:space:]]*🤖[[:space:]]*generated with' \
-  "$MSG" > "$TMP" || :
+  "$MSG" > "$TMP" || [ $? -eq 1 ]     # 1 is no line left, more is a grep that failed
 
 if ! cmp -s "$MSG" "$TMP"; then
   # collapse the blank line the stripped trailer block leaves behind
@@ -63,7 +64,7 @@ HIT=$(printf '%s
   -e '(superpowers|copilot|cursor|chatgpt|aider|devin)' \
   -e '\bclaude\b|\banthropic\b' \
   -e '\.claude/' \
-  -e '\bagentic\b|\bsub-?agent\b' || :)
+  -e '\bagentic\b|\bsub-?agent\b' || [ $? -eq 1 ])
 if [ -n "$HIT" ]; then
   echo "commit-msg: REFUSED -- this message names a tool." >&2
   echo "$HIT" >&2

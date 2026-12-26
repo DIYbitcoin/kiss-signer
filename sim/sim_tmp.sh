@@ -182,11 +182,11 @@ _kiss_reap_sim_tmp || true
 _kiss_tree_stamp() {
     command -v git >/dev/null 2>&1 || return 0
     git rev-parse --git-dir >/dev/null 2>&1 || return 0
-    local head n
+    local head changed
     head=$(git rev-parse --short HEAD 2>/dev/null) || return 0
-    n=$(git status --porcelain -- main sim i18n 2>/dev/null | grep -c . || true)
-    if [ "${n:-0}" -gt 0 ]; then
-        echo "sim: built from $head with $n uncommitted file(s) under main/ sim/ i18n/"
+    changed=$(git status --porcelain -- main sim i18n 2>/dev/null) || return 0
+    if [ -n "$changed" ]; then
+        echo "sim: built from $head with $(($(echo "$changed" | wc -l))) uncommitted file(s) under main/ sim/ i18n/"
         echo "sim: a failure below may belong to that edit and not to your own"
     else
         echo "sim: built from $head, main/ sim/ i18n/ clean"

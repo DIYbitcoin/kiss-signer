@@ -140,6 +140,7 @@ jobs:
           }
 
       - name: Firmware hashes (unsigned, ${{ matrix.board }})
+        shell: bash          # a pipe hides a missing file without its pipefail
         run: |
           sha256sum \
             ${{ matrix.dir }}/${{ matrix.app }}.bin \
@@ -257,6 +258,7 @@ jobs:
             amd64/${{ matrix.dir }} ${{ matrix.dir }}
 
       - name: Firmware hashes (unsigned, arm64, ${{ matrix.board }})
+        shell: bash          # a pipe hides a missing file without its pipefail
         run: |
           sha256sum \
             ${{ matrix.dir }}/${{ matrix.app }}.bin \
@@ -281,6 +283,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0      # the build compares with the last release tag
 
       - name: Prepare TLS trust for downloads
         run: python3 .github/scripts/with_trusted_ca.py --github-env
@@ -298,6 +302,7 @@ jobs:
           }
 
       - name: Firmware hashes (unsigned)
+        shell: bash          # a pipe hides a missing file without its pipefail
         run: |
           sha256sum \
             build-encrypted-release/guition_kiss_bringup.bin \
