@@ -1,0 +1,44 @@
+# The unit tests again, built for a 32 bit machine.
+#
+# Every board is 32 bit and every other test run is not, so a size, a count or
+# an amount that only fits in 64 bits passes everywhere else and goes wrong on
+# the device. x86 stands in for the board's RISC-V: the two agree on the size
+# of int, long, size_t and a pointer, which is what this lane is about.
+name: 32 bit tests
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-32bit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Prepare TLS trust for downloads
+        run: python3 .github/scripts/with_trusted_ca.py --github-env
+
+      - name: Install the 32 bit C library
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang gcc-multilib
+
+      # _FILE_OFFSET_BITS: without it a 32 bit Linux program reads a folder on
+      # a large disk as empty, and the SD card tests fail on the runner's disk.
+      - name: unit tests (32 bit)
+        env:
+          KISS_WERROR: 1
+          KISS_ARCH_CFLAGS: -m32 -D_FILE_OFFSET_BITS=64
+        shell: bash          # a pipe hides a failed test without its pipefail
+        run: |
+          bash sim/build_test.sh
+          file /tmp/kisstest | grep -q "ELF 32-bit"
+          /tmp/kisstest | tee /tmp/kisstest.log
+          grep -q "PASS: BIP39 test vector -> 73C5DA0A" /tmp/kisstest.log

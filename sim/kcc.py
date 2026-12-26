@@ -35,7 +35,7 @@ import time
 
 SALT = b"kiss-cc 1"            # bump to throw every cached object away
 LINK_ONLY = ("-l", "-L", "-Wl,")
-LINK_TOO = ("-fsanitize", "-fno-sanitize", "-pthread")
+LINK_TOO = ("-fsanitize", "-fno-sanitize", "-pthread", "-m32", "--target", "-static")
 NOT_IN_KEY = ("-I", "-D", "-U")  # preprocessor only: their effect is in the text
 
 

@@ -16,7 +16,10 @@ WALLY=components/libwally-core
 # tests compare a candidate image against the version this build claims to be,
 # so a placeholder here would test the placeholder.
 VER=$(head -1 VERSION)
-python3 sim/kcc.py clang $KISS_BOARD_CFLAGS ${KISS_WERROR:+-Werror} -O1 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-const-int-float-conversion -Wno-missing-field-initializers -Wno-deprecated-declarations \
+# KISS_ARCH_CFLAGS=-m32 builds the same tests for a 32 bit machine, which is
+# what every board is: a size, a count or a time that only fits in 64 bits
+# passes here and breaks there. CI runs that beside the ordinary build.
+python3 sim/kcc.py clang ${KISS_ARCH_CFLAGS:-} $KISS_BOARD_CFLAGS ${KISS_WERROR:+-Werror} -O1 -Wall -Wextra -Wno-unused-parameter -Wno-implicit-const-int-float-conversion -Wno-missing-field-initializers -Wno-deprecated-declarations \
   -DNDEBUG=1 -DBUILD_MINIMAL=1 -DECMULT_WINDOW_SIZE=8 \
   -DUR_ALLOC_FAIL_TEST=1 \
   -DPQ_SHA256_COMPRESS_HOOK=1 \

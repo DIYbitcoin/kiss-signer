@@ -54,6 +54,13 @@ jobs:
       github.ref == 'refs/heads/develop'
     uses: ./.github/workflows/desktop-tests.yml
 
+  tests-32bit:
+    if: >-
+      github.event_name != 'push' ||
+      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/develop'
+    uses: ./.github/workflows/tests-32bit.yml
+
   firmware-build:
     if: >-
       github.event_name != 'push' ||
