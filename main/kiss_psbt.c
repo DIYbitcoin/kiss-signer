@@ -553,6 +553,28 @@ static uint32_t sp_group_collect(int g, const int *group_of,
     return gn;
 }
 
+// Does this input already carry a final scriptSig or a final witness? libwally
+// follows BIP174 and writes such an input without its ECDSA signatures and
+// derivations, so one made for it never reaches the file. A taproot signature
+// does, beside a final witness that a coordinator reads instead of it.
+static bool input_is_final(const struct wally_psbt_input *in)
+{
+    return in->final_witness ||
+           wally_map_get_integer(&in->psbt_fields, 0x07);   // FINAL_SCRIPTSIG
+}
+
+// Final, and naming no key at all. Finalizing drops the derivations, so this
+// may well be the owner's own finished input, and "not this wallet's" would
+// send them off to pair again. The STOPs that go by the derivation ask this
+// first. A silent payment input is known by its tweak instead. And
+// sp_input_owner only sorts: beside an input of ours such a one counts as
+// another signer's, whose P2TR key is in the script and whose P2WPKH key is
+// then missing, which is a STOP.
+static bool final_unnamed(const struct wally_psbt_input *in)
+{
+    return in->keypaths.num_items == 0 && input_is_final(in);
+}
+
 // The signer role of BIP375, all inputs ours: derive every input scalar, build
 // the global ECDH share + DLEQ proof per scan key, derive and set the P2TR
 // output scripts, lock the modifiable flags - then re-verify the whole result
@@ -620,7 +642,8 @@ static void sp_fill(wpsbt_summary_t *s, const struct ext_key *master,
         int kp = our_keypath(&in->keypaths, fp, path, &path_len, NULL);
         if (kp != 1) {
             stop(s, kp < 0 ? "input key derivations conflict"
-                           : "input is not this wallet's");
+                    : final_unnamed(in) ? "input is already final"
+                                        : "input is not this wallet's");
             goto out;
         }
         if (our_purpose(path, path_len) != 84) {
@@ -930,10 +953,9 @@ static int sp_input_owner(size_t i, const struct ext_key *master,
 // stranger's input stays what it always was, a refusal.
 //
 // The two ends of the count go back to sp_fill on purpose. Every input ours
-// is the single signer path, untouched. No input ours is the old refusal in
-// its own words, "input is not this wallet's", with the fingerprint panel the
-// sign screen hangs off that sentence: a signer that owns nothing here has no
-// share to give and nothing to sign.
+// is the single signer path, untouched. No input ours is a refusal there, in
+// its words for the first input it meets: a signer that owns nothing here has
+// no share to give and nothing to sign.
 static bool sp_sort_inputs(const struct ext_key *master, const uint8_t fp[4])
 {
     const size_t n_in = s_psbt->num_inputs;
@@ -1051,6 +1073,7 @@ static void sp_shared(wpsbt_summary_t *s, const struct ext_key *master,
             int pk = sp_input_pubkey(in, spk, spk_len, pubs[i]);
             if (pk != 0) {
                 stop(s, pk == 1 ? "shared send needs P2WPKH or P2TR inputs"
+                        : final_unnamed(in) ? "input is already final"
                                 : "other signer's input key does not match");
                 goto out;
             }
@@ -1531,6 +1554,15 @@ int kiss_psbt_load(const uint8_t *bytes, size_t len, wpsbt_summary_t *s)
         return 0;
     }
 
+    // Spends nothing or pays nobody: no node accepts either. libwally reads a
+    // PSBTv2 that leaves its counts out as zero of each, and with no input to
+    // fail a check that came out READY and "signed" with no signature in it.
+    if (rv_n_in(tx) == 0 || rv_n_out(tx) == 0) {
+        stop(s, "malformed transaction");
+        s_status = s->status;
+        return 0;
+    }
+
     // One coin named by two inputs is a transaction no node accepts, and with
     // amounts that are only claimed it is also two different answers to what
     // that coin holds. Refused before anything is summed from it.
@@ -1646,6 +1678,10 @@ int kiss_psbt_load(const uint8_t *bytes, size_t len, wpsbt_summary_t *s)
                 stop(s, "silent-payment input is not this wallet's");
                 continue;
             }
+            if (input_is_final(in)) {
+                stop(s, "input is already final");
+                continue;
+            }
             if (u->satoshi > MAX_MONEY) {
                 stop(s, "input amount over 21M BTC (corrupt)");
                 continue;
@@ -1664,9 +1700,16 @@ int kiss_psbt_load(const uint8_t *bytes, size_t len, wpsbt_summary_t *s)
         size_t path_len = 8;
         const struct wally_map_item *keypath = NULL;
         int kp = our_keypath(&in->keypaths, fp, path, &path_len, &keypath);
+        // Ours, and already final: our signature would be left out of the
+        // file or passed over (see input_is_final).
+        if (kp == 1 && input_is_final(in)) {
+            stop(s, "input is already final");
+            continue;
+        }
         if (kp != 1) {
             stop(s, kp < 0 ? "input key derivations conflict"
-                           : "input is not this wallet's");
+                    : final_unnamed(in) ? "input is already final"
+                                        : "input is not this wallet's");
             continue;
         }
         uint32_t purpose = our_purpose(path, path_len);
@@ -2208,6 +2251,8 @@ static int our_sigs_verify(void)
         uint8_t h[32], sig[64];
         if (i < WPSBT_MAX_INS && s_sh.foreign[i])
             continue;
+        if (input_is_final(in))
+            return -1;
         if (i < WPSBT_MAX_INS && s_sp_in.present[i]) {
             // BIP376: key-path Schnorr under the output key being spent
             const struct wally_tx_output *u = in->witness_utxo;

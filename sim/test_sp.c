@@ -430,6 +430,89 @@ static int sp_tap_key_sig(const struct wally_psbt *p, size_t idx,
     return 0;
 }
 
+// Step over one length and what it counts. Returns where it ends, 0 on nonsense.
+static size_t sp_skip(const uint8_t *b, size_t len, size_t p)
+{
+    if (p >= len || b[p] > 0xfd || (b[p] == 0xfd && p + 2 >= len))
+        return 0;
+    size_t n = b[p] < 0xfd ? b[p] : b[p + 1] | (size_t)b[p + 2] << 8;
+    p += (b[p] < 0xfd ? 1 : 3) + n;
+    return p <= len ? p : 0;
+}
+
+// The base64 PSBT with input idx made final, in bytes built by hand: libwally
+// does not write the other records of a final input, and a coordinator may.
+// drop takes its key derivations out, the way finalizing does. Returns the
+// length, 0 when it does not fit or there was nothing to drop.
+static size_t sp_with_final_witness(const char *b64, size_t idx, bool drop,
+                                    uint8_t *b, size_t cap)
+{
+    static const uint8_t REC[] = { 1, 0x08, 3, 0x01, 0x01, 0x51 };
+    size_t len = 0, p = 5, dropped = 0;             // past the magic
+    if (wally_base64_to_bytes(b64, 0, b, cap, &len) != WALLY_OK || len + sizeof REC > cap)
+        return 0;
+    for (size_t map = 0; map <= idx; map++) {       // the global map is first
+        while (p < len && b[p]) {
+            size_t v = sp_skip(b, len, p), end = v ? sp_skip(b, len, v) : 0;
+            if (!end) return 0;
+            p = end;
+        }
+        p++;
+    }
+    if (p >= len)
+        return 0;
+    memmove(b + p + sizeof REC, b + p, len - p);
+    memcpy(b + p, REC, sizeof REC);
+    len += sizeof REC;
+    p += sizeof REC;
+    while (drop && p < len && b[p]) {
+        size_t v = sp_skip(b, len, p), end = v ? sp_skip(b, len, v) : 0;
+        if (!end) return 0;
+        if (b[p + 1] != 0x06) { p = end; continue; } // BIP32_DERIVATION
+        memmove(b + p, b + end, len - end);
+        len -= end - p;
+        dropped++;
+    }
+    return drop && !dropped ? 0 : len;
+}
+
+// An input made final with its derivation dropped, in a silent payment send.
+// It names no key, and it may be the owner's own finished input, so it is told
+// as final and not as another wallet's. Nothing is signed or shared.
+static void sp_final_unnamed(const char *name, const char *b64, size_t idx)
+{
+    static uint8_t raw[8192], out[8192];
+    char n2[96];
+    wpsbt_summary_t sum;
+    size_t w = 0, n = sp_with_final_witness(b64, idx, true, raw, sizeof raw);
+    int rc = n ? kiss_psbt_load(raw, n, &sum) : -1;
+    if (rc == 0) printf("  stop: %s\n", sum.reason);
+    spchk(name, rc == 0 && sum.status == WPSBT_STOP &&
+                strcmp(sum.reason, "input is already final") == 0);
+    snprintf(n2, sizeof n2, "%s, nothing leaves", name);
+    spchk(n2, kiss_psbt_sign(out, sizeof out, &w) != 0 &&
+              kiss_psbt_share(out, sizeof out, &w) != 0);
+    kiss_psbt_free();
+}
+
+// A received silent payment of ours that arrives already final.
+static void sp_test_spend_final(void)
+{
+    static uint8_t raw[4096], out[4096];
+    wpsbt_summary_t sum;
+    size_t w = 0, n = sp_with_final_witness(SPV_SPEND_EVEN_B64, 0, false, raw, sizeof raw);
+    kiss_set_network(1);
+    spchk("final spend input: STOP",
+          n && kiss_psbt_load(raw, n, &sum) == 0 && sum.status == WPSBT_STOP &&
+          strcmp(sum.reason, "input is already final") == 0);
+    spchk("final spend input: nothing is signed", kiss_psbt_sign(out, sizeof out, &w) != 0);
+    kiss_psbt_free();
+    sp_final_unnamed("final input, no key named: silent payment send", SPV_PSBT_B64, 0);
+    sp_final_unnamed("final input, no key named: shared send, ours", SPS_RB_B64, 0);
+    sp_final_unnamed("final input, no key named: shared send, theirs", SPS_RB_B64, 1);
+    kiss_set_network(0);
+}
+
 // Stage C: BIP376 spend of a received silent-payment coin. The signer must
 // recompute d = b_spend + tweak, refuse a tweak that doesn't reproduce the
 // on-chain P2TR key, and Schnorr-sign the taproot key-path sighash. Verifying
@@ -1425,6 +1508,29 @@ static void sps_test_complete_fixture(void)
     wally_psbt_free(p);
 }
 
+// The other signer went first and its input arrives already final, with the
+// derivation that names its key still there. That is theirs to finish, so ours
+// is signed and their witness is kept. A P2WPKH input without that derivation
+// is refused, final or not: nothing says which key its share is checked with.
+static void sps_test_foreign_final(void)
+{
+    static uint8_t raw[8192], out[8192];
+    size_t w = 0, n = sp_with_final_witness(SPS_RB_B64, 1, false, raw, sizeof raw);
+    wpsbt_summary_t sum;
+    int rc = n ? kiss_psbt_load(raw, n, &sum) : -1;
+    if (rc == 0 && sum.status == WPSBT_STOP) printf("  stop: %s\n", sum.reason);
+    spchk("shared, the other input final: loads",
+          rc == 0 && sum.status != WPSBT_STOP && !sum.share_only && sum.n_foreign_in == 1);
+    spchk("shared, the other input final: signs", kiss_psbt_sign(out, sizeof out, &w) == 0 && w);
+    kiss_psbt_free();
+    struct wally_psbt *p = NULL;
+    spchk("shared, the other input final: ours signed, their witness kept",
+          w && wally_psbt_from_bytes(out, w, 0, &p) == WALLY_OK && p &&
+          p->inputs[0].signatures.num_items == 1 && !p->inputs[0].final_witness &&
+          p->inputs[1].signatures.num_items == 0 && p->inputs[1].final_witness);
+    if (p) wally_psbt_free(p);
+}
+
 // Both visit orders, end to end with two seeds and nothing from embit in
 // between: each signer's output is the next one's input.
 static void sps_test_chain(bool b_first)
@@ -1668,6 +1774,7 @@ static void sp_test_shared(void)
     sps_test_bip375();
     sps_test_share_only();
     sps_test_complete_fixture();
+    sps_test_foreign_final();
     sps_test_chain(true);
     sps_test_chain(false);
     sps_test_refusals();
@@ -1693,6 +1800,7 @@ int test_sp(void) {
     sp_test_spend();
     sp_test_sparrow_spend();
     sp_test_spend_explicit_sighash();
+    sp_test_spend_final();
     sp_test_spend_stapled_prevtx();
     sp_test_mixed_unproven();
     sp_test_shared();

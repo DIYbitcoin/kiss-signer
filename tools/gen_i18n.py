@@ -234,6 +234,10 @@ UNTRANSLATED_OK = {
     # translation sweep.
     "S_RLOCK_BADGE_FMT",
     "P_RELLOCK",
+    # An input that arrives finished, and one in a shared send with no
+    # derivation that fits it. Born under the English-only rule.
+    "P_IN_FINAL",
+    "P_IN_NO_PATH",
     "S_RLOCK_BLOCKS_FMT",
     "S_RLOCK_MIN_FMT",
     "S_RLOCK_HOURS_FMT",

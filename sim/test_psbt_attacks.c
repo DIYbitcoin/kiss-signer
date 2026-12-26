@@ -588,6 +588,161 @@ static void test_sign_rechecks_path(void)
     kiss_psbt_free();
 }
 
+// Put one record at the head of input 0's map. libwally will not write the
+// records of an input that is final beside a derivation, so the bytes are
+// built by hand, the way a coordinator would send them.
+static size_t add_in0(uint8_t *b, size_t len, size_t cap, uint8_t key,
+                      const uint8_t *val, uint8_t vl)
+{
+    size_t p = 5;                                   // past the magic
+    while (p < len && b[p]) {                       // the global map
+        p += 1u + b[p];
+        if (p >= len || b[p] >= 0xfd)
+            return 0;
+        p += 1u + b[p];
+    }
+    p++;
+    if (p >= len || len + 3u + vl > cap)
+        return 0;
+    memmove(b + p + 3 + vl, b + p, len - p);
+    b[p] = 1; b[p + 1] = key; b[p + 2] = vl;
+    memcpy(b + p + 3, val, vl);
+    return len + 3u + vl;
+}
+
+// An input of ours that arrives already final. libwally leaves the signature
+// and the derivation of a final input out of what it writes, so the signer
+// said "signed" over a file with no signature of ours in it.
+static void test_already_final(void)
+{
+    static const uint8_t SCRIPTSIG[2] = { 0x01, 0x51 };
+    static const uint8_t WITNESS[3] = { 0x01, 0x01, 0x51 };
+    wpsbt_summary_t sum;
+    size_t sw = 0;
+    for (int ver = 0; ver <= 2; ver += 2)
+        for (int wit = 0; wit < 2; wit++) {
+            struct wally_psbt *p = base_psbt();
+            if (ver)
+                chkb("final input: v2 fixture", wally_psbt_set_version(p, 0, 2) == WALLY_OK);
+            size_t pl = ser(p, pb, sizeof pb);
+            chkb("final input: loads READY without the record",
+                 kiss_psbt_load(pb, pl, &sum) == 0 && sum.status == WPSBT_READY);
+            kiss_psbt_free();
+            pl = wit ? add_in0(pb, pl, sizeof pb, 0x08, WITNESS, sizeof WITNESS)
+                     : add_in0(pb, pl, sizeof pb, 0x07, SCRIPTSIG, sizeof SCRIPTSIG);
+            chkb(wit ? "final input: a final witness is a STOP"
+                     : "final input: a final scriptSig is a STOP",
+                 pl && kiss_psbt_load(pb, pl, &sum) == 0 && sum.status == WPSBT_STOP &&
+                 strcmp(sum.reason, "input is already final") == 0);
+            chkb("final input: nothing is signed",
+                 kiss_psbt_sign(sb, sizeof sb, &sw) != 0);
+            kiss_psbt_free();
+        }
+
+    // Finalized the way libwally writes it, with no derivation left to say
+    // whose it is. It may be the owner's own signed file, so it is not told
+    // as another wallet's.
+    {
+        struct wally_psbt *q = base_psbt(), *back = NULL;
+        int ok = wally_psbt_set_input_final_scriptsig(q, 0, SCRIPTSIG, sizeof SCRIPTSIG) == WALLY_OK;
+        size_t ql = ser(q, pb, sizeof pb);
+        ok = ok && wally_psbt_from_bytes(pb, ql, 0, &back) == WALLY_OK &&
+             back->inputs[0].keypaths.num_items == 0;
+        wally_psbt_free(back);
+        chkb("final input with its derivation dropped: told as final",
+             ok && kiss_psbt_load(pb, ql, &sum) == 0 && sum.status == WPSBT_STOP &&
+             strcmp(sum.reason, "input is already final") == 0);
+        chkb("final input with its derivation dropped: nothing is signed",
+             kiss_psbt_sign(sb, sizeof sb, &sw) != 0);
+        kiss_psbt_free();
+    }
+
+    // Another wallet's final input is still told as not this wallet's: that
+    // sentence is what brings up the two fingerprints to compare.
+    {
+        static const uint8_t other_fp[4] = {0xde, 0xad, 0xbe, 0xef};
+        uint8_t pub[33];
+        stranger_pub(0x44, pub);
+        struct wally_psbt *q = base_psbt();
+        kp1(q, 0, 0, pub, other_fp, P_IN);
+        size_t ql = ser(q, pb, sizeof pb);
+        ql = add_in0(pb, ql, sizeof pb, 0x08, WITNESS, sizeof WITNESS);
+        chkb("final input of another wallet: told as not ours",
+             ql && kiss_psbt_load(pb, ql, &sum) == 0 && sum.status == WPSBT_STOP &&
+             strcmp(sum.reason, "input is not this wallet's") == 0);
+        kiss_psbt_free();
+    }
+
+    // And the signing step holds its own line: made final AFTER the load gate.
+    size_t pl = ser(base_psbt(), pb, sizeof pb);
+    chkb("final input: base loads READY",
+         kiss_psbt_load(pb, pl, &sum) == 0 && sum.status == WPSBT_READY);
+    struct wally_psbt *p = kiss_psbt_test_loaded();
+    chkb("final input: made final after load",
+         p && wally_psbt_set_input_final_scriptsig(p, 0, SCRIPTSIG,
+                                                   sizeof SCRIPTSIG) == WALLY_OK);
+    chkb("final input: signing refuses it too",
+         kiss_psbt_sign(sb, sizeof sb, &sw) != 0);
+    kiss_psbt_free();
+}
+
+// A transaction that spends nothing or pays nobody. A PSBTv2 that leaves its
+// two counts out reads as zero of each, came out READY, and "signed".
+static void test_empty_tx(void)
+{
+    static const uint8_t NO_COUNTS[] = {
+        'p', 's', 'b', 't', 0xff,
+        0x01, 0x02, 0x04, 0x02, 0x00, 0x00, 0x00,      // tx version 2
+        0x01, 0xfb, 0x04, 0x02, 0x00, 0x00, 0x00,      // PSBT version 2
+        0x00 };
+    static const uint8_t ZERO_COUNTS[] = {
+        'p', 's', 'b', 't', 0xff,
+        0x01, 0x02, 0x04, 0x02, 0x00, 0x00, 0x00,
+        0x01, 0x04, 0x01, 0x00,                        // input count 0
+        0x01, 0x05, 0x01, 0x00,                        // output count 0
+        0x01, 0xfb, 0x04, 0x02, 0x00, 0x00, 0x00,
+        0x00 };
+    static const uint8_t NO_INPUTS[] = {
+        'p', 's', 'b', 't', 0xff,
+        0x01, 0x02, 0x04, 0x02, 0x00, 0x00, 0x00,
+        0x01, 0x04, 0x01, 0x00,                        // input count 0
+        0x01, 0x05, 0x01, 0x01,                        // output count 1
+        0x01, 0xfb, 0x04, 0x02, 0x00, 0x00, 0x00,
+        0x00,
+        0x01, 0x03, 0x08, 0, 0, 0, 0, 0, 0, 0, 0,      // 0 sats
+        0x01, 0x04, 0x16, 0x00, 0x14,                  // a P2WPKH script
+        0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+        0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+        0x00 };
+    wpsbt_summary_t sum;
+    size_t sw = 0;
+    int rc = kiss_psbt_load(NO_COUNTS, sizeof NO_COUNTS, &sum);
+    chkb("empty tx: no counts is not signable", rc != 0 || sum.status == WPSBT_STOP);
+    chkb("empty tx: no counts, nothing signed", kiss_psbt_sign(sb, sizeof sb, &sw) != 0);
+    kiss_psbt_free();
+    rc = kiss_psbt_load(ZERO_COUNTS, sizeof ZERO_COUNTS, &sum);
+    chkb("empty tx: zero counts is not signable", rc != 0 || sum.status == WPSBT_STOP);
+    chkb("empty tx: zero counts, nothing signed", kiss_psbt_sign(sb, sizeof sb, &sw) != 0);
+    kiss_psbt_free();
+    rc = kiss_psbt_load(NO_INPUTS, sizeof NO_INPUTS, &sum);
+    chkb("empty tx: no inputs is a STOP", rc == 0 && sum.status == WPSBT_STOP);
+    chkb("empty tx: no inputs, nothing signed", kiss_psbt_sign(sb, sizeof sb, &sw) != 0);
+    kiss_psbt_free();
+
+    // Our coin, no outputs: all of it would go to the fee.
+    struct wally_psbt *p = base_psbt();
+    chkb("empty tx: no-output fixture",
+         wally_psbt_set_version(p, 0, 2) == WALLY_OK &&
+         wally_psbt_set_tx_modifiable_flags(p, 3) == WALLY_OK &&
+         wally_psbt_remove_output(p, 1) == WALLY_OK &&
+         wally_psbt_remove_output(p, 0) == WALLY_OK && p->num_inputs == 1);
+    size_t pl = ser(p, pb, sizeof pb);
+    chkb("empty tx: no outputs is a STOP",
+         pl && kiss_psbt_load(pb, pl, &sum) == 0 && sum.status == WPSBT_STOP);
+    chkb("empty tx: no outputs, nothing signed", kiss_psbt_sign(sb, sizeof sb, &sw) != 0);
+    kiss_psbt_free();
+}
+
 int test_psbt_attacks(void)
 {
     fails = 0;
@@ -612,6 +767,8 @@ int test_psbt_attacks(void)
     test_extra_derivations();
     test_false_fingerprints();
     test_sign_rechecks_path();
+    test_already_final();
+    test_empty_tx();
     wally_bzero(&a_master, sizeof a_master);
     return fails;
 }

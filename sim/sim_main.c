@@ -1231,6 +1231,10 @@ int kiss_psbt_load(const uint8_t *bytes, size_t len, wpsbt_summary_t *s) {
     s->in0_keypaths = 0;
     s->status = WPSBT_STOP;
     snprintf(s->reason, sizeof s->reason, "input is not this wallet's");
+  } else if (len >= 5 && memmem(bytes, len, "FINAL", 5)) {
+    // An input that arrives finished: a sentence of its own.
+    s->status = WPSBT_STOP;
+    snprintf(s->reason, sizeof s->reason, "input is already final");
   } else if (len >= 5 && memmem(bytes, len, "SHASH", 5)) {
     // A refusal stop_body has no answer for, which is nearly all of them. The
     // screen behind it is the two facts and no instruction.
@@ -6117,15 +6121,18 @@ int main(void) {
   // fingerprints now, so the walk has to see them: that they DIFFER on one
   // screen and that only one is drawn on the other is the whole point, and a
   // frame is the only thing that can say so.
-  for (int shape = 0; shape < 2; shape++) {
+  //
+  // The third is an input that arrives already finished. It is not a question
+  // of whose keys, so it must say its own sentence and neither of theirs.
+  for (int shape = 0; shape < 3; shape++) {
+    static const char *const FIXTURE[] = { "NOTMINE", "NOKEYS", "FINAL" };
     touch(130, 240); pump(3); release(); pump(6);   // Sign tile -> the page
     tap_str(STR_S_SCAN_QR, 3, 30);                  // the airgap tab
     tap_str(STR_S_OPEN_CAM, 3, 6);                  // OPEN CAMERA -> scan screen
     uint8_t body[300];
     memset(body, 0x5A, sizeof body);
     memcpy(body, "psbt\xff", 5);
-    memcpy(body + 8, shape == 0 ? "NOTMINE" : "NOKEYS",
-           shape == 0 ? 7 : 6);
+    memcpy(body + 8, FIXTURE[shape], strlen(FIXTURE[shape]));
     qrt_encoder_t *enc = qrt_encoder_new(QRT_FMT_UR, body, sizeof body);
     char part[600];
     for (int i = 0; i < 32 && enc && kiss_scan_active(); i++) {
@@ -6138,9 +6145,14 @@ int main(void) {
     if (shape == 0) {
       save("/tmp/sim_sign_stop_fp.ppm");            // two codes, and the diff
       must_show("sign/stop-ownership", tr(STR_S_STOP_ASKS));
-    } else {
+    } else if (shape == 1) {
       save("/tmp/sim_sign_stop_nofp.ppm");          // one code, nothing to diff
       must_show("sign/stop-no-derivation", tr(STR_S_STOP_NOFP_B));
+    } else {
+      save("/tmp/sim_sign_stop_final.ppm");
+      must_show("sign/stop-final", tr(STR_P_IN_FINAL));
+      must_not_show("sign/stop-final", tr(STR_S_STOP_ASKS));
+      must_not_show("sign/stop-final", tr(STR_S_STOP_NOFP_B));
     }
     tap_str(STR_C_BACK, 3, 6);                      // -> the sign page
     tap_str(STR_C_BACK, 3, 6);                      // -> home

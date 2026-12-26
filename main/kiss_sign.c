@@ -577,6 +577,7 @@ static const char *tr_reason(const char *r)
         // Two inputs naming one coin: no node accepts it, and nothing the
         // owner can do on the device fixes it.
         {"input spends the same coin twice", STR_P_MALFORMED_TX},
+        {"input is already final", STR_P_IN_FINAL},
         {"input amount over 21M BTC (corrupt)", STR_P_AMT_HUGE_IN},
         {"input script does not re-derive", STR_P_IN_NO_DERIVE},
         // Its sibling: both verdicts come out of the same rederive_matches
@@ -619,10 +620,12 @@ static const char *tr_reason(const char *r)
         {"malformed SP output info", STR_P_SP_INFO},
         // A silent payment paid together with another signer. Every share of
         // theirs is checked against its proof and the key its input spends;
-        // the three ways that check fails say the same thing to the owner.
+        // the two ways that check fails say the same thing to the owner. An
+        // input whose key cannot be told has no share looked at, and it may
+        // be the owner's own, so that sentence names nobody.
         {"other signer's share does not verify", STR_P_SP_SHARE_BAD},
         {"other signer's share has no proof", STR_P_SP_SHARE_BAD},
-        {"other signer's input key does not match", STR_P_SP_SHARE_BAD},
+        {"other signer's input key does not match", STR_P_IN_NO_PATH},
         {"shared send needs P2WPKH or P2TR inputs", STR_P_SP_SHARED_INPUTS},
         // The coordinator's half that this signer could not stand behind: a
         // share for the whole transaction beside an input that is not ours,
