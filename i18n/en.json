@@ -714,7 +714,7 @@
   "T_WATCH_TERM": "OUTPUT DESCRIPTOR · ZPUB",
   "T_WATCH_VAL": "ZPUB",
   "W_12": "12 WORDS",
-  "W_12_NOTE": "most seed words come in twelve",
+  "W_12_NOTE": "choose it if you have 12 seed words",
   "W_24": "24 WORDS",
   "W_24_NOTE": "choose it to match the seed words you have",
   "W_AMNESIC_BTN": "AMNESIC",
