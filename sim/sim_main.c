@@ -8133,7 +8133,14 @@ int main(void) {
     key_slide(202, 254, 281, 254, 12);              // e, corrected to r
     snprintf(want, sizeof want, tr(STR_W_WORD_N_FMT), 1, 12, "grr");
     must_show_exact("words/slide corrects", want);
-    for (int i = 0; i < 2; i++) { touch(752, 374); pump(6); release(); pump(6); }
+    // Read the bubble as long as you like: a held letter never repeats, and
+    // the slide after a long hold still types the one it ends on.
+    touch(202, 254); pump(90);                      // e, held 1.4 s
+    must_show_exact("words/a held letter types nothing", want);
+    touch(281, 254); pump(60); release(); pump(6);  // on to r, held again
+    snprintf(want, sizeof want, tr(STR_W_WORD_N_FMT), 1, 12, "grrr");
+    must_show_exact("words/slide after a long hold", want);
+    for (int i = 0; i < 3; i++) { touch(752, 374); pump(6); release(); pump(6); }
     snprintf(want, sizeof want, tr(STR_W_WORD_N_FMT), 1, 12, "g");
     must_show_exact("words/back to g", want);
     pump_phase(since);

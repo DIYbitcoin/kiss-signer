@@ -2738,14 +2738,17 @@ static void keys_touch_cb(lv_event_t *e) {
   }
 }
 
-// Which keys wait for the lift. LVGL forgets it with every new map.
+// Which keys wait for the lift, and so never repeat: LVGL repeats a held key
+// unless told not to, whether or not it waits for the lift, and resting on one
+// to read the bubble typed it over and over. LVGL forgets both with every map.
 static void keys_mark(lv_obj_t *kb) {
   const lv_buttonmatrix_t *m = (const lv_buttonmatrix_t *)kb;
   for (uint32_t i = 0; i < m->btn_cnt; i++) {
     const char *t = lv_buttonmatrix_get_button_text(kb, i);
     if (key_types(t) || strcmp(t, tr(STR_C_CANCEL)) == 0
         || strcmp(t, tr(STR_C_OK)) == 0)
-      lv_buttonmatrix_set_button_ctrl(kb, i, LV_BUTTONMATRIX_CTRL_CLICK_TRIG);
+      lv_buttonmatrix_set_button_ctrl(kb, i, LV_BUTTONMATRIX_CTRL_CLICK_TRIG |
+                                             LV_BUTTONMATRIX_CTRL_NO_REPEAT);
   }
 }
 
