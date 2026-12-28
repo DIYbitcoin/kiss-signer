@@ -6436,13 +6436,14 @@ int main(void) {
   set_tab(SET_SIGNER);
 
   // A fingertip that lands just off a tab still opens it, above and below.
+  // Below stops short of halfway to the first row, which is nearer after that.
   for (int t = 0; t < 2; t++)
     for (int side = 0; side < 2; side++) {
       const int key = SET_TAB_KEY[t ? SET_SECURITY : SET_DEVICE];
       lv_obj_t *b = ctrl_for(tr(key), "near miss");
       if (!b) continue;
       lv_area_t a; lv_obj_get_coords(b, &a);
-      touch_at((a.x1 + a.x2) / 2, side ? a.y2 + SY(8) : a.y1 - SY(8));
+      touch_at((a.x1 + a.x2) / 2, side ? a.y2 + SY(6) : a.y1 - SY(8));
       pump(3); release(); pump(50);
       must_show(side ? "tabs/tapped just below" : "tabs/tapped just above",
                 tr(t ? STR_I_ROW_AUDIT : STR_I_ROW_FW));
