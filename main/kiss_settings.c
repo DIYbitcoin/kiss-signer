@@ -2519,10 +2519,12 @@ static void build_tab(void)
             // making its promise in words -- every pick can be picked back.
             { .cap = tr(STR_G_HELP_F1C), .val = tr(STR_G_HELP_F1V),
               .icon = LV_SYMBOL_LOOP },
+            // The colours the two wear on the strip: the dot's amber and the
+            // NO UNDO tab's red.
             { .cap = tr(STR_G_HELP_F2C), .val = tr(STR_G_HELP_F2V),
-              .icon = LV_SYMBOL_BELL },
+              .icon = LV_SYMBOL_BELL, .icon_col = WT_WARN },
             { .cap = tr(STR_G_HELP_F3C), .val = tr(STR_G_HELP_F3V),
-              .icon = LV_SYMBOL_TRASH },
+              .icon = LV_SYMBOL_TRASH, .icon_col = WT_STOP },
         };
         // The body names BOTH doors -- seed words with the passphrase open
         // your signer, seed words alone open the decoy signer -- because the
