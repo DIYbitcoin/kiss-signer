@@ -2752,6 +2752,32 @@ static void keys_mark(lv_obj_t *kb) {
   }
 }
 
+// The space bar's own mark, an open bracket lying on its back. Drawn, not
+// typed: the key's text has to stay the space it enters.
+static void space_mark_cb(lv_event_t *e) {
+  lv_obj_t *kb = lv_event_get_target(e);
+  if (kb != s_key_kb) return;
+  const lv_buttonmatrix_t *m = (const lv_buttonmatrix_t *)kb;
+  for (uint32_t i = 0; i < m->btn_cnt; i++) {
+    if (strcmp(lv_buttonmatrix_get_button_text(kb, i), " ") != 0) continue;
+    lv_area_t k;
+    key_area(i, &k);
+    const int w = lv_area_get_width(&k) * 2 / 5, h = SY(12), t = 2;
+    const int x = k.x1 + (lv_area_get_width(&k) - w) / 2;
+    const int y = k.y1 + (lv_area_get_height(&k) - h) / 2;
+    const lv_area_t bar[3] = {
+      { x, y, x + t - 1, y + h - 1 },
+      { x + w - t, y, x + w - 1, y + h - 1 },
+      { x, y + h - t, x + w - 1, y + h - 1 },
+    };
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = INK_COL;
+    for (int b = 0; b < 3; b++) lv_draw_rect(lv_event_get_layer(e), &d, &bar[b]);
+    return;
+  }
+}
+
 void kiss_keys_attach(lv_obj_t *kb, bool hold_caps) {
   keys_drop();
   s_key_kb = kb;
@@ -2764,6 +2790,7 @@ void kiss_keys_attach(lv_obj_t *kb, bool hold_caps) {
   lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_RELEASED, NULL);
   lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_PRESS_LOST, NULL);
   lv_obj_add_event_cb(kb, keys_touch_cb, LV_EVENT_DELETE, NULL);
+  lv_obj_add_event_cb(kb, space_mark_cb, LV_EVENT_DRAW_POST, NULL);
 }
 
 // ---- keyboard events ----
