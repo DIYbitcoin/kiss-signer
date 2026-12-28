@@ -4,6 +4,8 @@
 // by design; the fingerprint is how you recognize your wallet).
 #include "kiss_ui.h"
 #include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   // button_areas, for the key bubble
+#include "src/core/lv_obj_event_private.h"   // the hit test answer, for the entry line
+#include "src/misc/lv_event_private.h"       // an event's filter, for snap_for
 #ifndef SIMULATOR
 #include "esp_log.h"   // the STOP screens say why on the serial log
 #endif
@@ -358,14 +360,81 @@ static void kb_plane(lv_obj_t *kb, const char **map) {
 // itself; replaying those into an indev would be a click at a coordinate the
 // finger had already left -- a phantom key on the passphrase keyboard, from a
 // contact that happened on another screen.
+//
+// A press that lands on nothing goes to the nearest control within SNAP_REACH,
+// about 2 mm. A fingertip covers more than that and the panel reports only its
+// centre, so without this a tap that looks right on a thin control does nothing.
+// It never moves a press off a control it did hit.
+#define SNAP_REACH SY(20)
+
+static lv_obj_t *obj_at(lv_point_t p) {
+  lv_obj_t *o = lv_indev_search_obj(lv_layer_sys(), &p);
+  if (!o) o = lv_indev_search_obj(lv_layer_top(), &p);
+  if (!o) o = lv_indev_search_obj(lv_screen_active(), &p);
+  return o;
+}
+
+// Does pressing this do anything? A page that only listens for swipes and a
+// cover that only blocks what is under it do not. Anything built from a widget
+// with input of its own (a key pad, a button) counts as it stands.
+static bool obj_acts(lv_obj_t *o) {
+  if (lv_obj_get_class(o) != &lv_obj_class) return true;
+  for (; o; o = lv_obj_get_parent(o)) {
+    const uint32_t n = lv_obj_get_event_count(o);
+    for (uint32_t i = 0; i < n; i++) {
+      const uint32_t c = lv_obj_get_event_dsc(o, i)->filter & ~(uint32_t)LV_EVENT_PREPROCESS;
+      if (c == LV_EVENT_ALL || (c >= LV_EVENT_PRESSED && c <= LV_EVENT_RELEASED))
+        return true;
+    }
+    if (!lv_obj_has_flag(o, LV_OBJ_FLAG_EVENT_BUBBLE)) return false;
+  }
+  return false;
+}
+
+static bool obj_inside(lv_obj_t *o, const lv_obj_t *root) {
+  for (; o; o = lv_obj_get_parent(o)) if (o == root) return true;
+  return false;
+}
+
+// How far to move a new press, {0, 0} to leave it where it landed.
+static lv_point_t snap_for(lv_point_t p) {
+  static const int8_t DIR[16][2] = {   // sixteenths of a turn, times 100
+    {0, -100}, {0, 100}, {-100, 0}, {100, 0},
+    {-71, -71}, {71, -71}, {-71, 71}, {71, 71},
+    {-38, -92}, {38, -92}, {-38, 92}, {38, 92},
+    {-92, -38}, {92, -38}, {-92, 38}, {92, 38},
+  };
+  lv_point_t none = {0, 0};
+  lv_obj_t *hit = obj_at(p);
+  if (hit && obj_acts(hit)) return none;
+  for (int r = 2; r <= SNAP_REACH; r += 2)
+    for (int i = 0; i < 16; i++) {
+      const lv_point_t d = {r * DIR[i][0] / 100, r * DIR[i][1] / 100};
+      const lv_point_t q = {p.x + d.x, p.y + d.y};
+      if (q.x < 0 || q.y < 0 || q.x >= SCREEN_W || q.y >= SCREEN_H) continue;
+      lv_obj_t *o = obj_at(q);
+      if (!o || o == hit || !obj_acts(o)) continue;
+      if (lv_obj_has_state(o, LV_STATE_DISABLED)) continue;
+      // A cover that blocks what is under it keeps blocking it.
+      if (hit && !obj_inside(o, hit)) continue;
+      return d;
+    }
+  return none;
+}
+
 static void indev_read(lv_indev_t *indev, lv_indev_data_t *data) {
   (void)indev;
+  static bool was_down;
+  static lv_point_t off;   // held for the whole press, so a drag stays a drag
   int x = 0, y = 0;
   if (platform_read_touch_ui(&x, &y)) {
+    if (!was_down) off = snap_for((lv_point_t){x, y});
+    was_down = true;
     data->state = LV_INDEV_STATE_PRESSED;
-    data->point.x = x;
-    data->point.y = y;
+    data->point.x = LV_CLAMP(0, x + off.x, SCREEN_W - 1);
+    data->point.y = LV_CLAMP(0, y + off.y, SCREEN_H - 1);
   } else {
+    was_down = false;
     data->state = LV_INDEV_STATE_RELEASED;
   }
 }
@@ -3217,6 +3286,12 @@ static void show_cb(lv_event_t *e) {
 // on its own always puts the caret BEFORE that glyph: tapping a character and
 // pressing backspace would then delete its neighbour. Comparing against the
 // glyph's midpoint is what makes "tap the character you want gone" work.
+// With the letters hidden or none typed the line has nothing to edit, so it
+// takes no taps: its tap area reaches the pills above it.
+static void entry_hit_cb(lv_event_t *e) {
+  if (!s_show || s_plen == 0) lv_event_get_hit_test_info(e)->res = false;
+}
+
 static void entry_tap_cb(lv_event_t *e) {
   if (!s_show || s_plen == 0 || !s_entry) return;
   lv_indev_t *indev = lv_event_get_indev(e);
@@ -3477,7 +3552,11 @@ void kiss_login_open(void (*unlocked_cb)(void)) {
   // Tap-to-edit. One line of font28 is a 34px target, which is mean for a
   // fingertip, so the touch area is widened without moving the layout.
   lv_obj_add_flag(s_entry, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_ext_click_area(s_entry, 20);
+  // On the 3.5in 20 px covered the bottom 12 of the eye and SCAN, drawn 8 px
+  // above. A near miss snaps to whichever is nearer (see snap_for).
+  lv_obj_set_ext_click_area(s_entry, KISS_NARROW ? 0 : 20);
+  lv_obj_add_flag(s_entry, LV_OBJ_FLAG_ADV_HITTEST);
+  lv_obj_add_event_cb(s_entry, entry_hit_cb, LV_EVENT_HIT_TEST, NULL);
   lv_obj_add_event_cb(s_entry, entry_tap_cb, LV_EVENT_CLICKED, NULL);
 
   s_caret_obj = lv_obj_create(s_entry);

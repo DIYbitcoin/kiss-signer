@@ -5379,9 +5379,9 @@ lv_obj_t *wt_flip_tab(lv_obj_t *scr, lv_event_cb_t cb, void *ud)
     lv_obj_set_size(b, flip_tab_w(), SY(40));
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-    // The same 6 the theme box takes, and the same clearance it buys: 4..56,
-    // two clear of the 58 where [ ? ]'s own ext area begins.
-    lv_obj_set_ext_click_area(b, SY(6));
+    // No tap area past the box, like the theme beside it: it reached toward the
+    // tabs below and took taps meant for them. A near miss goes to whichever
+    // control is nearer (snap_for in kiss_ui.c).
     wt_tap_feedback(b);
     // INK, like the theme's name and the title: the cursor is the accent's one
     // appearance in this column, and a mark that changed colour with the theme
@@ -5411,8 +5411,8 @@ lv_obj_t *wt_flip_tab(lv_obj_t *scr, lv_event_cb_t cb, void *ud)
 //
 // The TARGET is why the geometry is written out rather than aligned. This sits
 // directly over NO UNDO and [ ? ], and [ ? ] claims 12px of ext area ABOVE
-// itself, so its hit box starts at 58. This one is 10..50 with 6 of ext --
-// 4..56, two clear -- and 52 tall all in, which is the band height it gave up.
+// itself, so its hit box starts at 58. This one is 10..50 and nothing more: a
+// near miss goes to the nearer of this and the tabs (snap_for in kiss_ui.c).
 // Wider than the 66px dot it replaces in every theme, and half again in the
 // long ones.
 lv_obj_t *wt_theme_tab(lv_obj_t *scr, lv_event_cb_t cb, void *ud)
@@ -5423,9 +5423,8 @@ lv_obj_t *wt_theme_tab(lv_obj_t *scr, lv_event_cb_t cb, void *ud)
     const lv_font_t *nf = wt_font_mono21();
     lv_point_t ns;
     lv_text_get_size(&ns, nm, nf, 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    // SY, not bare: on the 3.5in a 10..50 box with its 6 px of slop reached
-    // 56, ten pixels into the tab strip at 46, so a swipe that began on the
-    // right-hand tabs was taken by the theme switch and the page never moved.
+    // SY, not bare: on the 3.5in a bare 10..50 box runs into the tab strip at
+    // 46, and a swipe that begins on the right-hand tabs goes to the theme.
     const int sw = WT_THEMETAB_SW, gap = WT_THEMETAB_GAP, ch = SY(40), ty = SY(10);
     const int cw = sw + gap + ns.x;
     const int tx = WT_THEMETAB_RIGHT - cw;
@@ -5441,7 +5440,6 @@ lv_obj_t *wt_theme_tab(lv_obj_t *scr, lv_event_cb_t cb, void *ud)
     lv_obj_set_size(b, cw, ch);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_ext_click_area(b, SY(6));
     wt_tap_feedback(b);
 
     lv_obj_t *sq = lv_obj_create(b);

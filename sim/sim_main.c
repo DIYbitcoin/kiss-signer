@@ -6435,6 +6435,20 @@ int main(void) {
   pump(40);
   set_tab(SET_SIGNER);
 
+  // A fingertip that lands just off a tab still opens it, above and below.
+  for (int t = 0; t < 2; t++)
+    for (int side = 0; side < 2; side++) {
+      const int key = SET_TAB_KEY[t ? SET_SECURITY : SET_DEVICE];
+      lv_obj_t *b = ctrl_for(tr(key), "near miss");
+      if (!b) continue;
+      lv_area_t a; lv_obj_get_coords(b, &a);
+      touch_at((a.x1 + a.x2) / 2, side ? a.y2 + SY(8) : a.y1 - SY(8));
+      pump(3); release(); pump(50);
+      must_show(side ? "tabs/tapped just below" : "tabs/tapped just above",
+                tr(t ? STR_I_ROW_AUDIT : STR_I_ROW_FW));
+      set_tab(SET_SIGNER);
+    }
+
   // The exchange itself, caught part way through: two lanes of rows on screen
   // at once, the arriving group coming in from the side of the strip the
   // finger moved towards while the one it replaces leaves the other way.
@@ -9012,6 +9026,22 @@ int main(void) {
     unsigned long since = g_pumped;
     touch(696, 38); pump(6); release(); pump(6);
     must_show_exact("keys/before", "ZZZZ");
+    // The eye answers over its whole face, its bottom edge and just off it:
+    // out of sight and back again, twice.
+    {
+      lv_obj_t *eye = ctrl_for(LV_SYMBOL_EYE_CLOSE, "eye");
+      if (eye) {
+        lv_area_t a; lv_obj_get_coords(eye, &a);
+        const int cx = (a.x1 + a.x2) / 2;
+        const int at[2] = { a.y2 - 1, a.y2 + 3 };
+        for (int i = 0; i < 2; i++) {
+          touch_at(cx, at[i]); pump(6); release(); pump(6);
+          must_not_show("keys/eye edge hides", "ZZZZ");
+          touch_at(cx, at[i]); pump(6); release(); pump(6);
+          must_show_exact("keys/eye edge shows", "ZZZZ");
+        }
+      }
+    }
     touch(135, 277); pump(6);                       // 's' down
     must_show_exact("keys/down shows the letter", "s");
     must_show_exact("keys/down types nothing", "ZZZZ");
