@@ -10,15 +10,27 @@ refs=$(cat)
 printf '%s\n' "$refs" | python3 tools/hooks/publication_guard.py push "${1:?missing remote}"
 pushing_main=0
 checked=""
-while read -r _local_ref local_sha remote_ref _remote_sha; do
+while read -r _local_ref local_sha remote_ref remote_sha; do
     [ "$remote_ref" = "refs/heads/main" ] && pushing_main=1
     # The quick CI steps on the commit itself, about two seconds. A deletion
-    # has no commit to read, and one commit pushed to two refs is read once.
+    # has no commit to read, and the same question is asked once.
     case "$local_sha" in ""|*[!0]*) ;; *) continue ;; esac
     [ -n "$local_sha" ] || continue
-    case " $checked " in *" $local_sha "*) continue ;; esac
-    checked="$checked $local_sha"
-    if [ -f tools/quickcheck.sh ]; then sh tools/quickcheck.sh "$local_sha"; fi
+    # While main is older than the quick check it lacks scripts the check
+    # runs, so it fails some steps whatever a commit does. Until a release
+    # brings the check to main, a commit there is refused only for a step
+    # that passes on the main it replaces.
+    base=""
+    if [ "$remote_ref" = "refs/heads/main" ] \
+            && ! git cat-file -e "$local_sha:tools/quickcheck.sh" 2>/dev/null \
+            && ! git cat-file -e "$remote_sha:tools/quickcheck.sh" 2>/dev/null; then
+        case "$remote_sha" in *[!0]*) base=$remote_sha ;; esac
+    fi
+    case " $checked " in *" $local_sha$base "*) continue ;; esac
+    checked="$checked $local_sha$base"
+    if [ -f tools/quickcheck.sh ]; then
+        sh tools/quickcheck.sh ${base:+--base "$base"} "$local_sha"
+    fi
     # Then the whole desktop CI lane, which the commit hook started in the
     # background when the commit was made. Only a pass goes through. This
     # never waits for a run: a push from GitHub Desktop shows nothing while

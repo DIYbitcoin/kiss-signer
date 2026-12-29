@@ -21,7 +21,8 @@
 # step is never held up by another one that was already broken before it.
 #
 # A commit's result never changes, so each one is kept under
-# <git common dir>/quickcheck/<sha> and a second ask is free.
+# <git common dir>/quickcheck-2/<sha> and a second ask is free. Raise the
+# number when a step is split or renamed, so no old result is compared.
 #
 # The list is the desktop-tests.yml steps from "i18n generator drift" to
 # "preflight still covers this lane". A step added there that needs no build
@@ -35,7 +36,7 @@ BASE=""
 if [ "${1:-}" = "--base" ]; then BASE="${2:?--base needs a commit}"; shift 2; fi
 REV="${1:-HEAD}"
 TOP=$(git rev-parse --show-toplevel)
-CACHE="$(cd "$TOP" && git rev-parse --path-format=absolute --git-common-dir)/quickcheck"
+CACHE="$(cd "$TOP" && git rev-parse --path-format=absolute --git-common-dir)/quickcheck-2"
 mkdir -p "$CACHE"
 
 # run_on <sha>: leave the failed step names in $CACHE/<sha>.fails (empty when
@@ -67,8 +68,11 @@ run_on() {
         step "glossary words" "python3 tools/check_vocab.py"
         step "docs name what the screen shows" \
             "python3 tools/check_doc_labels.py --selftest && python3 tools/check_doc_labels.py"
+        # Apart, because --base compares steps by name: main has no board list
+        # script yet, and in one step that hid a dead link added there.
         step "docs links" \
-            "python3 tools/check_links.py --selftest && python3 tools/check_links.py && python3 tools/gen_boards.py --check"
+            "python3 tools/check_links.py --selftest && python3 tools/check_links.py"
+        step "board list" "python3 tools/gen_boards.py --check"
         step "refusal words in every language" "python3 tools/check_stop_reasons.py"
         step "every checker is run" "GATECHECK_SELFTEST=1 python3 tools/check_gates.py"
         step "board switch" "python3 tools/check_board_switch.py --selftest"

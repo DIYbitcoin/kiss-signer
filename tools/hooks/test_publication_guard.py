@@ -142,6 +142,65 @@ class GuardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.check_push("origin", "malformed")
 
+    def test_main_older_than_the_quick_check(self):
+        """What the push hook asks of the quick check, read from a stand-in."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo, remote, log = root / "work", root / "remote.git", root / "asked"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            def run(*args, ok=True):
+                result = subprocess.run(["git", "-C", str(repo), *args], text=True,
+                                        capture_output=True, env=env)
+                self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+                return result.stdout.strip()
+            def commit():
+                run("commit", "--allow-empty", "-qm", "Change")
+                return run("rev-parse", "HEAD")
+            def asked(*refs, ok=True):
+                log.write_text("")
+                run("push", "origin", *refs, ok=ok)
+                return log.read_text().splitlines()
+            repo.mkdir()
+            run("init", "--template=", "-q", "-b", "main")
+            subprocess.run(["git", "init", "--template=", "--bare", "-q", str(remote)], check=True, env=env)
+            for key, value in [("user.name", "Test User"), ("user.email", "test@example.invalid"),
+                               ("commit.gpgsign", "false"), ("core.hooksPath", str(repo / ".git/hooks"))]:
+                run("config", key, value)
+            run("remote", "add", "origin", str(remote))
+            (repo / ".git/hooks").mkdir(exist_ok=True)
+            (repo / "tools/hooks").mkdir(parents=True)
+            shutil.copy(HERE / "publication_guard.py", repo / "tools/hooks/publication_guard.py")
+            (repo / "tools/check_docs_fresh.py").write_text("")
+            quick = repo / "tools/quickcheck.sh"
+            quick.write_text(f'echo "$@" >> "{log}"\n')
+            shutil.copy(HERE / "pre-push", repo / ".git/hooks/pre-push")
+            (repo / ".git/hooks/pre-push").chmod(0o755)
+            # Nothing on the remote to compare with, so every step counts.
+            old = commit()
+            self.assertEqual(asked("HEAD:refs/heads/main"), [old])
+            # The scripts are in the folder and not in the commit, as when
+            # main is pushed with develop checked out.
+            new = commit()
+            self.assertEqual(asked("HEAD:refs/heads/main"), [f"--base {old} {new}"])
+            # Any other branch gets every step, also in the same push.
+            self.assertEqual(asked("HEAD:refs/heads/develop"), [new])
+            both = commit()
+            self.assertEqual(sorted(asked("HEAD:refs/heads/main", "HEAD:refs/heads/develop")),
+                             sorted([f"--base {new} {both}", both]))
+            # A quick check that says no still refuses the push.
+            quick.write_text(f'echo "$@" >> "{log}"; exit 1\n')
+            bad = commit()
+            self.assertEqual(asked("HEAD:refs/heads/main", ok=False), [f"--base {both} {bad}"])
+            # A release merge carries the quick check, so every step counts.
+            quick.write_text(f'echo "$@" >> "{log}"\n')
+            run("add", "tools/quickcheck.sh")
+            release = commit()
+            self.assertEqual(asked("HEAD:refs/heads/main"), [release])
+            # From then on, also for a commit that takes the script away.
+            run("rm", "-q", "--cached", "tools/quickcheck.sh")
+            gone = commit()
+            self.assertEqual(asked("HEAD:refs/heads/main"), [gone])
+
 
 if __name__ == "__main__":
     unittest.main()
