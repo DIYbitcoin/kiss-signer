@@ -65,9 +65,9 @@
   var extra = el("div", "th-extra");
   var note = el("p", "th-note");
   note.setAttribute("role", "status");
-  var safe = el("p", "th-safe");
-  safe.append(el("strong", null, "A browser tab is not a signer."),
-    " Make the keys that matter on the device.");
+  var safe = el("p", "practice-warning");
+  safe.append(el("strong", null, "Development preview · Practice only."),
+    " Never enter real recovery words or a real passphrase here. Never send real bitcoin to simulator addresses.");
 
   // Save a demo as a short video, straight from the firmware on the page, for
   // a post or the README. Only where the browser can record a canvas.
@@ -75,7 +75,7 @@
   rec.type = "button";
   var canRecord = !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
   rec.hidden = !canRecord;
-  side.append(title, lead, stepList, extra, note, rec, safe);
+  side.append(title, lead, stepList, extra, note, rec);
 
   // A demo that asks for the game's own sunset gets it behind the device. It
   // hangs off the device, not the window, so it can never reach the text.
@@ -87,9 +87,9 @@
     sky.append(el("div", "th-glow"), el("div", "th-sun"), el("div", "th-sea"));
     stage.append(sky, device);
     theatre.classList.add("is-hero");
-    theatre.append(tabs, stage, side);
+    theatre.append(tabs, stage, note, safe);
   } else {
-    theatre.append(tabs, device, side);
+    theatre.append(safe, tabs, device, side);
   }
 
   // Above the feature cards in Features; in How it works, after the page's own
@@ -109,7 +109,7 @@
     tagText.textContent =
       state === "loading" ? "Loading the firmware" :
       state === "live" ? "Live firmware" :
-      "Tap to run the real firmware";
+      "Play setup demo";
   }
 
   function mark(at) {
@@ -654,7 +654,7 @@
     if (!playing) return;
     stop();
     stepEls.forEach(function (li) { li.classList.remove("on"); });
-    note.textContent = "Your turn. It is the real firmware: tap anything.";
+    note.textContent = "Your turn. Explore with practice keys only.";
   }
 
   function wake() {

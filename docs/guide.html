@@ -9,7 +9,7 @@
       name="description"
       content="KISS Signer documentation: how signing works, checking your download, creating your keys, where your seed words are kept, and best practices."
     >
-    <title>KISS Signer Docs</title>
+    <title>KISS Signer Guide</title>
     <link rel="stylesheet" href="styles.css">
     <style>
       /* ---------- the docs page reads as prose, not as panels ----------
@@ -1478,9 +1478,10 @@
       <div class="docs-results" id="docs-results" role="listbox"
            aria-label="Search results" hidden></div>
       <nav class="topnav" aria-label="Site">
-        <a href="index.html">Install</a>
-        <a href="guide.html" aria-current="page">Docs</a>
+        <a href="index.html">Home</a>
+        <a href="guide.html" aria-current="page">Guide</a>
         <a href="sim/index.html">Simulator</a>
+        <a href="index.html#install">Install</a>
       </nav>
       <a class="icon-link" href="https://github.com/DIYbitcoin/kiss-signer" aria-label="Source on GitHub" title="Source on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
       <a class="icon-link" href="https://t.me/KISS_signer" aria-label="Chat on Telegram" title="Chat on Telegram"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M15.7 1.6a.6.6 0 0 0-.85-.55L.85 6.66c-.6.24-.58.82.03 1.01l3.6 1.12 1.35 4.24c.16.5.8.62 1.12.2l1.9-2.4 3.7 2.72c.42.3 1 .1 1.1-.42zM5.9 9.3l6.9-4.5-5.7 5.6-.2 2.6z"/></svg></a>
@@ -1490,17 +1491,19 @@
 
       <div class="docs-layout">
       <aside class="docs-rail">
-        <nav aria-label="Documentation sections">
+        <button class="browse" hidden aria-expanded="false" aria-controls="topics">Browse topics</button>
+        <nav id="topics" aria-label="Documentation sections">
           <details class="rail-group" open>
             <summary>
               <svg class="rail-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H5.5A1.5 1.5 0 0 1 4 14.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h4.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg>
-              <span>Understand</span>
+              <span>Start here</span>
               <svg class="rail-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </summary>
-            <a href="#tour">See it work</a>
+            <a href="#start">Five-minute guide</a>
+            <a href="#tour">Preview the device</a>
             <a href="#how">How it works</a>
             <a href="#features">Features</a>
-            <a href="#hardware">Hardware</a>
+            <a href="#hardware">Choose your device</a>
           </details>
           <details class="rail-group" open>
             <summary>
@@ -1508,45 +1511,81 @@
               <span>Install</span>
               <svg class="rail-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </summary>
-            <a href="#verify">Verify</a>
+            <a href="index.html#install">Install in your browser</a>
+            <a href="#verify">Verify the download</a>
             <a href="#sdupdate">SD card update</a>
             <a href="#esptool">Command line</a>
-            <a href="#offline">No internet</a>
+            <a href="#offline">Verify and install offline</a>
             <a href="#encryption">Encryption</a>
           </details>
           <details class="rail-group" open>
             <summary>
               <svg class="rail-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.5 6.4a8 8 0 1 0 11 0"/></svg>
-              <span>First run</span>
+              <span>Set up your device</span>
               <svg class="rail-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </summary>
             <a href="#firstboot">Create your keys</a>
-            <a href="#roundtrip">TESTNET round trip</a>
-            <a href="#cautions">Before you sign</a>
-            <a href="#storage">Storage</a>
+            <a href="#roundtrip">Practice sending and receiving</a>
+            <a href="#cautions">Check a transaction</a>
+            <a href="#storage">Where recovery words are kept</a>
           </details>
           <details class="rail-group" open>
             <summary>
               <svg class="rail-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5 13.6 13.6 8.5 15.5l1.9-5.1z"/></svg>
-              <span>More</span>
+              <span>Advanced topics</span>
               <svg class="rail-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </summary>
             <a href="#simulator">Simulator</a>
-            <a href="https://github.com/DIYbitcoin/kiss-signer/blob/main/docs/walkthrough.md">Walkthrough</a>
+            <a href="https://github.com/DIYbitcoin/kiss-signer/blob/develop/docs/walkthrough.md">Development walkthrough</a>
           </details>
         </nav>
       </aside>
       <div class="docs-body">
         <header class="docs-head">
-          <h1>Documentation</h1>
+          <h1>Guide · <span><!-- release:start -->0.1.0-beta11<!-- release:end --></span></h1>
+          <p class="beta-note">Experimental beta · Test funds only</p>
         </header>
-<!-- The first page of the Docs: the real firmware, running in the page, doing
-     what the rest of the Docs explain. live.js builds the device and its
-     demos here from tours.js; without scripts the page still says where to go. -->
+
+<section class="doc-card" id="start">
+        <p class="eyebrow">Five-minute guide</p>
+        <h2>Try your first Bitcoin payment</h2>
+        <p class="lede">Start with the simulator. You can learn the steps without buying hardware, pairing an app or spending bitcoin.</p>
+        <ol class="steps">
+          <li><h3>Meet the two parts</h3>
+            <p>Your Bitcoin app prepares the payment and sends it to the network. The signer stays offline so you can check and approve the payment on a separate screen. <a href="#how">See how they work together</a>.</p></li>
+          <li><h3>Explore with example keys</h3>
+            <p><a href="sim/index.html">Open the simulator</a> and choose Start the device. Try Receive. Never enter real recovery words or a real passphrase here. Never send real bitcoin to simulator addresses.</p></li>
+          <li><h3>Choose your hardware</h3>
+            <p>For hands-on practice, <a href="#hardware">match the board and chip</a>. Use an empty board and a USB-C data cable to <a href="index.html#install">install KISS</a>. Installation erases the device.</p></li>
+          <li><h3>Create practice keys</h3>
+            <p>Draw K I S S on the device, lifting between letters. <a href="#firstboot">Create fresh recovery words</a> and write them on paper. Keep the exact passphrase separately. Verify both on the device.</p></li>
+          <li><h3>Receive and send test coins</h3>
+            <p><a href="#roundtrip">Practice with Sparrow</a> on Testnet, a network for coins with no monetary value. Or <a href="#tour" data-demo="sign">watch a sample payment</a> without a board.</p></li>
+        </ol>
+        <div class="finish"><h3>What to check before signing</h3>
+          <ul><li>The fingerprint on the signer matches your record.</li><li>The receiving address matches the device.</li><li>The recipient, amount, fee and change match your plan.</li></ul>
+          <p>Stop if any check fails. Stay on Testnet throughout this beta.</p>
+        </div>
+        <details class="terms"><summary>Bitcoin terms in plain English</summary>
+          <dl>
+            <dt>Airgapped</dt><dd>The signing device stays offline. QR codes or a card carry the transaction.</dd>
+            <dt>Single signature (single-sig)</dt><dd>One signing key can approve a payment.</dd>
+            <dt>Seed words</dt><dd>The recovery words you write down in order. You need them to restore your keys.</dd>
+            <dt>Passphrase</dt><dd>Extra text combined with your recovery words. Even one different character opens different keys.</dd>
+            <dt>Fingerprint</dt><dd>An eight-character code that helps identify the keys you opened.</dd>
+            <dt>Coordinator</dt><dd>The Bitcoin app that prepares and sends transactions, such as Sparrow or BlueWallet.</dd>
+            <dt>Watch-only</dt><dd>The app can show your balance and activity without the key to sign.</dd>
+            <dt>PSBT</dt><dd>A Bitcoin transaction file for review and signing.</dd>
+            <dt>Change</dt><dd>The amount that comes back to you after the payment and fee.</dd>
+            <dt>Testnet</dt><dd>A practice network. Test coins have no monetary value.</dd>
+          </dl>
+        </details>
+      </section>
+
 <section class="doc-card" id="tour" aria-label="See it work">
         <p class="eyebrow">00 / see it work</p>
-        <h2>KISS Signer, running in this page</h2>
-        <p class="lede">The real firmware, not a video. Pick a step, or tap the device.</p>
+        <h2>Preview the device</h2>
+        <p class="lede">These interactive demos run a development build. Screens can differ from the release. Pick a step or tap the device.</p>
       </section>
 
 <section class="doc-card" id="how" aria-label="How it works">
@@ -1605,7 +1644,7 @@
           <li>
             <h3>Verify and sign here</h3>
             <span class="step-where here"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>On this device</span>
-            <p>Move the PSBT to the signer by QR or microSD. KISS-signer works out every amount itself, shows you, and signs only when you slide to sign.</p>
+            <p>Move the transaction file (PSBT) to the signer by QR or microSD. KISS-signer works out every amount itself, shows you, and signs only when you slide to sign.</p>
           </li>
           <li>
             <h3>Broadcast from the coordinator</h3>
@@ -1627,7 +1666,7 @@
           <article>
             <div class="feat-head"><svg class="feat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8h11a4 4 0 0 1 3.9 3.1l.9 4a3 3 0 0 1-5.3 2.5L15.6 16H8.4l-1.4 1.6a3 3 0 0 1-5.3-2.5l.9-4A4 4 0 0 1 6.5 8Z"/><path d="M8.2 11.2v2.2"/><path d="M7.1 12.3h2.2"/><circle cx="16.2" cy="12.3" r=".6" fill="currentColor" stroke="none"/></svg><span>DECOY SIGNER</span></div>
             <h3>It boots into a game</h3>
-            <p>It starts up as FRUIT ISLAND, a real game you can play. One secret drawing opens your real keys and another opens decoy keys, so there is always something to show.</p>
+            <p>It starts up as FRUIT ISLAND, a real game you can play. Draw K I S S to start setup. An optional swipe selects which keys open.</p>
           </article>
           <article>
             <div class="feat-head"><svg class="feat-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3"/><path d="M21 17v4h-4"/><path d="M14 21h.01"/></svg><span>TOUCHSCREEN + QR</span></div>
@@ -1674,7 +1713,7 @@
             <h3>It checks its own randomness</h3>
             <p>Keys are only as good as the randomness behind them, so the signer tests its own: it draws 5000 random numbers from the chip, charts them live and scores how even they are. A lopsided chart means bad randomness.</p>
             <figure class="shot-wide">
-              <img src="media/audit-randomness.png" alt="The ENTROPY AUDIT screen: a histogram of 5000 samples counted into 100 groups, a spread score of 105.920 inside a fair range of 61.137 to 148.230, marked EVEN and ON CHIP">
+              <img src="release-media/audit-randomness.png" alt="The RANDOMNESS AUDIT screen: a histogram of 5000 samples counted into 100 groups, a spread score of 105.920 inside a fair range of 61.137 to 148.230, marked EVEN and ON CHIP">
               <figcaption>Even a good chip fails this about once in 500 runs, so if you see one lopsided chart, just run it again.</figcaption>
             </figure>
           </article>
@@ -1682,29 +1721,22 @@
       </section>
 <section class="doc-card" id="hardware">
         <p class="eyebrow">03 / the device</p>
-        <h2>The device, and the one mod it needs</h2>
-        <p>
-          Three boards, no soldering: the Guition <strong>JC4880P443C</strong>
-          (4.3in), the Waveshare <strong>ESP32-P4-WIFI6-Touch-LCD-3.5</strong>
-          (3.5in) and the Guition <strong>JC1060P470C</strong> (7in). Each has
-          a colour touchscreen, a camera and a microSD slot. The one job left to
-          you is making sure the camera faces out the back, away from you.
-        </p>
-        <p>
-          Where to buy: the Waveshare board from
-          <a href="https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-3.5.htm">Waveshare</a>
-          or a <a href="https://www.waveshare.com/distributors">Waveshare distributor</a>
-          in your country; the Guition 4.3in from
-          <a href="https://www.aliexpress.us/item/3256809431944589.html">AliExpress</a>;
-          the Guition 7in by searching
-          <a href="https://www.aliexpress.com/w/wholesale-JC1060P470C.html">AliExpress</a>
-          or Amazon for its model number. Check the chip below before you buy.
-        </p>
-        <p>
-          The firmware runs on boards with a v1.x ESP32-P4 chip. Boards with
-          the newer v3.x chip are not supported yet. To see which you have,
-          <code>esptool</code> prints the chip revision when it connects.
-        </p>
+        <h2>Choose your device</h2>
+        <p class="lede">Match the exact model and ESP32-P4 chip revision before ordering. Ask the seller if the listing is unclear. A matching screen size alone is not enough.</p>
+        <!-- hardware:start -->
+<ul class="board-list">
+<li><strong>Guition 4.3in · v1.x chip</strong><code>JC4880P443C</code><a href="https://www.aliexpress.com/w/wholesale-JC4880P443C.html">View Guition 4.3in listings and photos ↗</a></li>
+<li><strong>Waveshare 3.5in · v1.x chip</strong><code>ESP32-P4-WIFI6-Touch-LCD-3.5</code><a href="https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-3.5.htm">View Waveshare 3.5in listings and photos ↗</a></li>
+<li><strong>Guition 7in · v1.x chip</strong><code>JC1060P470C</code><a href="https://www.aliexpress.com/w/wholesale-JC1060P470C.html">View Guition 7in listings and photos ↗</a></li>
+</ul>
+        <!-- hardware:end -->
+        <div class="finish">
+          <p>Compare the price including the camera, USB-C data cable and shipping. Choose a camera-equipped model for QR scans. No soldering is required.</p>
+          <p>Already have a board? <code>esptool</code> reports its chip revision when it connects. If you cannot confirm a match, stop before installing.</p>
+          <p>Both Guition models need the camera facing out the back. The screen removal instructions below are only for the 4.3in model.</p>
+          <p>Unsigned development builds for other boards and revisions are listed in the <a href="https://diybitcoin.github.io/kiss-signer/test/">test installer</a>. Check the case label too, especially for the Guition 7in V2 screen.</p>
+          <a href="index.html#install">Install on a compatible board →</a>
+        </div>
         <h3>About the radio</h3>
         <p>
           The main chip, the ESP32-P4, has no WiFi or Bluetooth at all. The
@@ -2057,8 +2089,8 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
               can kill the device for good.
             </li>
             <li>
-              Do this only on a device you intend to keep as your real signer,
-              and run the ordinary release on it first.
+              Use a spare device that you can dedicate to testing. Run the
+              ordinary release on it first.
             </li>
           </ul>
         </div>
@@ -2066,19 +2098,15 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           While the locks are off, the home screen shows
           <strong>encryption OFF</strong> in amber, read live from the chip,
           and <strong>SETTINGS &rarr; DEVICE &rarr; THIS DEVICE</strong> shows
-          <strong>ENCRYPTION</strong> <strong>DISABLED</strong>. Once that
-          line is gone from the home screen, both locks are on, and that is
-          the moment to create keys you care about.
+          <strong>ENCRYPTION</strong> <strong>DISABLED</strong>. Even with both locks on,
+          use only practice keys and testnet coins during this beta.
         </p>
       </section>
 <section class="doc-card" id="firstboot">
         <p class="eyebrow">09 / seed words and passphrase</p>
         <h2>Create your keys</h2>
         <p class="lede">
-          The signer has no button. You open it by drawing on the game menu:
-          <strong>K&nbsp;I&nbsp;S&nbsp;S</strong> at first, and after setup a
-          drawing of your own for your real keys. Learn K&nbsp;I&nbsp;S&nbsp;S
-          first.
+          Use fresh practice keys on an empty device. Draw <strong>K&nbsp;I&nbsp;S&nbsp;S</strong> on the game menu, lifting between letters. Keep the device on Testnet. Never enter real recovery words in the browser.
         </p>
         <figure class="gesture" aria-labelledby="gesture-cap">
           <div class="gesture-stage">
@@ -2130,7 +2158,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             All four are mixed together, so one bad source cannot decide your
             seed words. To check it yourself later, open
             <strong>SETTINGS &rarr; SECURITY &rarr; AUDIT</strong>:
-            <strong>ENTROPY AUDIT</strong> tests the chip's random numbers,
+            <strong>RANDOMNESS AUDIT</strong> tests the chip's random numbers,
             and <strong>HOW YOUR KEYS WERE MADE</strong> shows which sources
             made yours.</p>
             <p>Optional: <strong>DICE OR COIN</strong> makes them from your own
@@ -2144,8 +2172,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           </li>
           <li>
             <h3>Set a passphrase</h3>
-            <p>At least 12 characters, mixing capitals, numbers and symbols
-            like &amp; % ! $ @. It guards your real funds and is never stored
+            <p>Use a unique practice passphrase. Every character matters, including spaces. The passphrase is never stored
             on the signer. Write it on a second piece of paper, kept away from
             the seed words. You can also unlock by scanning it from a QR, but
             anyone who sees that QR can open your keys, so guard it like the
@@ -2155,22 +2182,13 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             <h3>Check your backup</h3>
             <p>Tap <strong>VERIFY FULL BACKUP</strong> and type every seed word
             from your paper and the exact passphrase again. This proves your
-            two papers bring back the same keys, so do it before you put any
-            bitcoin on them. Until it passes, <strong>I UNDERSTAND</strong>
+            two papers bring back the same keys, so check both before you continue. Until it passes, <strong>I UNDERSTAND</strong>
             keeps a red border.</p>
           </li>
           <li>
-            <h3>Make your own drawing</h3>
-            <p>At <strong>YOUR DRAWING</strong>, draw anything you can draw the
-            same way twice with your finger, like 1337, your initials or a
-            shape. Anything that reads as KISS, even in part or with the tap
-            after it, is refused. From then on, KISS opens decoy keys with no
-            passphrase, and your drawing, then one tap to its right, asks for
-            your passphrase and opens your real keys. If someone forces you to
-            open the signer, draw KISS and show them the decoy. Put a little
-            bitcoin in the decoy so it looks real.</p>
-            <p>Forgot your drawing? Draw KISS and draw a new one in
-            <strong>SETTINGS &rarr; SECURITY &rarr; WAYS IN</strong>.</p>
+            <h3>Choose whether to set up a decoy</h3>
+            <p>For your first practice run, choose <strong>NOT NOW</strong>. With the default drawing and no decoy, K I S S opens the passphrase prompt.</p>
+            <p>If you set up a decoy, <strong>YOUR SWIPE</strong> lets you pick an extra stroke. Draw K I S S followed by that stroke to reach the passphrase prompt. K I S S by itself opens the decoy. Practice with test coins only.</p>
           </li>
         </ol>
 
@@ -2287,14 +2305,9 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         </figure>
         <p class="try">
           <a href="sim/index.html">Try it in the simulator</a>
-          Try the setup here first. It works exactly like the signer.
+          Development preview with example keys. Screens may differ from the release.
         </p>
-        <p>
-          <strong>Every day after that:</strong> make your drawing, tap once to its right (a tap somewhere else can make
-          it read as KISS and open the decoy) and
-          type your passphrase. A stroke went wrong? Wait about three seconds and draw it
-          again. Your backup is the two pieces of paper.
-        </p>
+        <p><strong>Next time you unlock:</strong> check the fingerprint against your paper record. A different fingerprint means you have opened different keys. Stop and check your backup.</p>
         <h3 id="restore">Already have seed words</h3>
         <ol>
           <li>Draw <strong>K&nbsp;I&nbsp;S&nbsp;S</strong>, then <strong>SET UP THIS
@@ -2302,7 +2315,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>Choose where to keep them, as above.</li>
           <li>Say where your seed words are:
             <strong>TYPE MY SEED WORDS</strong> (then <strong>12 WORDS</strong> or
-            <strong>24 WORDS</strong>), <strong>SCAN A QR</strong> for an
+            <strong>24 WORDS</strong>), <strong>SCAN MY BACKUP</strong> for an
             encrypted backup QR made by KISS-signer, Krux or Kern, or
             <strong>SD CARD</strong> for an encrypted backup file.</li>
         </ol>
@@ -2317,7 +2330,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             coordinator to scan back.</li>
           <li><strong>RECEIVE &rarr; VERIFY:</strong> an address QR, to check
             it belongs to these keys.</li>
-          <li><strong>SCAN A QR</strong>, when you restore or load your
+          <li><strong>SCAN MY BACKUP</strong>, when you restore or load your
             seed words: an encrypted backup QR, and nothing else.</li>
           <li><strong>KEYS:</strong> nothing to scan. The signer shows a QR
             and your coordinator scans it.</li>
@@ -2330,10 +2343,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <ul>
           <li>
             <strong>Seed words:</strong> on paper, always, and that paper is
-            the backup. Under them, write the code the <strong>SEED
-            WORDS</strong> line shows on the fingerprint screen during setup.
-            A seed word copied wrong can still be a valid word, and when you
-            restore, that line shows the code your paper should have. The signer also keeps a working copy so you do not
+            the backup. Record the fingerprint from the home screen too. The signer can keep a working copy so you do not
             type them every day: in <strong>FLASH</strong> by default, as a
             file on an <strong>SD CARD</strong>, or nowhere
             (<strong>AMNESIC</strong>).
@@ -2368,11 +2378,10 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           signer and opens nowhere else.
         </p>
         <p>
-          <strong>Getting back in:</strong> with FLASH, make your drawing, tap
-          once, then type your passphrase. With SD CARD, the same with the card in. With
+          <strong>Getting back in:</strong> with FLASH, use your opening gesture and passphrase. With SD CARD, insert the paired card first. With
           AMNESIC, the signer first asks for the seed words:
           <strong>TYPE MY SEED WORDS</strong> from paper,
-          <strong>SCAN A QR</strong> for the encrypted QR, or
+          <strong>SCAN MY BACKUP</strong> for the encrypted QR, or
           <strong>SD CARD</strong> for a .kef file.
         </p>
         <h3>Then</h3>
@@ -2392,20 +2401,13 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
       </section>
 <section class="doc-card" id="roundtrip">
         <p class="eyebrow">10 / do it once with play money</p>
-        <h2>Your first TESTNET round trip</h2>
-        <p class="lede">
-          Do this once with free TESTNET coins, which are worth nothing, before
-          you use keys you care about. Five steps: receive, then spend.
-        </p>
-        <p class="try">
-          <a href="sim/index.html">Try it in the simulator</a>
-          Open the signer, then do the same five steps with Sparrow. Nothing there touches a real network.
-        </p>
+        <h2>Practice sending and receiving</h2>
+        <p class="lede">Use fresh practice keys on a physical signer and set Sparrow to Testnet4. Ask another tester for test coins or get them from a Testnet4 faucet. Never share recovery words to get them.</p>
+        <p class="try"><a href="#tour" data-demo="sign">Watch a sample instead</a> No hardware or coins needed. The preview uses example keys.</p>
         <div class="first-run">
           <figure>
             <img src="media/game-menu.png" alt="Fruit Island game menu">
-            <figcaption><b>01</b>Open the signer: draw K&nbsp;I&nbsp;S&nbsp;S on the
-              menu, as in <a href="#firstboot">Create your keys</a>.</figcaption>
+            <figcaption><b>01</b>Unlock the signer with your practice keys. Check the fingerprint and confirm the signer shows TESTNET. Stop if it does not.</figcaption>
           </figure>
           <figure>
             <img src="media/export-descriptor.png" alt="KISS-signer descriptor QR for Sparrow">
@@ -2413,7 +2415,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
               first choose Tools &rarr; Restart In &rarr; Testnet4 there (the
               signer starts on TESTNET). Then on the signer KEYS &rarr;
               PAIR COORDINATOR &rarr; Sparrow, and in Sparrow create an
-              Airgapped Hardware Wallet and scan this descriptor.</figcaption>
+              Airgapped Hardware Wallet and scan the QR from your own device. The picture here is an example.</figcaption>
           </figure>
           <figure>
             <img src="media/qr-scan.png" alt="KISS-signer camera scanner">
@@ -2422,26 +2424,22 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
               Continue only when KISS-signer says it is yours.</figcaption>
           </figure>
           <figure>
-            <img src="media/signer-home.png" alt="KISS Signer home">
+            <img src="release-media/signer-home.png" alt="KISS Signer home">
             <figcaption><b>04</b>Practice receiving: send a tiny TESTNET amount
               to that verified address and wait for Sparrow to show it.</figcaption>
           </figure>
           <figure>
             <img src="media/sign-verify.png" alt="KISS-signer transaction verification screen">
             <figcaption><b>05</b>Practice spending: in Sparrow, send the coins
-              back. Move the PSBT to the signer by QR or SD card, check that
+              back. Move the transaction file (PSBT) to the signer by QR or SD card, check that
               RECIPIENT GETS, NETWORK FEE, TOTAL LEAVING and the change are what
               you meant, then slide to sign. Move the signed PSBT back to
               Sparrow and <strong>broadcast it there</strong>.</figcaption>
           </figure>
         </div>
-        <p>
-          <strong>Then switch to real bitcoin.</strong> On the signer, tap
-          SETTINGS &rarr; SIGNER &rarr; NETWORK until it says
-          <strong>MAINNET</strong>. In Sparrow choose Tools &rarr; Restart In
-          &rarr; Mainnet and pair again as in step 02, because the mainnet
-          keys are not the TESTNET ones.
-        </p>
+        <div class="finish"><h3>Practice complete</h3>
+          <p>You checked an address, reviewed a payment and signed it. Confirm Sparrow shows the test transaction. Stay on Testnet while KISS is experimental.</p>
+        </div>
         <div class="shots">
           <figure>
             <img src="media/passphrase-warning.png" alt="Passphrase warning screen">
@@ -2544,7 +2542,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         </p>
 
         <figure class="shot-wide">
-          <img src="media/setup-storage.png" alt="The setup screen headed WHERE TO KEEP YOUR SEED WORDS, offering FLASH, SD CARD and AMNESIC, under the line choose what remains after you power off">
+          <img src="release-media/setup-storage.png" alt="The setup screen headed WHERE TO KEEP YOUR SEED WORDS, offering FLASH, SD CARD and AMNESIC, under the line choose what remains after you power off">
           <figcaption>The table below shows what each choice costs.</figcaption>
         </figure>
 
@@ -2591,9 +2589,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           <li>
             <strong>FLASH, the default:</strong> nothing to carry. On this beta
             the chip is not encrypted, so someone with the right tools can read
-            the seed words off it. Those open only the decoy, as long as your
-            real funds sit behind a passphrase and the decoy holds a little.
-            With no passphrase, they are your keys.
+            the seed words off it. A passphrase is separate. Never practise with keys that control real bitcoin.
           </li>
           <li>
             <strong>SD CARD:</strong> the card alone opens nothing, and the
@@ -2616,15 +2612,12 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <h3>What protects you in every mode</h3>
         <ul>
           <li>
-            <strong>Someone makes you unlock it:</strong> draw KISS and they
-            get the decoy, with no passphrase prompt to give away that there is
-            more. Your real keys need your own drawing and your passphrase, and
-            your YubiKey too if you set one.
+            <strong>Optional decoy:</strong> a separate set of keys with its own fingerprint. It cannot guarantee your safety. Use test funds only.
           </li>
           <li>
-            <strong>Someone gets everything, even your seed words:</strong>
-            your real funds still need your passphrase, which was never on the
-            signer or the card. Keep it apart from the seed words.
+            <strong>If someone finds your seed words</strong> and you used a passphrase,
+            they also need that exact passphrase to restore those keys. The signer never saves it.
+            Keep it apart from the seed words.
           </li>
           <li>
             <strong>The SD card is not a backup:</strong> it only works in the
@@ -2657,8 +2650,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <p class="eyebrow">13 / no hardware required</p>
         <h2>Try it without hardware</h2>
         <p>
-          <strong><a href="sim/index.html">Open the simulator</a></strong>: the
-          signer&rsquo;s own firmware, running in your browser. It uses the real
+          <strong><a href="sim/index.html">Open the simulator</a></strong>: a development preview running in your browser. It uses the real
           word list and makes real keys and real signatures. Nothing is
           installed and nothing leaves the tab. One button opens a signer that
           already has keys.
@@ -2666,9 +2658,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
         <div class="note">
           One thing is not real: CAMERA AND TAPS fills in the camera part
           for you, since the Webcam tab only reads QR codes. The dice and the
-          taps are yours. A
-          browser tab is not a safe place for keys, so make the keys that
-          matter on the device.
+          taps are yours. Never enter real recovery words or a real passphrase here. Never send real bitcoin to simulator addresses.
         </div>
       </section>
       </div>
@@ -3193,7 +3183,25 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
           below.forEach((el) => riseWatch.observe(el));
         }
 
+        const browse = document.querySelector(".browse");
+        const topics = document.getElementById("topics");
+        const narrow = matchMedia("(max-width: 900px)");
+        function expand(open) {
+          browse.hidden = !narrow.matches;
+          browse.setAttribute("aria-expanded", String(open));
+          topics.hidden = narrow.matches && !open;
+        }
+        browse.addEventListener("click", () => expand(topics.hidden));
+        narrow.addEventListener("change", () => expand(false));
+        topics.addEventListener("click", (event) => {
+          if (event.target.closest("a") && narrow.matches) {
+            expand(false);
+            browse.focus();
+          }
+        });
+
         function show(id, opened) {
+          expand(false);
           const target = cards.find((c) => c.id === id) || cards[0];
           cards.forEach((c) => { c.hidden = c !== target; });
           motion(target, opened);
@@ -3204,7 +3212,7 @@ esptool --chip esp32p4 -p &lt;port&gt; -b 460800 \
             window.__airgapMotion(opened && target.id === "how");
           }
           if (window.__gesture) {
-            if (opened && target.id === "roundtrip") window.__gesture.play();
+            if (opened && target.id === "firstboot") window.__gesture.play();
             else window.__gesture.reset();
           }
           if (window.__urqr) window.__urqr(opened && target.id === "features");

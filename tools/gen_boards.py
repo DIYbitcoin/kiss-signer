@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""Write the install page's board list from docs/boards.json.
-
-The rows between the boards:start and boards:end markers in docs/index.html
-are generated here, so adding a board is adding one entry to the JSON. The
-JSON only labels boards; what can be flashed is still decided by the signed
-docs/installer/release.json, and this tool refuses a release board that has no
-entry, or an entry marked release that the release does not carry.
-
-Usage:
-    python3 tools/gen_boards.py           rewrite the rows in docs/index.html
-    python3 tools/gen_boards.py --check   exit 1 if the rows are out of date
+"""Generate release board lists and version labels from docs/boards.json
+and the installer release manifest for the README, guide and install page.
+Run with --check to report stale content without rewriting it.
 """
 
+from html import escape
 import json
 import re
 import sys
@@ -49,7 +42,7 @@ def maker_list(boards):
     return ", ".join(parts)
 
 
-def render(boards):
+def render(boards, offline=False):
     out = []
     release = [b for b in boards if b["build"] == "release"]
     # The chip rule is said once when every release board shares it, and on
@@ -66,9 +59,9 @@ def render(boards):
             f'{INDENT}</label>',
         ]
     tests = [b for b in boards if b["build"] == "test"]
-    if tests:
-        out.append(f'{INDENT}<p class="hint">{maker_list(tests)}, or a board with a v3.x chip? '
-                   'Those have unsigned test builds, not this release, on the '
+    if tests and not offline:
+        out.append(f'{INDENT}<p class="hint">{maker_list(tests)}, or another chip revision? '
+                   'Check whether an unsigned test build exists on the '
                    '<a href="test/">test installer</a>.</p>')
     return "\n".join(out) + "\n"
 
@@ -86,6 +79,14 @@ def problems(boards):
     except (OSError, ValueError) as exc:
         return found + [f"cannot read {RELEASE.relative_to(ROOT)}: {exc}"]
     carried = {b.get("id") for b in release.get("boards", [])}
+    by_id = {b["id"]: b for b in release["boards"]}
+    for board in boards:
+        if board["build"] != "release" or board["id"] not in by_id:
+            continue
+        actual = by_id[board["id"]]
+        maker = board["name"].split()[0]
+        if actual["name"] != board["name"] or actual["model"] != f"{maker} {board['model']}":
+            found.append(f"{board['id']}: name or model differs from release.json")
     listed = {b["id"] for b in boards if b.get("build") == "release"}
     for missing in sorted(carried - listed):
         found.append(f"release.json carries {missing!r}, which docs/boards.json does not list as release")
@@ -94,30 +95,55 @@ def problems(boards):
     return found
 
 
+def shopping(boards, version, markdown=False):
+    released = [b for b in boards if b["build"] == "release"]
+    if markdown:
+        rows = [f"**Release {version}**", "", "| Board | Model | ESP32-P4 chip |", "|---|---|---|"]
+        for b in released:
+            rows.append(f'| [{b["name"]}]({b["product"]}) | `{b["model"]}` | {b["chips"]} |')
+    else:
+        rows = ['<ul class="board-list">']
+        for b in released:
+            rows.append(f'<li><strong>{escape(b["name"])} · {escape(b["chips"])} chip</strong>'
+                        f'<code>{escape(b["model"])}</code>'
+                        f'<a href="{escape(b["product"])}">View {escape(b["name"])} listings and photos ↗</a></li>')
+        rows.append("</ul>")
+    return "\n".join(rows)
+
+
 def main():
     check = "--check" in sys.argv[1:]
     boards = json.loads(DATA.read_text())["boards"]
     bad = problems(boards)
-    page = INDEX.read_text()
-    m = BLOCK.search(page)
-    if not m:
-        bad.append("docs/index.html has no boards:start and boards:end markers")
     if bad:
-        for p in bad:
-            print("FAIL:", p)
-        return 1
-    want = render(boards)
-    if m.group(2) == want:
-        print(f"PASS: the install page lists the boards in docs/boards.json")
-        return 0
-    if check:
-        print("FAIL: the board list in docs/index.html is out of date. Run:\n"
-              "    python3 tools/gen_boards.py")
-        return 1
-    INDEX.write_text(page[:m.start(2)] + want + page[m.end(2):])
-    print("wrote the board list in docs/index.html")
-    return 0
+        sys.exit("\n".join(bad))
+    version = json.loads(RELEASE.read_text())["version"]
+    if not re.fullmatch(r"[0-9A-Za-z.-]+", version):
+        sys.exit("Invalid release version")
+    hardware = re.compile(r"(<!-- hardware:start -->\n)(.*?)(^[ \t]*<!-- hardware:end -->)", re.S | re.M)
+    stamp = re.compile(r"(<!-- release:start -->)(.*?)(<!-- release:end -->)")
+    targets = {
+        INDEX: [(BLOCK, render(boards)), (stamp, version)],
+        ROOT / "README.md": [(hardware, shopping(boards, version, True) + "\n")],
+        ROOT / "docs/guide.html": [(hardware, shopping(boards, version) + "\n"), (stamp, version)]
+    }
+    for path, blocks in targets.items():
+        original = page = path.read_text()
+        for pattern, replacement in blocks:
+            matches = list(pattern.finditer(page))
+            if len(matches) != 1:
+                sys.exit(f"{path}: expected exactly one {pattern.pattern} block")
+            m = matches[0]
+            page = page[:m.start(2)] + replacement + page[m.end(2):]
+        if original != page:
+            if check:
+                bad.append(f"{path.name} is stale. Run python3 tools/gen_boards.py")
+            else:
+                path.write_text(page)
+    if bad:
+        sys.exit("\n".join(bad))
+    print(f"Board lists and version labels match release {version}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

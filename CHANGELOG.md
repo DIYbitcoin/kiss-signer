@@ -6,17 +6,13 @@ changed and why it matters. Versions follow the firmware tags.
 
 ## [0.1.0-beta11], 2026-09-26
 
-Two more boards. The same signer now runs on the Waveshare 3.5in and the
-Guition 7in as well as the Guition 4.3in, from one set of screens scaled to
-each glass, and the install page asks which one you have. Around that, a
-signature that could not get out is kept instead of lost, the sign screen says
-which outputs are yours, a send to yourself shows how much of it the fee takes,
-the device refuses an update built for another board, and Hungarian joins as
-the twenty second language.
+KISS now runs on the Waveshare 3.5in and Guition 7in as well as the Guition
+4.3in. Pick your model in the installer. The payment screen makes it easier
+to spot change returning to you. If you cannot export a signature right
+away, the signer keeps it so you can try again.
 
-Updating a beta10 device from the card: take your own board's `-update.bin`.
-Beta10 does not check which board a file is for; if the screen stays dark after
-a wrong one, power it off and on and it goes back to beta10.
+Beta11 checks that an update matches your board. When updating from
+beta10, double-check the filename yourself. Beta10 lacks that check.
 
 | | |
 | --- | --- |

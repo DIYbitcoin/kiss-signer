@@ -1,23 +1,4 @@
-# The website, published from develop.
-#
-# It was served straight out of main/docs by the legacy Pages build, so every
-# typo fix on the site had to be merged to main before anybody could see it --
-# and a push to main starts the reproducible release build, because main is the
-# release line and that build is what publishes the firmware hashes. A one word
-# change was costing a nine minute firmware rebuild. Across one afternoon of
-# copy edits that was eight of them, and an Actions list nobody could read.
-#
-# So the two jobs are separated. develop publishes the website. main stays what
-# CONTRIBUTING says it is: the release line, moved only when a release is cut
-# and tagged, and the only branch whose push rebuilds and publishes hashes.
-#
-# The trade, stated plainly because it is real: the live site now shows what is
-# on develop, so a half-finished sentence is public the moment it is pushed.
-# The install page reads the release it offers from installer/release.json, so
-# what it hands people to flash is still whatever main last published.
-#
-# Only a change under docs/ triggers this, so an ordinary firmware commit on
-# develop adds no row to the Actions list.
+# Validate the same revision that will be published. PRs only run checks.
 name: pages
 
 on:
@@ -26,24 +7,64 @@ on:
     paths:
       - "docs/**"
       - ".github/workflows/pages.yml"
+      - "tools/site/**"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "README.md"
+      - ".github/workflows/pages.yml"
+      - "tools/site/**"
+      - "tools/*installer*"
+      - "tools/*doc*"
+      - "tools/gen_boards.py"
+      - "tools/make_*"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# One deploy at a time, and never cancel one half way: a cancelled deploy can
-# leave the site on a version nobody chose.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 env:
   NODE_OPTIONS: --use-openssl-ca
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare TLS trust for downloads
+        run: python3 .github/scripts/with_trusted_ca.py --github-env
+      - name: Documentation, offline bundle and signed installer
+        id: docs
+        run: sh tools/site/validate.sh
+      - name: Layout, navigation, simulator and demo end screens
+        id: browser
+        run: |
+          npm ci --prefix tools/site --ignore-scripts --no-audit --no-fund
+          node tools/site/browser.mjs
+      - name: Website results
+        if: always()
+        run: |
+          {
+            echo "## Website checks"
+            echo "- Documentation and installer — ${{ steps.docs.outcome }}"
+            echo "- Desktop, mobile and demos — ${{ steps.browser.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages

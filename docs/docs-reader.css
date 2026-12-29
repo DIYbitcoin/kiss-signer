@@ -1,20 +1,4 @@
-/* docs-reader.css — the "Reader" layout over docs/guide.html, set in the firmware face.
-   Load AFTER styles.css and the page's own <style>, on guide.html only:
-     <link rel="stylesheet" href="styles.css">
-     <link rel="stylesheet" href="docs-reader.css">
-
-   What it changes, and nothing else:
-   1. Everything stays in Ioskeley Mono, the firmware face. The line-height
-      and measure do the work a proportional face would have done.
-   2. One type scale, root 20px as before. Nothing on the page renders under
-      14px except the search key cap and the drawing's dashed vault tag.
-      Body 16, lede 20, h3 20, h2 32, labels 14, code 15.
-   3. One column. Text, figures, code blocks, tables and callouts all share the
-      same 720px measure. --figure is no longer wider than the prose.
-   4. Rhythm. 72px between sections, 20px between blocks, 40px above an h3.
-
-   No new font files. */
-
+/* Guide typography and layout. Use system fonts for prose and the device face for navigation. */
 :root {
   /* the scale, in px at a 20px root */
   --t-label: 0.7rem;   /* 14 */
@@ -290,4 +274,43 @@ pre {
     color: #555;
     word-break: break-all;
   }
+}
+
+.docs-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 22px; }
+.docs-head h1 { margin: 0; }
+.doc-card :is(p:not(.eyebrow, .th-title), dd, ul, figcaption, .steps p, .note, .danger, .try, .finish) {
+  font-family: var(--prose);
+  line-height: 1.6;
+}
+.doc-card p, .doc-card li { overflow-wrap: anywhere; }
+.docs-body .steps p, .docs-body .steps li { font-family: var(--prose); }
+.doc-card .finish { margin: 18px 0; }
+.terms dt { color: var(--ink); margin-top: 14px; font-weight: 500; }
+.terms dd { margin: 2px 0; color: var(--muted); }
+.terms summary, .browse { color: var(--accent); font: .8rem var(--mono); cursor: pointer; }
+.browse { width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--key); padding: 12px; }
+.browse::after { content: "+"; float: right; }
+.browse[aria-expanded=true]::after { content: "−"; }
+.docs-rail [hidden] { display: none; }
+.docs-rail a { overflow-wrap: anywhere; }
+.doc-card .board-list { padding: 0; list-style: none; }
+.board-list li { display: grid; gap: 3px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.board-list a { justify-self: start; }
+.board-list code { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .shell { padding-top: 16px; }
+  .docs-rail { display: block; position: static; width: 100%; max-height: none; padding: 0; }
+  .docs-layout { gap: 18px; }
+  .docs-head h1 { font-size: .7rem; letter-spacing: .06em; }
+  .docs-head .beta-note { font-size: .7rem; }
+  .doc-card h2 { font-size: 1.32rem; }
+  .doc-card .lede { font-size: .91rem; }
+}
+
+.docs-head h1 { display: block; white-space: nowrap; }
+.docs-body .doc-card { scroll-margin-top: 185px; }
+.rail-group > summary { letter-spacing: .05em; }
+.rail-group > summary span::before, .rail-group > summary span::after { content: none; }
+@media (max-width: 900px) {
+  .docs-body .doc-card { scroll-margin-top: 290px; }
 }

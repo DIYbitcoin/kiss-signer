@@ -689,6 +689,8 @@ PY
 # 6. release notes, written before the zip so the zip can carry them: inside an
 # offline bundle they are the only copy of the verify commands, the fingerprint
 # and the changelog that does not need a network to read.
+"$PY" tools/gen_boards.py
+"$PY" tools/check_doc_labels.py --refresh-media
 "$PY" tools/make_release_notes.py --write
 
 # 6b. the browser simulator. Rebuilt here rather than on every push: it is a

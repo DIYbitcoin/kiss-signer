@@ -13,11 +13,11 @@
   // What stays in view: pictures, commands are not (they sit behind More),
   // the try-it lines, warnings, and the live device.
   var VISUAL = "figure, .feats, ol.steps, .theatre, .first-run, .shots";
-  var ALWAYS = ".try, .danger";
+  var ALWAYS = ".try, .danger, .finish, .terms, .board-list";
 
   // The demos on See it work that show what a topic explains.
   var WATCH = {
-    firstboot: [["seed", "Seed words"], ["word", "Your drawing"]],
+    firstboot: [["seed", "Seed words"]],
     storage: [["storage", "Storage"], ["backup", "Backup"]],
     roundtrip: [["pair", "Pair"], ["receive", "Receive"], ["sign", "Sign"]],
     cautions: [["checks", "Checks"], ["sign", "Sign"]]
@@ -41,7 +41,7 @@
 
     if (WATCH[card.id]) {
       var w = el("p", "watch");
-      w.appendChild(el("span", null, "Watch it"));
+      w.appendChild(el("span", null, "Preview"));
       WATCH[card.id].forEach(function (d) {
         var a = el("a", null, d[1]);
         a.href = "#tour";
@@ -57,7 +57,7 @@
     if (rest.length < 1) return;
 
     var more = el("details", "more");
-    more.appendChild(el("summary", null, "More"));
+    more.appendChild(el("summary", null, card.id === "hardware" ? "Camera instructions and radio details" : "More"));
     rest[0].insertAdjacentElement("beforebegin", more);
     rest.forEach(function (k) { more.appendChild(k); });
     keep.forEach(function (k) { card.appendChild(k); });

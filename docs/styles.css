@@ -68,8 +68,9 @@
      Do not add colours that the firmware does not have. */
   --bg: #070a10;        /* WT_BG   */
   --ink: #e8eef7;       /* WT_INK  */
-  --muted: #a7b2c4;
-  --dim: #7a869c;       /* WT_MUT  */
+  --muted: #bdc7d6;
+  --prose: system-ui, -apple-system, sans-serif;
+  --dim: #a1aec2;       /* WT_MUT  */
   --green: #35d07f;     /* WT_OK   */
   --amber: #f2b84b;     /* WT_WARN */
   --red: #ff4d5e;       /* WT_STOP */
@@ -1844,7 +1845,7 @@ button {
 .hero:has(+ .install-hero .theatre) .hero-device { display: none; }
 
 .theatre.is-hero {
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 18px 40px;
   margin: 0;
@@ -1942,13 +1943,6 @@ button {
 
 .theatre.is-hero .th-device { margin-bottom: 0; }
 
-@media (max-width: 900px) {
-  .theatre.is-hero { grid-template-columns: minmax(0, 1fr); }
-  /* On a phone the install card comes first; the device waits below it. */
-  .install-shell .install-card { order: 1; }
-  .install-shell .install-hero { order: 2; }
-}
-
 /* ---- the install card: port help and progress marks ----------------------- */
 /* Opening the fold must not push the other two steps' text down the card. */
 .install-steps li { align-content: start; }
@@ -2038,4 +2032,63 @@ details.more[open] > summary { margin-bottom: 8px; }
 @media print {
   details.more > summary { display: none; }
   .watch { display: none; }
+}
+
+/* Shared navigation and safety notices. */
+.topbar .topnav a { color: var(--muted); font-size: .75rem; }
+.appearance { position: relative; }
+.appearance > summary { display: none; }
+.appearance .swatch { width: 24px; height: 24px; }
+.beta-note { color: #ffd28a; font: 500 .76rem/1.5 var(--mono); margin: 0; }
+.practice-warning, .doc-card .practice-warning {
+  font: .78rem/1.5 var(--prose);
+  color: var(--muted);
+  padding: 8px 12px; margin: 0;
+  border-left: 2px solid var(--amber);
+  background: var(--bg);
+}
+.practice-warning strong { color: #ffd28a; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+@media (max-width: 1120px) {
+  .topbar { padding: 10px 16px; gap: 8px; }
+  .topbar .topnav a { padding: 8px; }
+  .topbar .brand { font-size: .78rem; letter-spacing: .08em; }
+}
+@media (max-width: 960px) {
+  .appearance > summary {
+    display: block; width: 34px; height: 34px; list-style: none;
+    background: radial-gradient(circle, var(--accent) 8px, transparent 9px);
+    border: 1px solid var(--line); border-radius: 50%; cursor: pointer;
+  }
+  .appearance summary::-webkit-details-marker { display: none; }
+  .appearance .theme-pick {
+    display: flex; position: absolute; right: 0; top: 42px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px; gap: 12px; z-index: 15;
+  }
+  .appearance .swatch { width: 30px; height: 30px; }
+  .topbar .brand { font-size: 0; gap: 0; }
+  .topbar .topnav { gap: 0; }
+}
+@media (max-width: 780px) {
+  .topbar { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+  .topbar .docs-search { order: 9; flex-basis: 100%; margin: 0; max-width: none; }
+}
+@media (max-width: 600px) {
+  .topbar .topnav { flex: 1; margin: 0; justify-content: space-evenly; }
+  .topbar .topnav a { font-size: .7rem; padding: 8px 5px; letter-spacing: 0; }
+  .topbar .icon-link { display: none; }
+  .topbar .brand img { width: 26px; height: 26px; }
+}
+@media (max-width: 374px) {
+  .topbar { padding-inline: 6px; gap: 3px; }
+  .topbar .topnav a { font-size: 13px; padding-inline: 3px; }
+}
+
+.topbar .topnav { flex-wrap: nowrap; }
+
+@media (max-width: 600px) {
+  .th-tab { white-space: normal; letter-spacing: 0; overflow-wrap: anywhere; }
+  .th-tab::before, .th-tab::after { content: none; }
+  .theatre { grid-template-columns: minmax(0, 1fr); }
 }

@@ -33,6 +33,7 @@ that matters.
 from __future__ import annotations
 
 import argparse
+import gen_boards
 import json
 import os
 import pathlib
@@ -79,6 +80,9 @@ SITE_REQUIRED = [
     "fonts/IoskeleyMono-Bold.woff2",
     "fonts/LICENSE-IBMPlexMono.txt",
     "fonts/LICENSE-IoskeleyMono.txt",
+    "release-media/audit-randomness.png",
+    "release-media/setup-storage.png",
+    "release-media/signer-home.png",
     "media/game-menu.png",
     "media/signer-home.png",
     "media/export-descriptor.png",
@@ -108,6 +112,7 @@ SITE_REQUIRED = [
     "sim/index.html",
     "sim/kiss-sim.js",
     "sim/kiss-sim.wasm",
+    "sim/selftest-ends.json",
 ]
 
 # Present on a signed release, absent on an unsigned one, and minisign is
@@ -175,7 +180,7 @@ OFFLINE_INDEX = """<!doctype html>
         KISS-SIGNER
       </a>
       <nav class="topnav" aria-label="Site">
-        <a href="guide.html">Docs</a>
+        <a href="guide.html">Guide</a>
         <a href="guide.html#verify">Check the file</a>
       </nav>
     </header>
@@ -185,8 +190,7 @@ OFFLINE_INDEX = """<!doctype html>
         <p class="eyebrow"><span>offline installer</span><span>ESP32-P4</span></p>
         <h1>Install KISS Signer</h1>
         <p class="lede">
-          Everything is already on this computer. Nothing below touches the
-          network.
+          Experimental beta. Use test funds only. USB installation erases your keys. Verify your backup first.
         </p>
       </div>
 
@@ -195,7 +199,7 @@ OFFLINE_INDEX = """<!doctype html>
         <ol class="install-steps">
           <li>
             <h3>Plug it in</h3>
-            <p>Connect the device by USB. Chrome or Brave only: Safari and Firefox cannot talk to it.</p>
+            <p>Use desktop Chrome or Brave and a USB-C to USB-C data cable.</p>
           </li>
           <li>
             <h3>Install</h3>
@@ -211,19 +215,7 @@ OFFLINE_INDEX = """<!doctype html>
              board is an ESP32-P4, so nothing but this answer picks the image. -->
         <div class="board-pick" id="board-pick" role="radiogroup" aria-labelledby="board-pick-title">
           <strong id="board-pick-title">Which board is it?</strong>
-          <label class="ack-row">
-            <input type="radio" name="board" value="guition">
-            <span><b>Guition 4.3in</b>, the JC4880P443C, with an 800 by 480 screen.</span>
-          </label>
-          <label class="ack-row">
-            <input type="radio" name="board" value="ws35">
-            <span><b>Waveshare 3.5in</b>, the ESP32-P4-WIFI6-Touch-LCD-3.5, with a 480 by 320 screen.</span>
-          </label>
-          <label class="ack-row">
-            <input type="radio" name="board" value="jc1060">
-            <span><b>Guition 7in</b>, the JC1060P470C, with a 1024 by 600 screen.</span>
-          </label>
-        </div>
+""" + gen_boards.render(json.loads(gen_boards.DATA.read_text())["boards"], offline=True) + """        </div>
 
         <div class="verify-line">
           <div class="verify-light pending" id="verify-light"></div>

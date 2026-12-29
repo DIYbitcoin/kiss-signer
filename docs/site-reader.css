@@ -8,7 +8,7 @@
    them to, and if they ever did load together the second declaration would
    simply win rather than break anything.
 
-   Mono throughout, as the firmware. What changes is the floor: nothing
+   Use the firmware face for headings and controls. What changes is the floor: nothing
    under 14px, and the sentences get a taller line. */
 
 :root {
@@ -74,4 +74,45 @@
 }
 @media (max-width: 430px) {
   .topnav a { font-size: var(--t-label); padding: 6px 8px; }
+}
+
+.welcome {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
+  gap: clamp(28px, 5vw, 76px); align-items: center;
+  padding: clamp(32px, 5vw, 82px) 0;
+}
+.welcome .eyebrow { color: var(--accent); margin-bottom: 14px; }
+.install-shell .welcome h1 {
+  font-size: clamp(1.8rem, 3.7vw, 2.8rem); line-height: 1.12;
+  letter-spacing: -.045em; text-wrap: balance;
+}
+.intro { font: 1rem/1.55 var(--prose); color: var(--muted); margin: 20px 0 14px; max-width: 47ch; }
+.welcome-actions, .install-heading {
+  display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center;
+  font-size: .8rem;
+}
+.welcome-actions { margin: 26px 0 16px; }
+.primary-link {
+  border: 0; background: var(--accent); color: var(--bg);
+  font-weight: 600; padding: 13px 18px; border-radius: 9px;
+}
+.primary-link:hover { background: var(--ink); color: var(--bg); }
+.welcome-more { font: .8rem/1.6 var(--prose); margin: 0; color: var(--muted); }
+.welcome-more a { color: var(--muted); }
+#install-hero { min-width: 0; }
+#install-hero img { max-width: 100%; }
+#install-hero .th-scene { overflow-x: clip; inset: 0 -14px 0; }
+.install-heading { justify-content: space-between; }
+.install-heading h2 { font-size: 1.3rem; margin: 0; }
+#install { scroll-margin-top: 86px; margin-bottom: 38px; }
+.install-alert { margin: 0; color: var(--ink); font: .85rem/1.55 var(--prose); }
+.install-steps p, .ack-row, .sd-route, .browser-note, .receipt-row span,
+.board-pick .hint { font-family: var(--prose); overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); padding: 26px 0; gap: 46px; }
+  .welcome > * { width: 100%; max-width: 630px; margin: auto; }
+  .welcome .intro { font-size: .9rem; }
+  .welcome-actions { margin-top: 20px; gap: 12px; font-size: .73rem; }
+  .primary-link { padding: 12px; }
+  #install-hero .th-scene { inset-inline: -10px; }
 }

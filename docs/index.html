@@ -7,21 +7,21 @@
     <meta name="theme-color" content="#070a10">
     <meta
       name="description"
-      content="Install KISS Signer firmware on a Guition 4.3in, Waveshare 3.5in or Guition 7in ESP32-P4 board over Web Serial."
+      content="Review and approve Bitcoin payments offline. Try the simulator, choose a touchscreen board or install KISS Signer."
     >
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://diybitcoin.github.io/kiss-signer/">
-    <meta property="og:title" content="KISS Signer: an airgapped Bitcoin signer hidden in an arcade game">
-    <meta property="og:description" content="Airgapped single sig signing on the ESP32-P4. Transactions cross by QR or SD card, and it boots into a playable fruit slashing game.">
+    <meta property="og:title" content="KISS Signer: an offline Bitcoin signer hidden in an arcade game">
+    <meta property="og:description" content="Review and approve Bitcoin payments offline. Try the practice simulator or set up a touchscreen device.">
     <meta property="og:image" content="https://diybitcoin.github.io/kiss-signer/media/og-preview.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="The KISS Signer home screen">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="KISS Signer: an airgapped Bitcoin signer hidden in an arcade game">
-    <meta name="twitter:description" content="Airgapped single sig signing on the ESP32-P4. Transactions cross by QR or SD card, and it boots into a playable fruit slashing game.">
+    <meta name="twitter:title" content="KISS Signer: an offline Bitcoin signer hidden in an arcade game">
+    <meta name="twitter:description" content="Review and approve Bitcoin payments offline. Try the practice simulator or set up a touchscreen device.">
     <meta name="twitter:image" content="https://diybitcoin.github.io/kiss-signer/media/og-preview.png">
-    <title>KISS Signer, install</title>
+    <title>KISS Signer · Offline Bitcoin signing</title>
     <!-- Both faces are self-hosted under fonts/, so this page makes no request
          to any third party. See the @font-face block at the top of styles.css. -->
     <link rel="stylesheet" href="styles.css">
@@ -35,66 +35,48 @@
         <img src="assets/kiss-mark.svg" alt="" width="32" height="32">
         KISS-SIGNER
       </a>
-      <!-- One tab per destination that is actually its own page. The in-page
-           jumps (how it works, features, hardware) are sections you scroll to,
-           not places to go. The repo and the chat are marks beside the
-           swatches rather than tabs, because both leave the site. -->
       <nav class="topnav" aria-label="Site">
-        <a href="./" aria-current="page">Install</a>
-        <a href="guide.html">Docs</a>
+        <a href="index.html" aria-current="page">Home</a>
+        <a href="guide.html">Guide</a>
         <a href="sim/index.html">Simulator</a>
+        <a href="#install">Install</a>
       </nav>
       <a class="icon-link" href="https://github.com/DIYbitcoin/kiss-signer" aria-label="Source on GitHub" title="Source on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
       <a class="icon-link" href="https://t.me/KISS_signer" aria-label="Chat on Telegram" title="Chat on Telegram"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M15.7 1.6a.6.6 0 0 0-.85-.55L.85 6.66c-.6.24-.58.82.03 1.01l3.6 1.12 1.35 4.24c.16.5.8.62 1.12.2l1.9-2.4 3.7 2.72c.42.3 1 .1 1.1-.42zM5.9 9.3l6.9-4.5-5.7 5.6-.2 2.6z"/></svg></a>
     </header>
 
     <main class="shell install-shell">
-      <section class="hero reveal">
-        <div class="hero-copy">
-          <!-- One line, the same words the Twitter banner uses. "Offline"
-               rather than "airgapped" because the first word a stranger
-               meets should be one they already own; the guide teaches the
-               term. The feature list that briefly sat here is gone: the
-               card below is the page, and a row of tags above it was
-               competing with the button for the first screen. -->
-          <p class="eyebrow"><span>Offline bitcoin signing device</span></p>
-          <h1>Install KISS Signer</h1>
-          <div class="status-row" aria-label="Release status">
-            <span class="status-pill caution">beta firmware</span>
-            <span class="status-pill stop">test funds only</span>
+      <section class="welcome" aria-labelledby="welcome-title">
+        <div>
+          <p class="eyebrow">KISS Signer</p>
+          <h1 id="welcome-title">A Bitcoin signer hidden in a game.</h1>
+          <p class="intro">Your Bitcoin app prepares a payment. Check the address, amount and fee on a touchscreen that stays offline. Slide to approve it, then send it from your app.</p>
+          <p class="beta-note">Experimental beta · Test funds only</p>
+          <div class="welcome-actions">
+            <a class="primary-link" href="sim/index.html">Try the simulator</a>
+            <a href="#install">Install KISS →</a>
           </div>
+          <p class="welcome-more"><a href="guide.html">Five-minute guide</a> · <a href="guide.html#hardware">Choose a device</a></p>
         </div>
-
-        <figure class="hero-device">
-          <div class="reveal-frame">
-            <img class="decoy" src="media/game-menu.png" alt="FRUIT ISLAND, the arcade game the device boots into">
-            <img class="signer" src="media/signer-home.png" alt="The KISS Signer home screen">
-            <i></i><i></i><i></i><i></i>
-          </div>
-          <!-- Naming the two halves rather than describing who sees them.
-               "What everyone sees" invites the reader to picture an everyone,
-               which is the opposite of the point: the decoy is not a
-               performance for an audience, it is what the device is until
-               you unlock it. -->
-          <figcaption class="reveal-caption">
-            <span class="decoy">Decoy signer</span>
-            <span class="signer">Real signer</span>
-          </figcaption>
-        </figure>
+        <div id="install-hero" aria-label="Interactive development preview">
+          <noscript><img src="media/game-menu.png" alt="Fruit Island game menu"></noscript>
+        </div>
       </section>
 
-      <!-- The big device. live.js builds a live one here from the first-run
-           demo in tours.js, with the game's sunset behind it; the small
-           picture above stays for a browser that runs no scripts. -->
-      <section class="install-hero" id="install-hero" aria-label="What you will see next"></section>
-
-      <section class="install-card reveal framed" id="install" aria-label="Firmware install">
-        <!-- Three moves, read left to right. Everything needed to flash is on
-             this screen; the depth lives in Docs. -->
+      <section class="install-card framed" id="install" aria-labelledby="install-title">
+        <div class="install-heading">
+          <h2 id="install-title">Install KISS Signer</h2>
+          <span class="beta-note"><!-- release:start -->0.1.0-beta11<!-- release:end --> · Test funds only</span>
+        </div>
+        <p class="sd-route"><strong>Already on beta8 or later?</strong>
+          <a href="guide.html#sdupdate">Update by SD card to keep your keys and settings →</a>
+        </p>
+        <p class="install-alert">USB installation erases the device, including keys. Check your backup first.
+          <a href="guide.html#hardware">Confirm your model and chip revision</a> before connecting.</p>
         <ol class="install-steps">
           <li>
-            <h3>Plug it in</h3>
-            <p>A USB-C to USB-C cable, from a desktop. Chrome or Brave. A USB-A to USB-C cable does not work.</p>
+            <h3>Connect your board</h3>
+            <p>Use desktop Chrome or Brave and a USB-C to USB-C data cable.</p>
             <details class="port-help">
               <summary>Port not showing or will not open?</summary>
               <p>Use a USB-C to USB-C cable. A USB-A to USB-C cable does not work, and a cable made only for charging shows no port either.</p>
@@ -115,7 +97,7 @@
             </p>
           </li>
           <li>
-            <h3>Power cycle</h3>
+            <h3>Restart</h3>
             <p>Unplug, wait three seconds, plug back in. You land on FRUIT&nbsp;ISLAND.</p>
           </li>
         </ol>
@@ -141,7 +123,7 @@
             <input type="radio" name="board" value="jc1060">
             <span><b>Guition 7in</b>, the JC1060P470C, with a 1024 by 600 screen.</span>
           </label>
-          <p class="hint">Waveshare 4.3in or 5in, or a board with a v3.x chip? Those have unsigned test builds, not this release, on the <a href="test/">test installer</a>.</p>
+          <p class="hint">Waveshare 4.3in or 5in, or another chip revision? Check whether an unsigned test build exists on the <a href="test/">test installer</a>.</p>
           <!-- boards:end -->
         </div>
 
@@ -149,7 +131,7 @@
           <div class="verify-light pending" id="verify-light"></div>
           <div>
             <strong id="verify-title">Verifying the binary before install</strong>
-            <span id="release-title">loading build</span>
+            <span id="release-title">Choose a model above</span>
           </div>
         </div>
 
@@ -188,14 +170,6 @@
         </div>
 
 
-        <!-- Route B from the release notes, and the easiest one there is: a
-             device already running beta8 or later needs no cable and no
-             computer. The page offered USB only and never said so. -->
-        <p class="sd-route">
-          <strong>Already on beta8 or later?</strong> No cable needed.
-          <a class="motion-link" href="guide.html#sdupdate">Update from an SD card &rarr;</a>
-        </p>
-
         <!-- The digest and the key id, for a reader who wants to see them
              rather than be told. app.js has always filled these in; the rows
              were commented out, so it was writing into nothing. -->
@@ -228,15 +202,11 @@
         </p>
 
         <p class="fineprint">
-          <a class="motion-link" href="guide.html#offline">Flash with no internet &rarr;</a>
-          <a class="motion-link" href="guide.html">Read the docs &rarr;</a>
+          <a class="motion-link" href="guide.html#offline">Verify and install offline &rarr;</a>
+          <a class="motion-link" href="guide.html">Read the guide &rarr;</a>
         </p>
       </section>
     </main>
-
-    <!-- No footer. Releases, the changelog and the licence are all one click
-         away on the repo, which the header already links, and this page is
-         one screen with one button on it. -->
 
     <script src="tours.js"></script>
     <script src="live.js"></script>

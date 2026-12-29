@@ -56,9 +56,9 @@ window.KISS_TOURS = [
         frame: "media/game-menu.png", run: [["wait", 2600]] },
       { h: "Draw K, I, S, S", p: "Four letters, lifting between each.",
         run: [["kiss"], ["wait", 1600]] },
-      { h: "Set it up", p: "New seed words, or restore yours.",
+      { h: "Set it up", p: "Use practice words only.",
         run: [["wait", 2800]] },
-      { h: "Choose storage", p: "The Docs walk you through the rest.",
+      { h: "Choose storage", p: "The guide explains each option.",
         frame: "media/setup-storage.png", run: [["tap", 300, 141], ["wait", 3200]] }
     ]
   },
@@ -94,7 +94,7 @@ window.KISS_TOURS = [
     steps: [
       { h: "Draw K, I, S, S", p: "On a new signer it opens set up.",
         frame: "media/game-menu.png", run: [["wait", 1200], ["kiss"], ["wait", 1800]] },
-      { h: "New seed words", p: "Or restore the ones you have.",
+      { h: "New seed words", p: "Use practice words only.",
         run: [["tap", 300, 141], ["wait", 2400]] },
       { h: "Choose storage", p: "Where they live. Tab 2 explains.",
         frame: "media/setup-storage.png", run: [["wait", 1400], ["tap", 300, 156], ["wait", 2200]] },
@@ -104,7 +104,7 @@ window.KISS_TOURS = [
         run: [["tap", 120, 430], ["wait", 1400], ["taps", 66], ["wait", 800]] },
       { h: "Four sources, mixed", p: "No single one decides. Dice or coins work too.",
         run: [["wait", 4200]] },
-      { h: "Write them down", p: "Paper only. These ones are public.",
+      { h: "Write them down", p: "These example words are public. Never use them for bitcoin.",
         run: [["tap", 620, 430], ["wait", 3400]] },
       { h: "It checks your paper", p: "Three words, from your copy.",
         run: [["tap", 620, 430], ["wait", 3000]] }

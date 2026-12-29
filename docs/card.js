@@ -8,6 +8,16 @@
 (function () {
   "use strict";
 
+  function highlightPage() {
+    document.querySelectorAll(".topnav a").forEach(function (link) {
+      var here = location.hash === "#install" ? "#install" : "index.html";
+      if (link.getAttribute("href") === here) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+  }
+  highlightPage();
+  window.addEventListener("hashchange", highlightPage);
+
   var marks = document.querySelector(".card-progress");
   var light = document.getElementById("verify-light");
   var ack = document.getElementById("ack");

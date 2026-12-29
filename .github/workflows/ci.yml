@@ -1,25 +1,4 @@
-# The one entry per push.
-#
-# There were four workflows on the push lane and every commit produced four
-# rows in the Actions list -- eight across a develop push and its merge to
-# main, for one change. Reported as exactly that: why are there so many runs.
-#
-# They are still four files. Merging nine hundred lines of steps into one
-# would have been a rewrite of every gate on the way to a cosmetic result,
-# and each of those files carries the account of why its steps are ordered
-# the way they are. So they became reusable workflows and this calls them:
-# one run, four jobs inside it, the same work and the same logs.
-#
-# The branch rules that used to live in each file's own `on:` block live here
-# instead, and they are preserved rather than tidied:
-#
-#   * attribution runs on EVERY branch, deliberately. The 247 trailered
-#     commits that earned this account a public badge were pushed to a rescue
-#     branch, not to main or develop, and refs/pull/*/head keeps them forever.
-#     A branch filter here is the exact hole that cost.
-#   * desktop tests and the firmware build run on main and develop.
-#   * the reproducible build runs on main only: it rebuilds both release
-#     lanes in the container and it is what publishes the hashes.
+# Keep the detailed checks in reusable workflows and summarize them together.
 name: CI
 
 on:
@@ -71,3 +50,21 @@ jobs:
   reproducible-build:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/reproducible-build.yml
+
+  summary:
+    if: always()
+    needs: [attribution, sp-interop, core-regtest, desktop-tests, tests-32bit, firmware-build, reproducible-build]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Summarize results
+        env:
+          CHECKS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          print("## Firmware and simulator checks")
+          print("| Check | Result |\n|---|---|")
+          for name, job in json.loads(os.environ["CHECKS"]).items():
+              print(f"| {name} | {job['result']} |")
+          PY

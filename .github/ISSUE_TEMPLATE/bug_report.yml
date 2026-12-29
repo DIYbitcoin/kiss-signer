@@ -1,5 +1,5 @@
 name: Bug report
-description: Something the device or the simulator does wrong
+description: Report a problem with a device, the simulator, installation or the guide
 labels: ["bug"]
 body:
   - type: markdown
@@ -7,52 +7,32 @@ body:
       value: |
         If the bug could put funds at risk, stop here and read
         [SECURITY.md](https://github.com/diybitcoin/kiss-signer/blob/main/SECURITY.md).
-        Report that privately instead.
+        Report that privately instead. Never share recovery words, passphrases,
+        wallet QR codes, private keys or real transaction files here.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did you see the problem?
+      options:
+        - Physical device
+        - Simulator or interactive demo
+        - Web installer
+        - Guide or website
+    validations:
+      required: true
 
   - type: input
     id: version
     attributes:
-      label: Firmware version
-      description: Settings shows it, or give the tag you built.
-      placeholder: v0.1.0-beta11
-    validations:
-      required: true
+      label: Firmware version or browser
+      description: On hardware, give the version in Settings. On the web, give the browser, OS and page address without personal data.
 
-  - type: dropdown
+  - type: input
     id: board
     attributes:
-      label: Board
-      options:
-        - Guition JC4880P443C (4.3in)
-        - Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 (3.5in)
-        - Guition JC1060P470C (7in)
-        - Something else (say which under "What happened")
-    validations:
-      required: true
-
-  - type: dropdown
-    id: case-label
-    attributes:
-      label: Does the label on the back of the case say V2?
-      description: Guition sells two different screens under the same board name, and only the label tells them apart.
-      options:
-        - "No"
-        - "Yes"
-        - There is no label
-    validations:
-      required: true
-
-  - type: dropdown
-    id: camera
-    attributes:
-      label: Is the camera turned to face out the back, away from you?
-      description: The Guition boards ship with it facing you; QR scanning needs it facing out.
-      options:
-        - "Yes"
-        - "No"
-        - Not sure
-    validations:
-      required: true
+      label: Board model and screen size (hardware only)
+      description: Include the chip revision if known. On Guition boards, mention whether the case label says V2 and which way the camera faces.
 
   - type: textarea
     id: what
@@ -76,6 +56,4 @@ body:
     id: extra
     attributes:
       label: Anything else
-      description: A photo of the screen, serial output, or the PSBT that triggered it. Never attach a seed or a real signing key.
-    validations:
-      required: false
+      description: Use a test wallet only. Remove personal information and cover all QR codes before sharing screenshots.

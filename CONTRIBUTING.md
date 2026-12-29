@@ -59,17 +59,29 @@ Pushing `main` triggers `reproducible-build.yml`, which rebuilds both
 release lanes in the pinned Docker ESP-IDF toolchain and publishes the
 firmware hashes. Only push work you are willing to stand behind.
 
-### The firmware binary in the tree
+### Website and firmware files
 
-`docs/installer/firmware/` holds a built `.bin`, about 7 MB, and it is
-committed on purpose. The installer at `docs/installer/` is a GitHub Pages
-site with no backend: the browser flashes the board from a file it fetches
-from the same origin, so the image has to BE in the repository or the page has
-nothing to offer. A release adds one and the old one goes, so the count stays
-at one rather than growing per version.
+Pages publishes the validated contents of `docs/` from `develop`. The default
+GitHub README and scheduled workflows come from `main`. Verify the first
+scheduled run after a workflow reaches the default branch, including weekly
+fuzzing and the external link check. A successful push run does not establish
+that a scheduled run occurred.
 
-What that costs: a clone carries every image that has ever been in there, and
-git cannot forget one without a history rewrite. It is the right trade for a
-hosted installer and the wrong shape for anything else, so nothing else in
-this repo commits a build artifact -- `/build*/` is ignored and the release
-lanes publish hashes, not binaries.
+The hosted installer needs one USB image and one SD update per release board
+in `docs/installer/firmware/`. Keep the release metadata, manifests, signatures
+and checksums together. The unsigned images in `docs/test/firmware/` have
+their own revision ranges and availability in `docs/test/builds.json`.
+
+1. Edit models, chip revisions and product links in `docs/boards.json`.
+   Run `python3 tools/gen_boards.py` to update the README, guide and installer.
+2. Keep the guide matched to the commit in `installer/release.json`.
+   Verify the setup, update and recovery steps on each release board.
+   Run `python3 tools/check_doc_labels.py --refresh-media` to refresh release
+   frames from that commit. Keep development demos clearly labeled.
+3. Write the change summary and update advice in `CHANGELOG.md`. Regenerate
+   the notes with `python3 tools/make_release_notes.py --write`. Each new
+   offline release zip includes its matching guide and media.
+4. Run `sh tools/site/validate.sh` in a full checkout with Python 3, Node and
+   GnuPG. For browser checks, run `npm ci --ignore-scripts --prefix tools/site`,
+   then `node tools/site/browser.mjs` with Chrome installed. Set `CHROME_PATH`
+   to the executable to use another Chromium installation.

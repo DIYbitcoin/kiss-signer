@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import gen_boards
 import json
 import re
 import sys
@@ -98,6 +99,9 @@ def render(version: str) -> str:
     offline = f"kiss-signer-{version}-offline.zip"
     site = "https://diybitcoin.github.io/kiss-signer"
 
+    hardware = {b["id"]: b for b in json.loads(gen_boards.DATA.read_text())["boards"]}
+    compatibility = ", ".join(f'{b["name"]} ({hardware[b["id"]]["chips"]})'
+                              for b in meta["boards"])
     names = [name for name, *_ in images]
     which = (names[0] if len(names) == 1
              else ", ".join(names[:-1]) + " and " + names[-1])
@@ -118,17 +122,27 @@ def render(version: str) -> str:
 
     return f"""# KISS Signer {version}
 
-> **Beta:** do not trust this release with meaningful funds yet.
+> **Experimental beta. Use test funds only.** Never enter real recovery words or a real passphrase in a browser.
 
-Firmware for the {which}. Every image here is for ESP32-P4 v1.x chips; a board with a v3.x chip needs the [test installer]({site}/test/) instead.
+## What's new
 
-## Install
+{changelog_summary(version)}
 
-Open the [install page]({site}/) in Chrome or Brave, plug the board in over USB, pick your board and press the button.
+## Should I update?
+
+This release is for people testing the {which}. Check your model and chip revision before installing. If they do not match, stop.
+
+## Known limitations
+
+Supported ESP32-P4 boards and chip revisions — {compatibility}. Internal flash is unencrypted. [Unsigned development builds]({site}/test/) are separate.
+
+## How to update
 
 Already on beta8 or later? Copy your board's SD card update file (table below) to the root of a card, then on the device open SETTINGS → DEVICE → FIRMWARE and slide to install. This keeps your seed words and settings.
 
-Coming from beta7 or earlier? Use the install page. It erases the whole chip, seed words included, so have your seed words and passphrase on paper first.
+New board or beta7 and earlier? **USB installation erases the device, including keys.** Verify your backup first. Open the [installer]({site}/#install) in desktop Chrome or Brave and use a USB-C to USB-C data cable.
+
+The offline zip below includes the guide for this version. For the current release, [open the beginner guide]({site}/guide.html).
 
 The guide also covers flashing from a computer with [no internet]({site}/guide.html#offline) and from the [command line]({site}/guide.html#esptool).
 
@@ -147,10 +161,6 @@ SHA256 of each Flash over USB file:
 {hashes}
 
 Release commit: `{commit}`
-
-## What changed
-
-{changelog_summary(version)}
 """
 
 

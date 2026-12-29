@@ -5,9 +5,6 @@
  * swatches in the header are the same four choices in the same order. Do not
  * invent a fifth here: the firmware's WT_ACC_N is the source of truth.
  *
- * There is deliberately no font choice here. The site wears the firmware's
- * mono everywhere; that typeface is the identity, not a preference.
- *
  * The attribute is set during parse, before first paint, so the accent never
  * flashes the default on the way in.
  */
@@ -74,7 +71,26 @@
     });
 
 
-    bar.appendChild(wrap);
+    var menu = document.createElement("details");
+    menu.className = "appearance";
+    var toggle = document.createElement("summary");
+    toggle.setAttribute("aria-label", "Appearance");
+    toggle.title = "Appearance";
+    menu.append(toggle, wrap);
+    var compact = matchMedia("(max-width: 960px)");
+    function layout() { menu.open = !compact.matches; }
+    layout();
+    compact.addEventListener("change", layout);
+    menu.addEventListener("keydown", function (event) {
+      if (compact.matches && event.key === "Escape") {
+        menu.open = false;
+        toggle.focus();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (compact.matches && !menu.contains(event.target)) menu.open = false;
+    });
+    bar.appendChild(menu);
   }
 
   /* The full stops, in the accent.

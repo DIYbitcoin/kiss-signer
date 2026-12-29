@@ -2,11 +2,12 @@
      the captions live in that file so they cannot drift from the
      screenshots, and every screenshot is a real simulator frame. -->
 
-# Walkthrough
+# Development walkthrough
 
-The checks to make before this signer holds anything you care about. Every screenshot here is a frame the simulator rendered from the current firmware, so what you see is what the device draws.
+> **Preview · Test funds only.** These simulator screens can differ from the installed release.
+> Never enter real recovery words or a real passphrase in a browser.
 
-This is the device in order, screen by screen. [The guide](guide.html) covers the same ground by topic: verify, build, flash, storage.
+[Open the release guide](https://diybitcoin.github.io/kiss-signer/guide.html) for setup instructions that match the installer.
 
 Three rules first. Everything below assumes them.
 
@@ -14,7 +15,7 @@ Three rules first. Everything below assumes them.
 2. The fingerprint on the home screen is how you tell which keys you opened.
 3. This signer is never online. Your coordinator does all the talking to the network.
 
-Setup in order: draw K I S S, choose NEW SEED WORDS, choose where the signer keeps them (FLASH, SD CARD or AMNESIC), make them with CAMERA AND TAPS, write them on paper, set a passphrase and write it on a second paper kept apart, check both papers with VERIFY FULL BACKUP, then draw YOUR DRAWING. Every day after that: make your drawing, tap once, type your passphrase. DICE OR COIN and BLIND DRAW are optional, and [the guide](guide.html#firstboot) says what each choice means.
+Setup in order: draw K I S S, choose NEW SEED WORDS, choose where the signer keeps them (FLASH, SD CARD or AMNESIC), make them with CAMERA AND TAPS, write them on paper, set a passphrase and write it on a second paper kept apart, check both papers with VERIFY FULL BACKUP, then draw YOUR DRAWING. Every day after that: make your drawing, tap once, type your passphrase. DICE OR COIN and BLIND DRAW are optional, and [the preview](https://diybitcoin.github.io/kiss-signer/guide.html#tour) says what each choice means.
 
 ## Returning from Fruit Island
 
@@ -60,7 +61,7 @@ Drawing KISS on its own opens a spare signer: the same recovery words with no pa
 
 ![KISS screen: duress fund](shots/02b-duress-fund.png)
 
-Put a small amount in it. An empty signer looks exactly like one with something hidden behind it.
+Use only test coins for this demonstration. Never send bitcoin to an address shown in the simulator.
 
 ![KISS screen: word write](shots/02c-word-write.png)
 
@@ -102,17 +103,17 @@ VERIFY re-derives whatever address you type in. Green means KISS found it in the
 
 A well-formed address from the wrong network fails red. So does an address that is simply not one of yours.
 
-## Practising on testnet first
+## Practising on testnet
 
-Testnet coins are free and buy nothing, so the whole loop can be rehearsed with nothing at stake. SETTINGS > SIGNER switches the network, and the same seed words open a separate set of keys there.
+Create fresh practice keys on an empty device. Choose Testnet in SETTINGS > SIGNER and select the same network in your Bitcoin app.
 
 ![KISS screen: home testnet](shots/09a-home-testnet.png)
 
-The chip beside the title says TESTNET for as long as the signer is on it, and every address it hands out starts tb1. Point your coordinator at the same network, fill it from a testnet faucet, then run the loop you will run for real: verify an address, receive, sign, broadcast. Switch back the same way afterwards and check the chip is gone before anything real arrives.
+Look for TESTNET beside the title before you continue. Practise verifying an address, receiving test coins, signing and broadcasting a transaction. Keep real bitcoin out of this beta.
 
-## Receiving a tiny test payment
+## Receiving testnet coins
 
-Send yourself an amount you would not mind losing, and confirm it arrives, before your keys hold anything real.
+Verify the address on your own device before using it. Never send anything to an address shown in these screenshots.
 
 ![KISS screen: receive first](shots/10-receive-first.png)
 
