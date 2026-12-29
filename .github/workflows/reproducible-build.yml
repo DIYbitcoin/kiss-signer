@@ -1,4 +1,5 @@
-# Reproducible release builds: every push to main rebuilds BOTH release lanes
+# Reproducible release builds: every push to main that is a release or changes
+# more than text rebuilds BOTH release lanes
 # (normal release + the encrypted final-board release, which is what funded
 # firmware actually runs) in the same Docker ESP-IDF toolchain a verifier would
 # use, re-runs each lane's safety checks (dev seed absent, version + commit

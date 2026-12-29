@@ -17,13 +17,73 @@ permissions:
   contents: read
 
 jobs:
+  # A change to text builds no firmware. text_only is true only when every
+  # changed file is text. A push is held against the last commit that passed
+  # here, not the push before it, so code whose run was cancelled or failed
+  # still gets its build. A merge on main is a release and always builds, for
+  # its hashes. No answer, or an error on the way, builds everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      text_only: ${{ steps.files.outputs.text_only }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD: ${{ github.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          changed_files() {
+            names='(.filename, (.previous_filename // empty))'
+            case "$EVENT" in
+              pull_request)
+                gh api --paginate "repos/$REPO/pulls/$PR/files" --jq ".[] | $names" ;;
+              push)
+                if [ "$BRANCH" = main ]; then
+                  parents=$(gh api "repos/$REPO/commits/$HEAD" \
+                    --jq '.parents | length') || return 1
+                  [ "$parents" = 1 ] || return 1
+                fi
+                base=$(gh api --method GET "repos/$REPO/actions/workflows/ci.yml/runs" \
+                  -f branch="$BRANCH" -f event=push -f status=success -f per_page=1 \
+                  --jq '.workflow_runs[0].head_sha // empty') || return 1
+                [ -n "$base" ] || return 1
+                # GitHub lists 300 files at most, so a full list is no answer.
+                gh api "repos/$REPO/compare/$base...$HEAD" \
+                  --jq "if .status == \"ahead\" and (.files | length) < 300
+                        then .files[] | $names else error(\"no full list\") end" ;;
+              *) return 1 ;;
+            esac
+          }
+          text='\.md$|^docs/[^/]+\.html$|^\.github/ISSUE_TEMPLATE/'
+          text_only=false
+          if files=$(changed_files) && [ -n "$files" ]; then
+            echo "$files"
+            # A count of 0, never an exit code, so a failed grep is no yes.
+            other=$(grep -cvE "$text" <<< "$files") || true
+            if [ "$other" = 0 ]; then text_only=true; fi
+          fi
+          echo "text_only=$text_only" | tee -a "$GITHUB_OUTPUT"
+
   attribution:
     uses: ./.github/workflows/attribution.yml
 
   sp-interop:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.text_only != 'true' }}
     uses: ./.github/workflows/sp-interop.yml
 
   core-regtest:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.text_only != 'true' }}
     uses: ./.github/workflows/core-regtest.yml
 
   desktop-tests:
@@ -34,26 +94,33 @@ jobs:
     uses: ./.github/workflows/desktop-tests.yml
 
   tests-32bit:
+    needs: changes
     if: >-
-      github.event_name != 'push' ||
+      !cancelled() && needs.changes.outputs.text_only != 'true' &&
+      (github.event_name != 'push' ||
       github.ref == 'refs/heads/main' ||
-      github.ref == 'refs/heads/develop'
+      github.ref == 'refs/heads/develop')
     uses: ./.github/workflows/tests-32bit.yml
 
   firmware-build:
+    needs: changes
     if: >-
-      github.event_name != 'push' ||
+      !cancelled() && needs.changes.outputs.text_only != 'true' &&
+      (github.event_name != 'push' ||
       github.ref == 'refs/heads/main' ||
-      github.ref == 'refs/heads/develop'
+      github.ref == 'refs/heads/develop')
     uses: ./.github/workflows/firmware-build.yml
 
   reproducible-build:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: changes
+    if: >-
+      !cancelled() && needs.changes.outputs.text_only != 'true' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/reproducible-build.yml
 
   summary:
     if: always()
-    needs: [attribution, sp-interop, core-regtest, desktop-tests, tests-32bit, firmware-build, reproducible-build]
+    needs: [changes, attribution, sp-interop, core-regtest, desktop-tests, tests-32bit, firmware-build, reproducible-build]
     runs-on: ubuntu-latest
     permissions: {}
     steps:

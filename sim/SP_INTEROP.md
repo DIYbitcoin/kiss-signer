@@ -58,7 +58,8 @@ still exits 2, as it always did. The review file gains `share_only`,
 
 ## Continuous integration
 
-The `sp-interop` job in CI runs this suite on every push and pull request.
+The `sp-interop` job in CI runs this suite on every push and pull request
+that changes more than text.
 The reproducible release workflow also requires it before either release build,
 including when that workflow is dispatched directly. The main CI run therefore
 checks interoperability both independently and inside the release gate.

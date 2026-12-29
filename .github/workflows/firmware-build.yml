@@ -1,4 +1,4 @@
-# The dev firmware build, on every pull request.
+# The dev firmware build, on every pull request that changes more than text.
 #
 # reproducible-build.yml already compiles firmware, but it cannot see a break
 # like the one that prompted this file, for two reasons:

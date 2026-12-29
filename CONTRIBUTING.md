@@ -69,8 +69,8 @@ LV=$(awk '/^  lvgl\/lvgl:/{f=1} f&&/version:/{print $2; exit}' dependencies.lock
 git clone --depth 1 --branch "v$LV" https://github.com/lvgl/lvgl.git managed_components/lvgl__lvgl
 ```
 
-Pull requests also run checks on GitHub, including a firmware build for each
-release board.
+Pull requests also run checks on GitHub, with a firmware build for each release
+board unless only text changed.
 
 ## Device testing
 
