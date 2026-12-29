@@ -252,8 +252,8 @@ public issue for anything that could put funds at risk. Details in
 
 Pull requests are welcome. To keep reviews quick:
 
-1. **One open pull request at a time.** GitHub enforces this; drafts do not
-   count. When yours is merged or closed, open the next.
+1. **One open pull request at a time.** Drafts do not count. When yours is
+   merged or closed, open the next.
 2. **One fix or feature per pull request**, based on the `develop` branch.
 3. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: building, tests, and testing
    on a real board.
